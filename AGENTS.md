@@ -91,6 +91,11 @@ require that the app stays open source and non-commercial, shows its sources lin
 and a contact link, and makes few requests. Keep those links, don't add automatic
 refreshes, and don't search it while someone is still typing outside Worldwide mode.
 
+`street.mjs` gets walking, cycling and driving routes from Transitous too. Ask for
+one only when the owner opens that tab or leaves the route, never in a timer.
+`bikes.mjs` reads Taipei City's live YouBike feed (about 1 MB), so load it only
+when it's needed. `voice.mjs` decides what the spoken directions say and when.
+
 `poi-hsr.bin` holds two high-speed rail timetables, each by weekday. `trains` is
 a normal week (`from`/`to`: Dec 7-13, 2026) used for any date. `exact` is an official
 timetable for its own dates only (`exact.from` to `exact.to`), such as a holiday
