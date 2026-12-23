@@ -93,8 +93,11 @@ refreshes, and don't search it while someone is still typing outside Worldwide m
 
 `street.mjs` gets walking, cycling and driving routes from Transitous too. Ask for
 one only when the owner opens that tab or leaves the route, never in a timer.
-`bikes.mjs` reads Taipei City's live YouBike feed (about 1 MB), so load it only
-when it's needed. `voice.mjs` decides what the spoken directions say and when.
+`bikes.mjs` asks YouBike's own service for live counts, at most 20 stations per
+request and only when they're on screen. The service isn't documented, so it can
+change; Taipei City's feed is the backup. `poi-bikes.bin` is the station list,
+made from https://apis.youbike.com.tw/json/station-min-yb2.json on Dec 24, 2026.
+Rebuild it now and then so new stations show up. `voice.mjs` decides what the spoken directions say and when.
 
 `poi-hsr.bin` holds two high-speed rail timetables, each by weekday. `trains` is
 a normal week (`from`/`to`: Dec 7-13, 2026) used for any date. `exact` is an official

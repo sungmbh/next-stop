@@ -8,7 +8,7 @@ import {createMap} from './map.mjs?v=23';
 import * as tp from './tp.mjs?v=23';
 import * as globe from './globe.mjs?v=26';
 import {street} from './street.mjs?v=26';
-import * as bikes from './bikes.mjs?v=26';
+import * as bikes from './bikes.mjs?v=27';
 import {canSpeak,say,hush,cue} from './voice.mjs?v=26';
 import * as sf from './sf.mjs?v=13';
 
@@ -233,7 +233,7 @@ function drawHome(){
  const quick=el('div','quick');
  for(const [key,name] of [['home','Home'],['office','Office']]){const p=saved(key);quick.append(button('chip'+(p?'':' unset'),()=>p?directions(p):openSearch('to',key),icon(key),p?name:'Set '+name));}
  for(const r of recents().slice(0,4))quick.append(button('chip',()=>directions(r),icon('recent'),el('span','clip',r.label)));
- if(city==='tp')quick.append(button('chip',nearbyBikes,icon('bike'),'YouBike'));
+ if(here()?globe.taiwan(here().xy):['tp','tc'].includes(city))quick.append(button('chip',nearbyBikes,icon('bike'),'YouBike'));
  quick.append(button('chip',pasteAddress,icon('paste'),'Paste address'),button('chip',calendarHelp,icon('calendar'),'Calendar'));
  const list=el('div','near');
  if(!cities[city].engine)list.append(el('h2','','Taichung'),note('Trip planning isn’t available here yet. You can search the map, then open directions in Google Maps. For live buses and MRT, use the official sites.'),el('div','links',link('Taichung buses','https://citybus.taichung.gov.tw/cms/en/'),link('Taichung MRT','https://www.tmrt.com.tw/eng/')));
@@ -445,8 +445,8 @@ function drawRoutes(){
 }
 
 // ---------- walking, cycling or driving the whole way ----------
-// Live YouBike counts cover Taipei City. Elsewhere the ride is on your own bike.
-const bikeCity=()=>{const a=from?.xy||here()?.xy;return !!to&&local(to.xy)==='tp'&&(!a||local(a)==='tp');};
+// YouBike is all over Taiwan. Elsewhere the ride is on your own bike.
+const bikeCity=()=>{const a=from?.xy||here()?.xy;return !!to&&globe.taiwan(to.xy)&&(!a||globe.taiwan(a));};
 const wayName=h=>({transit:'Transit',bike:bikeCity()?'YouBike':'Bike',walk:'Walk',car:'Drive'})[h];
 const directKey=h=>JSON.stringify([h,from?.xy||'me',to?.xy]);
 const directNow=h=>direct[h]?.key===directKey(h)?direct[h]:null;
@@ -474,10 +474,10 @@ async function streetRoute(h,a,b){
 }
 async function bikeRoute(a,b){
  if(!bikeCity())return streetRoute('bike',a,b);
- const all=await bikes.stations(),p=bikes.best(all,a,b);if(!p){const own=await streetRoute('bike',a,b);return own&&{...own,why:'No YouBike works for this trip: there’s no bike near the start or no empty dock near the end. Only Taipei City’s stations are covered so far. This is the ride on your own bike.'};}
+ const p=await bikes.best(a,b);if(!p){const own=await streetRoute('bike',a,b);return own&&{...own,why:'No YouBike works for this trip: there’s no bike near the start or no empty dock near the end. This is the ride on your own bike.'};}
  const foot=async(x,y)=>{const c=mapOf(x,y),w=c&&await walkPath(c,x,y).catch(()=>null),m=w?.meters??meters(x,y)*1.24;return {mode:'walk',a:x,b:y,way:w||null,meters:m,minutes:Math.max(1,Math.ceil(m/74))};};
  const [go,ride,out]=await Promise.all([foot(a,p.from.xy),street('BIKE',p.from.xy,p.to.xy,local(a)),foot(p.to.xy,b)]);if(!ride)return null;
- return {you:{from:p.from.id,to:p.to.id},minutes:go.minutes+ride.minutes+2+out.minutes,meters:go.meters+ride.meters+out.meters,legs:[{...go,name:p.from.name,station:p.from.id,need:'bikes'},{mode:'bike',a:p.from.xy,b:p.to.xy,way:ride.way,meters:ride.meters,minutes:ride.minutes,name:p.to.name,station:p.to.id,need:'docks'},{...out,name:to.label}]};
+ return {you:{from:p.from.id,to:p.to.id},...(bikes.area(p.from.id)!==bikes.area(p.to.id)?{why:'These two stations are in different YouBike areas. Check the YouBike app for the rules and any extra fee before you ride.'}:{}),minutes:go.minutes+ride.minutes+2+out.minutes,meters:go.meters+ride.meters+out.meters,legs:[{...go,name:p.from.name,station:p.from.id,need:'bikes'},{mode:'bike',a:p.from.xy,b:p.to.xy,way:ride.way,meters:ride.meters,minutes:ride.minutes,name:p.to.name,station:p.to.id,need:'docks'},{...out,name:to.label}]};
 }
 const wayColor={bike:'#e07a00',car:'#2f62d9'};
 function showDirect(){
@@ -485,12 +485,12 @@ function showDirect(){
  map.setRoute(s);if(follow==='off')map.fit(s.flatMap(x=>x.points));
 }
 const plural=(n,w)=>n+' '+w+(n===1?'':'s');
-const rack=(id,need)=>{const s=bikes.current(id);return s?need==='docks'?plural(s.docks,'empty dock'):plural(s.bikes,'bike')+' ready':'';};
-const bikeCredit=()=>note('Bike and dock counts are live from Taipei City’s open data and can change before you arrive.');
+const rack=(id,need)=>{const s=bikes.current(id);return s?need==='docks'?plural(s.docks,'empty dock'):plural(s.bikes,'bike')+' ready'+(s.electric?s.electric===s.bikes?', all electric':', '+s.electric+' electric':''):'';};
+const bikeCredit=()=>note('Bike and dock counts are live from YouBike and can change before you arrive.');
 // Counts are refreshed once a minute. If a station has run out, the route is worked out again.
 async function freshBikes(){
- const d=directNow('bike');if(how!=='bike'||!d?.data?.you||bikes.age()<60000)return;await bikes.stations().catch(()=>{});if(screen!=='routes'||how!=='bike'||directNow('bike')!==d)return;
- const {from:s,to:t}=d.data.you;if(bikes.age()<60000&&(!(bikes.current(s)?.bikes>0)||!(bikes.current(t)?.docks>0)))loadDirect(true);else drawRoutes();
+ const d=directNow('bike');const ids=d?.data?.you&&Object.values(d.data.you);if(how!=='bike'||!ids||!bikes.isOld(ids))return;await bikes.refresh(ids).catch(()=>{});if(screen!=='routes'||how!=='bike'||directNow('bike')!==d)return;
+ const {from:s,to:t}=d.data.you;if(!bikes.isOld(ids)&&(!(bikes.current(s)?.bikes>0)||!(bikes.current(t)?.docks>0)))loadDirect(true);else drawRoutes();
 }
 function openLeg(i,replace=false){
  const d=directNow(how)?.data,l=d?.legs[i];if(!l)return;if(guide)closeGuide();
@@ -522,14 +522,14 @@ async function nearbyBikes(){
  const m=$('menu'),x=button('round',()=>m.close(),icon('close')),box=el('div','near',skeleton());x.setAttribute('aria-label','Close');
  m.replaceChildren(el('div','bar',el('div','bar-text',el('strong','','YouBike near you')),x),box);m.onclick=e=>{if(e.target===m)m.close();};m.showModal();
  if(!here())await needLocation();const a=here()?.xy;if(!a){box.replaceChildren(note(geoMessage()));return;}
- const all=await bikes.stations().catch(()=>null);if(!m.open||!box.isConnected)return;if(!all){box.replaceChildren(note('YouBike couldn’t load. Check your connection.'),button('primary',()=>{m.close();nearbyBikes();},'Try again'));return;}
- const list=bikes.near(all,a,1500).slice(0,8);box.replaceChildren(...list.map(s=>button('row',()=>{m.close();guideTo({name:s.name,xy:s.xy,station:s.id});},el('span','row-text',el('strong','',s.name),el('small','',Math.max(1,Math.ceil(s.m*1.24/74))+' min walk')),el('span','racks',el('span','rack'+(s.bikes<3?' low':''),plural(s.bikes,'bike')),el('small','',plural(s.docks,'empty dock'))))),list.length?bikeCredit():note('No YouBike station within 1.5 km. Only Taipei City’s stations are covered so far.'));
+ const got=await bikes.around([a],1500,8).catch(()=>null);if(!m.open||!box.isConnected)return;if(!got){box.replaceChildren(note('YouBike couldn’t load. Check your connection.'),button('primary',()=>{m.close();nearbyBikes();},'Try again'));return;}
+ const list=got[0];box.replaceChildren(...list.map(s=>button('row',()=>{m.close();guideTo({name:s.name,xy:s.xy,station:s.id});},el('span','row-text',el('strong','',s.name),el('small','',Math.max(1,Math.ceil(s.m*1.24/74))+' min walk')),el('span','racks',el('span','rack'+(s.bikes<3?' low':''),plural(s.bikes,'bike')),el('small','',(s.electric?s.electric+' electric · ':'')+plural(s.docks,'dock'))))),list.length?bikeCredit():note('No open YouBike station within 1.5 km.'));
 }
-// In Taipei, YouBike also shows up among the transit routes, timed from the live station counts.
+// In Taiwan, YouBike also shows up among the transit routes, timed from the live station counts.
 let bikeQuick=null;
 async function quickBike(){
- const key=directKey('bike');if(!bikeCity()||!result?.a||bikeQuick?.key===key&&bikes.age()<60000)return;const a=result.a,b=to.xy,m=meters(a,b);if(m<500||m>9000){bikeQuick=null;return;}
- const all=await bikes.stations().catch(()=>null);if(!to||key!==directKey('bike'))return;const p=all&&bikes.best(all,a,b,900);bikeQuick=p?{key,...p}:null;if(p&&screen==='routes'&&how==='transit')drawRoutes();
+ const key=directKey('bike');if(!bikeCity()||!result?.a||bikeQuick?.key===key&&!bikes.isOld([bikeQuick.from.id,bikeQuick.to.id]))return;const a=result.a,b=to.xy,m=meters(a,b);if(m<500||m>9000){bikeQuick=null;return;}
+ const p=await bikes.best(a,b,900).catch(()=>null);if(!to||key!==directKey('bike'))return;bikeQuick=p?{key,...p}:null;if(p&&screen==='routes'&&how==='transit')drawRoutes();
 }
 function bikeOption(){
  const p=bikeQuick;if(!p||p.key!==directKey('bike')||when)return null;const min=Math.max(2,Math.round(p.min)),foot=m=>el('span','foot',icon('walk'),String(Math.max(1,Math.round(m)))),chip=el('span','line bike',icon('bike'),'YouBike'),line=el('span','strip',foot(p.walkIn),icon('next','sep'),chip,icon('next','sep'),foot(p.walkOut));
@@ -583,7 +583,7 @@ function enterGuide(){
  navigator.wakeLock?.request('screen').then(l=>{if(guide===g)g.lock=l;else l.release();}).catch(()=>{});
  if(g.kind!=='place')signAt(city,g.on?.from.xy||g.end,g.kind==='rail').then(t=>{if(guide===g&&t){g.sign=t;drawGuide();}});
  setSnap('half',true);drawGuide();fitGuide();if(!g.way)findWay();else moveGuide();
- timer=setInterval(()=>{if(!idle())return;if(trip&&g.n>=0&&Date.now()-(result?.fetched||0)>fresh())runPlan();else{if(g.station&&bikes.age()>60000)bikes.stations().catch(()=>{});drawGuide();}},10000);
+ timer=setInterval(()=>{if(!idle())return;if(trip&&g.n>=0&&Date.now()-(result?.fetched||0)>fresh())runPlan();else{if(g.station&&bikes.isOld([g.station]))bikes.refresh([g.station]).catch(()=>{});drawGuide();}},10000);
 }
 const fitGuide=()=>{if(follow==='off')map.fit(guide.way?.points||[guide.start,guide.end],1.6);};
 async function findWay(a){

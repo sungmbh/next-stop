@@ -4,7 +4,7 @@
   Referrer-Policy: no-referrer
   Permissions-Policy: geolocation=(self), microphone=(self)
   X-Robots-Tag: noindex, nofollow
-  Content-Security-Policy: default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://tcgbusfs.blob.core.windows.net https://www.googleapis.com https://api.transitous.org; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://tcgbusfs.blob.core.windows.net https://www.googleapis.com https://api.transitous.org https://apis.youbike.com.tw; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
 /taipei.bin
   Content-Type: application/octet-stream
   Cache-Control: public, max-age=1800

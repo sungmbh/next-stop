@@ -4,14 +4,14 @@ A personal, non-commercial transit web app. It opens on a map, finds a place, an
 
 - **Taipei:** live city buses and the MRT timetable, planned on the device.
 - **San Francisco:** Muni and BART timetables, planned on the device.
-- **Walking, cycling and driving:** street routes with spoken directions, and live YouBike counts in Taipei City.
+- **Walking, cycling and driving:** street routes with spoken directions, and live YouBike counts across Taiwan.
 - **Everywhere else:** trips and departures from [Transitous](https://transitous.org/), a free community-run service.
 
 Live at https://next-stop-quick-6g7d.pages.dev
 
 ## Privacy
 
-There are no accounts, analytics or servers of our own. Saved places, recent places and calendar events stay on the device. For worldwide trips, driving, cycling and long walks, the start and destination (or the text of a worldwide search) are sent to Transitous. Google Calendar access is optional and read-only.
+There are no accounts, analytics or servers of our own. Saved places, recent places and calendar events stay on the device. For worldwide trips, driving, cycling and long walks, the start and destination (or the text of a worldwide search) are sent to Transitous. For YouBike counts, the numbers of the stations near the start and destination are sent to YouBike. Google Calendar access is optional and read-only.
 
 ## Running it
 
@@ -32,6 +32,7 @@ The code is under the [MIT License](LICENSE). The bundled data files (`*.bin`) a
 | City names | [GeoNames](https://www.geonames.org/), CC BY 4.0 |
 | Muni and BART timetables | [511.org](https://www.511.org/) |
 | San Francisco addresses and streets | [DataSF](https://data.sf.gov/) |
-| Taipei transit, YouBike counts | [Taipei City open data](https://data.taipei/) |
+| Taipei transit, backup YouBike counts | [Taipei City open data](https://data.taipei/) |
+| YouBike stations (`poi-bikes.bin`) and live counts | [YouBike](https://www.youbike.com.tw/) |
 | Taiwan High Speed Rail timetable (`poi-hsr.bin`), Taipei bus and MRT paths (`poi-paths-tp.bin`) | Ministry of Transportation and Communications, Taiwan, [TDX](https://tdx.transportdata.tw/), via [tdx-gtfs-mirror](https://github.com/jcanizalez/tdx-gtfs-mirror) |
 | Worldwide trips, driving and cycling routes | [Transitous and its sources](https://transitous.org/sources/) |
