@@ -1,17 +1,17 @@
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=12';
-import * as gcal from './calendar.mjs?v=13';
+import * as gcal from './calendar.mjs?v=17';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=13';
-import {walkPath} from './walk.mjs?v=12';
+import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=15';
 import {bindMic,stopDictation} from './entry.mjs?v=12';
-import {createMap} from './map.mjs?v=12';
-import * as tp from './tp.mjs?v=13';
+import {createMap} from './map.mjs?v=15';
+import * as tp from './tp.mjs?v=16';
 import * as sf from './sf.mjs?v=13';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
 const button=(cls,fn,...kids)=>{const b=el('button',cls,...kids);b.type='button';b.onclick=fn;return b;};
 const link=(text,href,cls)=>{const a=el('a',cls,text);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a;};
-const icons={calendar:'M5 6h14v14H5zM5 10h14M9 4v4M15 4v4',clock:'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',paste:'M9 5H6v15h12V5h-3M9 4h6v4H9z',venue:'M7 4v7M5 4v4a2 2 0 0 0 4 0V4M7 11v9M16 20v-7M16 13c-3 0-3-9 0-9z',back:'M15 5l-7 7 7 7',close:'M6 6l12 12M18 6L6 18',search:'M16 16l5 5M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z',home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',office:'M4 8h16v11H4zM9 8V5h6v3M4 13h16',recent:'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',pin:'M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',walk:'M13 5.500a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM9 21l2.5-6L9.5 12.5 11 8l3 2.5 3 1M11 8L7.5 10 7 13M11.5 15l3 2 1 4',bus:'M6 4h12v13H6zM6 11h12M8.5 17v2.500M15.5 17v2.500M9 14h.01M15 14h.01',rail:'M7 4h10v12H7zM7 10h10M9 16l-2.5 4M15 16l2.5 4M10 13h.01M14 13h.01',swap:'M8 4v15M8 19l-3-3M8 19l3-3M16 20V5M16 5l-3 3M16 5l3 3',me:'M12 3v3M12 18v3M3 12h3M18 12h3M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z',next:'M9 6l6 6-6 6',down:'M6 9l6 6 6-6',map:'M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14'};
+const icons={left:'M19 20v-7a4 4 0 0 0-4-4H5M9 5L5 9l4 4',right:'M5 20v-7a4 4 0 0 1 4-4h10M15 5l4 4-4 4',ahead:'M12 21V4M6 10l6-6 6 6',cross:'M4 19h16M4 14h16M4 9h16M4 4h16',stairs:'M4 20h4v-4h4v-4h4V8h4',flag:'M6 21V4h12l-3 4 3 4H6',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',calendar:'M5 6h14v14H5zM5 10h14M9 4v4M15 4v4',clock:'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',paste:'M9 5H6v15h12V5h-3M9 4h6v4H9z',venue:'M7 4v7M5 4v4a2 2 0 0 0 4 0V4M7 11v9M16 20v-7M16 13c-3 0-3-9 0-9z',back:'M15 5l-7 7 7 7',close:'M6 6l12 12M18 6L6 18',search:'M16 16l5 5M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z',home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',office:'M4 8h16v11H4zM9 8V5h6v3M4 13h16',recent:'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',pin:'M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',walk:'M13 5.500a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM9 21l2.5-6L9.5 12.5 11 8l3 2.5 3 1M11 8L7.5 10 7 13M11.5 15l3 2 1 4',bus:'M6 4h12v13H6zM6 11h12M8.5 17v2.500M15.5 17v2.500M9 14h.01M15 14h.01',rail:'M7 4h10v12H7zM7 10h10M9 16l-2.5 4M15 16l2.5 4M10 13h.01M14 13h.01',swap:'M8 4v15M8 19l-3-3M8 19l3-3M16 20V5M16 5l-3 3M16 5l3 3',me:'M12 3v3M12 18v3M3 12h3M18 12h3M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z',next:'M9 6l6 6-6 6',down:'M6 9l6 6 6-6',map:'M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14'};
 const icon=(name,cls='')=>{const ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');s.setAttribute('class','ico '+cls);p.setAttribute('d',icons[name]);s.append(p);return s;};
 
 const cities={
@@ -32,8 +32,9 @@ let city=Object.hasOwn(cities,store.get('city'))?store.get('city'):'tp',screen='
 let me=null,geoState='idle',watch=null,cityChosen=false;
 let from=null,to=null;                    // from===null means "my current location"
 let result=null,trip=null,when=null,pref='best',modes=new Set(['bus','metro']),planJob=0,planState='idle',planned='';
+let guide=null;
 let place=null,near=null,nearJob=0,nearAt=null,nearError=false,nearAll=false,side='to',saveAs=null,timer=null,snap='half',boardJob=0;
-const map=createMap($('map'),{onTap:tapMap});
+const map=createMap($('map'),{onTap:tapMap,onMove:()=>{if(guide)guide.follow=false;}});
 
 // ---------- time ----------
 const clock=t=>new Intl.DateTimeFormat('en-US',{timeZone:cities[city].tz,hour:'numeric',minute:'2-digit'}).format(new Date(t));
@@ -63,7 +64,7 @@ function locate(){
   if(!home){me=null;geoState='outside';map.setMe(null);settle();if(screen==='home')drawHome();return;}
   if(home!==city&&!cityChosen&&screen==='home'){me={xy,acc,city:home};geoState='on';setCity(home);settle();return;}
   const first=!me||me.city!==home;me={xy,acc,city:home};geoState=home===city?'on':'elsewhere';
-  if(home===city){map.setMe(xy,acc);if(first&&screen==='home'&&!place)map.near(xy);if(first||!nearAt||meters(nearAt,xy)>120)loadNear();}
+  if(home===city){map.setMe(xy,acc);if(screen==='guide')moveGuide();if(first&&screen==='home'&&!place)map.near(xy);if(first||!nearAt||meters(nearAt,xy)>120)loadNear();}
   settle();if(first&&screen==='home')drawHome();
  },e=>{if(e.code===1){geoState='denied';store.put('geo',false);stopWatch();}else if(!me)geoState='off';if(!me){settle();if(screen==='home')drawHome();}},{enableHighAccuracy:true,maximumAge:15000,timeout:12000});
 }
@@ -76,12 +77,13 @@ const geoMessage=()=>({denied:'Location is turned off for this app. Turn it on i
 // ---------- screens and the phone's back button ----------
 function show(name){
  if(screen==='search'&&name!=='search'){stopDictation();$('search').hidden=true;$('search').replaceChildren();}
+ if(name!=='guide'&&guide)closeGuide();
  screen=name;$('app').dataset.screen=name;clearInterval(timer);timer=null;$('body').scrollTop=0;
- ({home:enterHome,search:enterSearch,routes:enterRoutes,trip:enterTrip,place:enterPlace,pick:enterPick})[name]();
+ ({home:enterHome,search:enterSearch,routes:enterRoutes,trip:enterTrip,place:enterPlace,pick:enterPick,guide:enterGuide})[name]();
 }
 function go(name,replace=false){if(replace)history.replaceState({s:name},'');else history.pushState({s:name},'');show(name);}
 const back=()=>history.back();
-addEventListener('popstate',e=>{if($('menu').open)$('menu').close();let s=e.state?.s||'home';if((s==='routes'&&!to)||(s==='trip'&&!trip)||(s==='place'&&!place))s='home';show(s);});
+addEventListener('popstate',e=>{if($('menu').open)$('menu').close();let s=e.state?.s||'home';if((s==='routes'&&!to)||(s==='trip'&&!trip)||(s==='place'&&!place)||(s==='guide'&&!guide))s='home';show(s);});
 function setSnap(name,instant=false){snap=name;const H=$('app').clientHeight,wide=matchMedia('(min-width:800px)').matches,top=$('top').getBoundingClientRect().bottom;
  const h=wide?0:Math.round(({peek:122,half:H*.47,tall:H*.64,full:H-top-10})[name]);$('sheet').classList.toggle('still',instant);$('sheet').style.height=wide?'':h+'px';$('map-tools').style.bottom=wide?'':(h+14)+'px';$('map-credit').style.bottom=wide?'':(h+4)+'px';
  $('grab').setAttribute('aria-expanded',String(name!=='peek'));map.setPad(wide?{top:20,bottom:20,left:430,right:0}:{top:Math.min(top,H*.4),bottom:Math.min(h,H*.66),left:0,right:0});$('crosshair').style.top=wide?'50%':((Math.min(top,H*.4)+H-Math.min(h,H*.66))/2)+'px';$('crosshair').style.left=wide?'calc(50% + 215px)':'50%';}
@@ -98,6 +100,10 @@ let touching=false;$('body').addEventListener('pointerdown',()=>{touching=true;}
 const idle=()=>document.visibilityState==='visible'&&!touching;
 function fill(...nodes){const b=$('body'),pos=b.scrollTop,side=b.querySelector('.quick')?.scrollLeft||0,at=b.contains(document.activeElement)&&document.activeElement!==b?[...b.querySelectorAll('button,summary,a')].indexOf(document.activeElement):-1;b.replaceChildren(...nodes);b.scrollTop=pos;const q=b.querySelector('.quick');if(q)q.scrollLeft=side;if(at>=0)b.querySelectorAll('button,summary,a')[at]?.focus({preventScroll:true});}
 const lineChip=l=>{const c=el('span','line '+l.kind+(l.dark?' dark':''),icon(l.kind),l.name);c.style.background=l.color;return c;};
+// Several lines often do the same ride; whichever comes first is fine.
+const others=l=>(l.lines||[]).filter(x=>x.name!==l.name);
+function rideChip(l,max=3){const more=others(l);if(!more.length)return lineChip(l);const c=lineChip(l),show=more.slice(0,max);for(const x of show)c.append(el('i','or','/'),x.name);if(more.length>max)c.append(el('i','or','+'+(more.length-max)));c.classList.add('many');return c;}
+const upcoming=l=>(l.lines||[]).flatMap(x=>x.times.map(t=>({...t,name:x.name}))).filter(x=>x.at>Date.now()-20000).sort((a,b)=>a.at-b.at);
 const note=t=>el('p','note',t);
 const liveTag=()=>el('span','live','Live');
 function row(ico,title,sub,fn,extra){return button('row',fn,el('span','row-ico',icon(ico)),el('span','row-text',el('strong','',title),sub?el('small','',sub):null),extra||null);}
@@ -109,7 +115,7 @@ function enterHome(){
  place=from=saveAs=pendingEvent=null;cameFromRoutes=false;map.setPin(null);map.setRoute(null);
  const chip=button('city',openMenu,cities[city].name,icon('down'));chip.setAttribute('aria-label','City: '+cities[city].name+'. Change city or see more');
  $('top').replaceChildren(el('div','pill',button('where',()=>openSearch('to'),icon('search'),'Where to?'),chip));
- setSnap('half',true);drawHome();map.setPath(null);showNearest();if(here())map.near(here().xy);loadNear();if(cities[city].engine===sf)checkTimetable();timer=setInterval(()=>{if(idle()){if(Date.now()-(near?.at||0)>40000)loadNear();else drawHome();}},15000);
+ setSnap('half',true);useNewer();drawHome();map.setPath(null);showNearest();if(here())map.near(here().xy);loadNear();if(cities[city].engine===sf)checkTimetable();timer=setInterval(()=>{if(idle()){if(Date.now()-(near?.at||0)>40000)loadNear();else drawHome();}},15000);
 }
 // ---------- Google Calendar ----------
 let events=null,eventsAt=0,calendarError=false,calendarJob=0;
@@ -237,6 +243,7 @@ function enterPick(){
 const signature=t=>t.walkOnly?'walk':t.legs.map(l=>[l.name,l.toward,l.from.name,l.to.name].join('|')).join('>');
 const planKey=()=>JSON.stringify([when,city,from?.xy||'me',to?.xy,[...modes].sort()]);
 function enterRoutes(){
+ if(planned!==planKey())moreRoutes=false;
  cameFromRoutes=false;place=null;trip=null;previewed='';map.setPin(to.xy);map.setRoute(null);map.setPath(null);map.setFocus([]);
  const box=el('div','ends'),a=button('end',()=>editEnd('from'),el('i','dot-from'),el('span','clip',from?from.label:hereLabel())),b=button('end',()=>editEnd('to'),el('i','dot-to'),el('span','clip',to.label));a.setAttribute('aria-label','From '+(from?from.label:hereLabel())+'. Change');b.setAttribute('aria-label','To '+to.label+'. Change');
  const swap=button('round',()=>{const f=from||(here()?{label:'Current location',sub:'',xy:here().xy}:null);if(!f)return;from=to.isMe?null:to;to=from===null?f:{...f,isMe:f.label==='Current location'};result=null;clearInterval(timer);enterRoutes();},icon('swap'));swap.setAttribute('aria-label','Swap start and destination');
@@ -253,17 +260,30 @@ async function runPlan(){
   planned=key;planState='ready';
  }catch{if(job!==planJob)return;planState=result?'ready':'error';}
  if(screen==='routes'){drawRoutes();if(!result)return;const best=ranked()[0],k=best?signature(best):'';if(k!==previewed)preview(best);}
- if(screen==='trip'&&trip){const fresh=result?.trips.find(t=>signature(t)===signature(trip));if(fresh){fresh.drawn=trip.drawn;trip=fresh;drawTrip();}else drawTrip(true);}
+ if((screen==='trip'||screen==='guide')&&trip){const same=result?.trips.find(t=>signature(t)===signature(trip)),fresh=same||result?.trips.filter(t=>covers(trip,t)&&t.legs.every((l,i)=>l.from.name===trip.legs[i].from.name&&l.to.name===trip.legs[i].to.name)).sort((a,b)=>a.arrive-b.arrive)[0];if(fresh){fresh.drawn=trip.drawn;trip=fresh;}if(screen==='trip'){drawTrip(!fresh);if(fresh&&!same){previewed=signature(fresh);}}else drawGuide();}
 }
+// True when trip a already offers everything trip b does.
+const covers=(a,b)=>!a.walkOnly&&!b.walkOnly&&a.legs.length===b.legs.length&&b.legs.every((l,i)=>{const k=a.legs[i];return k.kind===l.kind&&(k.name===l.name||others(k).some(x=>x.name===l.name))&&meters(k.from.xy,l.from.xy)<(i?400:160)&&meters(k.to.xy,l.to.xy)<400;});
+let moreRoutes=false;
 function ranked(){
  if(!result)return [];const base=t=>t.arrive-result.now,cost={best:t=>base(t)/60000+(t.walkOnly?.35:.75)*t.walk+3*t.changes,fast:base,walk:t=>t.walk*1e6+base(t)/1000,stops:t=>(t.walkOnly?1e4:t.stops)*1e6+base(t)/1000}[pref];
- const seen=new Set();return result.trips.filter(t=>t.walkOnly||minutesTo(t.leaveBy)>=-1).sort((a,b)=>cost(a)-cost(b)||a.arrive-b.arrive).filter(t=>{const k=t.walkOnly?'walk':t.legs.map(l=>l.name+l.toward).join('>');if(seen.has(k))return false;seen.add(k);return true;}).slice(0,8);
+ const seen=new Set(),kept=[];return result.trips.filter(t=>t.walkOnly||minutesTo(t.leaveBy)>=-1).sort((a,b)=>cost(a)-cost(b)||a.arrive-b.arrive).filter(t=>{const k=t.walkOnly?'walk':t.legs.map(l=>l.name+l.toward).join('>');if(seen.has(k)||kept.some(x=>covers(x,t)))return false;seen.add(k);kept.push(t);return true;}).slice(0,moreRoutes?24:8);
 }
-function shape(t){const end=to.xy,a=result.a;if(t.walkOnly)return [{walk:true,points:[a,end]}];const s=[{walk:true,points:[a,t.legs[0].from.xy]}];t.legs.forEach((l,i)=>{if(i)s.push({walk:true,points:[t.legs[i-1].to.xy,l.from.xy]});s.push({color:l.color,points:l.stops.map(x=>x.xy)});});s.push({walk:true,points:[t.legs.at(-1).to.xy,end]});return s;}
+function shape(t){const end=to.xy,a=result.a;if(t.walkOnly)return [{walk:true,points:[a,end]}];const s=[{walk:true,points:[a,t.legs[0].from.xy],on:t.legs[0]}];t.legs.forEach((l,i)=>{if(i)s.push({walk:true,points:[t.legs[i-1].to.xy,l.from.xy],off:t.legs[i-1],on:l});s.push({color:l.color,points:l.stops.map(x=>x.xy)});});s.push({walk:true,points:[t.legs.at(-1).to.xy,end],off:t.legs.at(-1)});return s;}
+const underground=l=>l?.kind==='rail'&&(city==='tp'||/station/i.test((l.from?.name||'')+(l.to?.name||''))||/^BART/.test(l.name));
+// Walks to and from stations use the street exit that makes the shortest walk.
+async function realWalk(c,x){
+ const [a,b]=[x.points[0],x.points.at(-1)],stations=mapStops.filter(s=>s.rail).map(s=>s.xy);if(underground(x.on)&&underground(x.off))return null;
+ const near=async xy=>{const e=await exitsOf(c,xy,stations),n=e.filter(q=>q.number);return n.length>=2?n:e;};
+ let start=a,out=null,into=null,ends=[b];
+ if(underground(x.off)){const e=await near(a);if(e.length){const w=await walkPath(c,b,e.map(q=>q.xy));out=w?e[w.which]:null;if(out)start=out.xy;}}
+ let e=[];if(underground(x.on)){e=await near(b);if(e.length)ends=e.map(q=>q.xy);}
+ const w=await walkPath(c,start,ends);if(!w)return null;if(e.length)into=e[w.which];return {...w,out,into,exits:e.length?e:out?[out]:[]};
+}
 let previewed='';
 // Straight walking lines are swapped for street-following ones as soon as they're worked out.
 const walks=new Map();
-async function streetWalks(t){const c=city,s=shape(t),k=signature(t);await Promise.all(s.filter(x=>x.walk).map(async x=>{const key=c+JSON.stringify([x.points[0],x.points.at(-1)].map(p=>p.map(v=>v.toFixed(5))));if(!walks.has(key)){if(walks.size>60)walks.clear();walks.set(key,await walkPath(c,x.points[0],x.points.at(-1)).catch(()=>null));}const w=walks.get(key);if(w){x.points=w.points;x.streets=w.streets;}}));if(c!==city||previewed!==k||!['routes','trip'].includes(screen))return;map.setRoute(s);if(screen==='trip'&&trip&&signature(trip)===k){trip.drawn=s;drawTrip();}}
+async function streetWalks(t){const c=city,s=shape(t),k=signature(t);await Promise.all(s.filter(x=>x.walk).map(async x=>{const key=c+JSON.stringify([x.points[0],x.points.at(-1)].map(p=>p.map(v=>v.toFixed(5))));if(!walks.has(key)){if(walks.size>60)walks.clear();walks.set(key,await realWalk(c,x).catch(()=>null));}const w=walks.get(key);if(w){x.points=w.points;x.streets=w.streets;x.way=w;}}));if(c!==city||previewed!==k||!['routes','trip'].includes(screen))return;map.setRoute(s);if(screen==='trip'&&trip&&signature(trip)===k){trip.drawn=s;drawTrip();}}
 function preview(t){previewed=t?signature(t):'';if(t)streetWalks(t);if(!t){map.setRoute(null);return;}const s=t.drawn||shape(t);map.setRoute(s);map.fit(s.flatMap(x=>x.points));}
 const onTime=t=>{const at=to.event?.at;if(!at)return null;const m=Math.floor((at-t.arrive)/60000);return el('span',m<0?'tardy':'early',m<0?mins(-m)+' late':m<1?'Just on time':mins(m)+' early');};
 function pickTime(){
@@ -275,7 +295,8 @@ function pickTime(){
  m.onclick=e=>{if(e.target===m)m.close();};m.showModal();
 }
 function strip(t){const s=el('span','strip');const add=n=>{if(s.childNodes.length)s.append(icon('next','sep'));s.append(n);};const w=m=>el('span','foot',icon('walk'),String(Math.max(1,Math.round(m))));
- if(t.walkOnly)add(el('span','foot',icon('walk'),'Walk'));else{if(t.walkIn>=1)add(w(t.walkIn));t.legs.forEach((l,i)=>{if(i&&t.transferWalk>=1)add(w(t.transferWalk));add(lineChip(l));});if(t.walkOut>=1)add(w(t.walkOut));}return s;}
+ if(t.walkOnly)add(el('span','foot',icon('walk'),'Walk'));else{if(t.walkIn>=1)add(w(t.walkIn));t.legs.forEach((l,i)=>{if(i&&t.transferWalk>=1)add(w(t.transferWalk));add(rideChip(l));});if(t.walkOut>=1)add(w(t.walkOut));}return s;}
+function alsoLine(t){const l=t.legs[0];if(!l?.lines)return null;const next=upcoming(l).filter(x=>Math.abs(x.at-l.depart)>20000||x.name!==l.name).slice(0,3);const n=others(l).length;return next.length?el('span','also',(n?n+1+' buses do this ride. ':'')+'Also '+next.map(x=>x.name+' in '+Math.max(1,minutesTo(x.at))+' min').join(', ')):null;}
 function drawRoutes(){
  const out=[],chips=el('div','quick prefs');chips.append(button('chip',pickTime,icon('clock'),when?'Leave '+clock(when):'Leave now'));chips.setAttribute('role','group');chips.setAttribute('aria-label','Sort routes');
  for(const [k,name] of [['best','Best'],['fast','Fastest'],['walk','Less walking'],['stops','Fewer stops']]){const b=button('chip',()=>{pref=k;drawRoutes();preview(ranked()[0]);},name);b.setAttribute('aria-pressed',String(pref===k));chips.append(b);}
@@ -286,9 +307,10 @@ function drawRoutes(){
  else if(!result)out.push(el('p','note',from||here()?'Finding routes…':'Finding your location…'),skeleton());
  else{
   list.forEach((t,i)=>{const mode=t.walkOnly?`About ${t.meters<1000?t.meters+' m':(t.meters/1000).toFixed(1)+' km'}`:'From '+t.legs[0].from.name;
-   const c=button('option'+(i?'':' top'),()=>{trip=t;go('trip');},el('span','option-head',strip(t),el('strong','big',mins(duration(t)))),el('span','option-sub',el('span','',clock(Math.max(t.leaveBy,result.now,Date.now()))+' – '+clock(t.arrive)),el('span','',mode)),el('span','leave',leaveText(t),t.live?liveTag():null,onTime(t)));
+   const c=button('option'+(i?'':' top'),()=>{trip=t;go('trip');},el('span','option-head',strip(t),el('strong','big',mins(duration(t)))),el('span','option-sub',el('span','',clock(Math.max(t.leaveBy,result.now,Date.now()))+' – '+clock(t.arrive)),el('span','',mode)),el('span','leave',leaveText(t),t.live?liveTag():null,onTime(t)),alsoLine(t));
    c.setAttribute('aria-label',(t.walkOnly?'Walk':t.legs.map(l=>l.name).join(', then '))+', '+mins(duration(t))+', arrive '+clock(t.arrive)+', '+leaveText(t));out.push(c);});
   if(result.note)out.push(note(result.note));
+  if(list.length===8&&!moreRoutes)out.push(button('second wide',()=>{moreRoutes=true;drawRoutes();},'Show more routes'));
   if(!list.length&&!/already there/.test(result.note))out.push(note(result.untimed.length?'No route has a time right now. These lines go there:':'No transit route found in the next hour or two. This app covers trips with up to one transfer.'));
   if(!list.some(t=>!t.walkOnly))for(const t of result.untimed)out.push(el('div','option plain',el('span','option-head',strip(t),el('small','',t.tooSoon?'Leaving too soon to catch':'No time available')),el('span','option-sub',el('span','','From '+t.legs[0].from.name+' to '+t.legs.at(-1).to.name))));
   out.push(note(city==='sf'?'Muni and BART times are from the published timetable, from 511.org. Walking times are estimates.':'“Live” uses Taipei’s bus predictions; MRT times are from the timetable. Ride and walking times are estimates.'));
@@ -298,7 +320,10 @@ function drawRoutes(){
 
 // ---------- one trip, step by step ----------
 let later={key:'',times:[]};
-function enterTrip(){map.setPin(to.xy);map.setPath(null);drawTrip();setSnap('half',true);preview(trip);loadLater();timer=setInterval(()=>{if(!idle())return;if(Date.now()-(result?.fetched||0)>42000)runPlan();else drawTrip();},10000);}
+// Buses on the road that do this same ride, soonest first.
+function anyOf(l){const rows=(l.lines||[]).map(x=>({...x,times:x.times.filter(t=>t.at>Date.now()-20000)})).filter(x=>x.times.length);if(!rows.length||rows.length===1&&rows[0].times.length<2)return null;
+ return el('div','any',el('small','',rows.length>1?'Take whichever comes first':'Next buses'),...rows.slice(0,12).map(x=>el('span','any-row',lineChip({...l,name:x.name}),x.at||x.off?el('small','',[x.at&&'from '+x.at,x.off&&'get off at '+x.off].filter(Boolean).join(', ')):null,el('span','',x.times.map((t,i)=>(i?Math.max(1,minutesTo(t.at)):until(t.at).replace(' min',''))).join(', ')+(x.times.length===1&&minutesTo(x.times[0].at)<1?'':' min')))));}
+function enterTrip(){if(result&&trip&&to)map.setFocus([]);map.setPin(to.xy);map.setPath(null);drawTrip();setSnap('half',true);preview(trip);loadLater();timer=setInterval(()=>{if(!idle())return;if(Date.now()-(result?.fetched||0)>42000)runPlan();else drawTrip();},10000);}
 async function loadLater(){const l=trip.legs[0],k=signature(trip);later={key:k,times:[]};if(!l||l.live)return;try{const all=await cities[city].locations(),want=l.kind==='rail'&&city==='tp'?'MRT':l.name.startsWith('BART')?'BART':city==='sf'?'Muni':'Bus';const st=all.filter(s=>s.mode===want&&s.name===l.from.name).sort((a,b)=>meters(a.xy,l.from.xy)-meters(b.xy,l.from.xy))[0];if(!st)return;const b=await cities[city].engine.board(st);later={key:k,times:[...new Set(b.filter(d=>d.name===l.name&&d.toward===l.toward&&d.time>l.depart+30000).map(d=>d.time))].slice(0,3)};if(screen==='trip'&&later.times.length)drawTrip();}catch{}}
 function drawTrip(gone=false){
  const t=trip,open=new Set([...$('body').querySelectorAll('details[open]')].map(d=>d.dataset.k));
@@ -306,24 +331,81 @@ function drawTrip(gone=false){
  const late=!t.walkOnly&&minutesTo(t.leaveBy)<-1,banner=el('div','go'+(late||gone?' late':''),el('strong','',gone||late?'This one may have left':leaveText(t)),el('span','',gone||late?'Go back for the latest options.':t.walkOnly?'Head to '+to.label:'to catch the '+clock(t.legs[0].depart)+' '+(t.legs[0].kind==='bus'?'bus ':'')+t.legs[0].name));
  const steps=el('ol','steps'),step=(kind,time,title,...more)=>{const li=el('li',kind,el('span','when',time?clock(time):''),el('i','node'),el('div','what',el('strong','',title),...more));steps.append(li);return li;};
  const legs=(t.drawn||shape(t)).filter(s=>s.walk);
- const walk=(m,where,n=0)=>{const w=legs[n],via=w?.streets?.slice(0,3);return step('walk',null,'Walk '+Math.max(1,Math.round(m))+' min',el('small','','to '+where+(via?.length?', along '+via.join(', then '):'')),w?button('text show',()=>{map.fit(w.points);setSnap('half');},icon('map'),'Show this walk'):null);};
+ const walk=(m,where,n=0)=>{const w=legs[n],via=w?.streets?.slice(0,3);return step('walk',null,'Walk '+Math.max(1,Math.round(m))+' min',el('small','','to '+where+(via?.length?', along '+via.join(', then '):'')),w?.way?.into?.number?el('span','exit-tag','Enter at Exit '+w.way.into.number):w?.way?.out?.number?el('span','exit-tag','Leave by Exit '+w.way.out.number):null,w?button('second find',()=>openGuide(n),icon('map'),n<t.legs.length?(t.legs[n].kind==='rail'?'Find the station':'Find the stop'):'Show the way'):null);};
  step('point',Math.max(t.leaveBy,result?.now||0,Date.now()),from?from.label:hereLabel());
  if(t.walkOnly)walk(t.walkIn,to.label);
  t.legs.forEach((l,i)=>{
   if(i){const prev=t.legs[i-1];if(t.transferWalk>=1)walk(t.transferWalk,l.from.name,i);else step('walk',null,'Change lines',el('small','','at '+prev.to.name));}
   else if(t.walkIn>=1)walk(t.walkIn,l.from.name);
-  const more=[el('span','board',lineChip(l),el('span','','toward '+(l.toward||'end of line'))),el('small','',l.live?liveTag():null,l.live?' prediction':'Timetable')];
+  const more=[el('span','board',lineChip(l),el('span','','toward '+(l.toward||'end of line'))),anyOf(l),el('small','',l.live?liveTag():null,l.live?' prediction':'Timetable')];
   if(!i&&later.key===signature(t)&&later.times.length)more.push(el('small','','Later: '+later.times.map(clock).join(', ')));
   const mid=l.stops.slice(1,-1);if(mid.length){const d=el('details','',el('summary','','Ride '+l.count+' stops'),el('ul','',...mid.map(s=>el('li','',s.name))));d.dataset.k=String(i);d.open=open.has(String(i));more.push(d);}else more.push(el('small','','Ride '+l.count+(l.count===1?' stop':' stops')));
   step('ride',l.depart,l.from.name,...more).style.setProperty('--line',l.color);
   step('off',l.arrive,'Get off at '+l.to.name).style.setProperty('--line',l.color);
  });
  if(t.walkOut>=1)walk(t.walkOut,to.label,t.legs.length);step('point end',t.arrive,to.label);
- fill(banner,steps,note('Walking lines follow mapped streets where the map allows, and are straight where it doesn’t. Watch for crossings and closures. '+(t.live?'Bus times are live predictions; ride times are estimates.':'Times can change with traffic, holidays or service changes.')));
+ if(!t.walkOnly&&!gone&&!late&&legs[0]&&t.walkIn>=1)banner.append(button('find-go',()=>openGuide(0),icon('map'),t.legs[0].kind==='rail'?'Find my station':'Find my stop'));
+ fill(banner,steps,note('Walking lines follow mapped streets where the map allows, and are straight where it doesn’t. Watch for crossings and closures. '+(t.live?'Bus times are live predictions. Later buses are timed from where they are now, so they’re rougher.':'Times can change with traffic, holidays or service changes.')));
+}
+
+// ---------- walking guide: how to find the stop, station or door ----------
+function openGuide(n){
+ const seg=(trip.drawn||shape(trip)).filter(s=>s.walk)[n],on=trip.legs[n],off=trip.legs[n-1];if(!seg)return;
+ guide={n,seg,way:seg.way||null,on:on||null,off:off||null,end:seg.points.at(-1),start:seg.points[0],name:on?on.from.name:to.label,kind:on?on.kind:'place',fromHere:!n&&!from,sign:'',follow:false};go('guide');
+}
+function guideTo(p){if(!here())return;guide={n:-1,seg:{points:[here().xy,p.xy]},way:null,on:null,off:null,end:p.xy,start:here().xy,name:p.name,kind:p.stop?p.kind:'place',fromHere:true,sign:'',follow:false};go('guide');}
+function closeGuide(){guide.lock?.release?.().catch(()=>{});guide=null;removeEventListener('deviceorientationabsolute',turned);removeEventListener('deviceorientation',turned);map.setGuide(null);map.setFocus([]);}
+function turned(e){const h=Number.isFinite(e.webkitCompassHeading)?e.webkitCompassHeading:e.absolute&&Number.isFinite(e.alpha)?360-e.alpha:null;if(h!==null)map.setHeading((h+(screen_angle()))%360);}
+const screen_angle=()=>globalThis.screen?.orientation?.angle||0;
+function enterGuide(){
+ const g=guide,D=globalThis.DeviceOrientationEvent;map.setRoute(null);map.setPath(null);map.setPin(g.kind==='place'?g.end:null);
+ const listen=()=>{if(guide!==g)return;addEventListener('ondeviceorientationabsolute' in window?'deviceorientationabsolute':'deviceorientation',turned);};
+ if(D?.requestPermission)D.requestPermission().then(a=>{if(a==='granted')listen();}).catch(()=>{});else listen();
+ navigator.wakeLock?.request('screen').then(l=>{if(guide===g)g.lock=l;else l.release();}).catch(()=>{});
+ if(g.kind!=='place')signAt(city,g.on?.from.xy||g.end,g.kind==='rail').then(t=>{if(guide===g&&t){g.sign=t;drawGuide();}});
+ setSnap('half',true);drawGuide();fitGuide();if(!g.way)findWay();else moveGuide();
+ timer=setInterval(()=>{if(!idle())return;if(trip&&g.n>=0&&Date.now()-(result?.fetched||0)>42000)runPlan();else drawGuide();},10000);
+}
+const fitGuide=()=>map.fit(guide.way?.points||[guide.start,guide.end],1.6);
+async function findWay(a){
+ const g=guide,x={points:[a||g.start,g.on?g.on.from.xy:g.end],on:g.on||(g.kind==='rail'&&city!=='sf'?{kind:'rail',name:'',from:{name:'station'}}:null),off:a?null:g.off};if(g.finding)return;g.finding=true;const w=await realWalk(city,x).catch(()=>null);g.finding=false;if(guide!==g)return;
+ if(w){g.way=w;g.at=null;if(!g.follow)fitGuide();}g.tried=true;moveGuide();
+}
+function moveGuide(){
+ const g=guide;if(!g)return;const h=here();g.at=null;
+ if(h&&g.way){const p=progress(g.way,h.xy);if(p.off<Math.max(45,Math.min(90,h.acc)))g.at=p;else if((g.fromHere||g.used)&&h.acc<70&&meters(h.xy,g.end)<4000&&Date.now()-(g.asked||0)>12000){g.asked=Date.now();findWay(h.xy);}
+  if(g.at){if(g.used===undefined){g.used=g.at.done;g.follow=g.at.done>25;}else if(!g.moving&&g.at.done>g.used+15){g.moving=true;g.follow=true;}if(g.follow)map.moveTo(h.xy,1.7);}}
+ drawGuide();
+}
+const metric=m=>m<1000?Math.max(5,Math.round(m/(m<100?5:10))*(m<100?5:10))+' m':(m/1000).toFixed(1)+' km';
+function drawGuide(){
+ const g=guide;if(!g)return;if(g.n>=0&&trip?.legs[g.n])g.on=trip.legs[g.n];
+ const w=g.way,p=g.at,what=g.kind==='rail'?'station':g.kind==='bus'?'stop':'destination',exit=w?.into,left=p?p.left:w?.meters??meters(g.start,g.end)*1.24,here_=p&&p.left<22,k=p?p.step:0;
+ const goal=exit?(exit.number?'Exit '+exit.number:exit.name||'the station entrance'):g.name;
+ const side=w?.side?' on your '+w.side:'';let ico,big,small;
+ if(here_){ico='flag';big=exit?'Go in at '+goal:'You’re at '+(g.kind==='place'?g.name:'the '+what);small=exit?'Follow signs for the '+(g.on?.name||'platform'):g.on?'Look for the sign: '+(g.sign||g.name):'';}
+ else if(!w){ico='ahead';big=g.tried?'Head toward the '+(g.kind==='place'?'red pin':'marked '+what):'Working out the walk…';small=g.tried?'Street details are missing here, so there are no turn-by-turn steps.':'';}
+ else if(p){const next=w.steps[k+1],d=(w.steps[k]?.to??w.cum.at(-1))-p.done;ico=next?next.icon:'flag';big=next?next.text:(exit?goal:g.name)+(side?side:' ahead');small='In '+metric(next?d:p.left);if(d<12&&next)small='Now';}
+ else{const s=w.steps[0];ico=s?.icon||'ahead';big=(g.off&&w.out?.number?'Leave by Exit '+w.out.number+', then '+(s?s.text[0].toLowerCase()+s.text.slice(1):'walk'):s?.text)||'Walk to '+goal;small=s?'For '+metric(s.meters):'';}
+ const bar=el('div','turn',button('round',back,icon('back')),el('span','turn-ico',icon(ico)),el('div','turn-text',el('strong','',big),small?el('small','',small):null));bar.firstChild.setAttribute('aria-label','Back');bar.setAttribute('role','status');$('top').replaceChildren(bar);if(bar.offsetHeight!==g.tall){g.tall=bar.offsetHeight;setSnap(snap,true);if(!g.follow)fitGuide();}
+ const minutes=Math.max(1,Math.ceil(left/74)),target=el('div','target');
+ target.append(...[el('span','target-ico',icon(g.kind==='rail'?'rail':g.kind==='bus'?'bus':'pin')),el('div','row-text',el('strong','',g.name),g.sign?el('span','sign',g.sign):null,el('small','',here_?'You’ve arrived':minutes+' min walk · '+metric(left))),exit?.number?el('span','exit-big',el('small','','Exit'),exit.number):null].filter(Boolean));
+ const out=[target];
+ if(g.sign&&!here_)out.push(note('Look for '+g.sign+' on the '+(g.kind==='rail'?'station':'stop')+' sign.'));
+ if(g.on){const l=g.on,any=anyOf(l),box=el('div','catch',el('span','board',lineChip(l),el('span','','toward '+(l.toward||'end of line'))));const m=minutesTo(l.depart);box.append(el('strong','',m<-1?'This one has left':m<1?'Leaving now':'Leaves in '+mins(m)+' ('+clock(l.depart)+')'));
+  if(!here_&&p&&m>=-1&&m<Math.floor(left/80)){const next=upcoming(l).find(x=>x.at>Date.now()+left/74*60000);box.append(el('small','tardy',next?'Tight. After that: '+next.name+' in '+minutesTo(next.at)+' min.':'You may not make this one.'));}if(any)box.append(any);out.push(box);}
+ if(w){const list=el('ol','turns');if(w.out?.number)list.append(el('li','',icon('flag'),el('span','','Leave the station by Exit '+w.out.number)));w.steps.forEach((s,i)=>{const li=el('li',p&&i<k?'done':p&&i===k?'now':'',icon(s.icon),el('span','',s.text),el('small','',metric(s.meters)));if(p&&i===k)li.setAttribute('aria-current','step');list.append(li);});list.append(el('li','last',icon('flag'),el('span','',(exit?'Go in at '+goal:g.name)+side)));out.push(list);}
+ const spot=exit?.xy||g.end;out.push(link('See the '+(g.kind==='place'?'place':exit?'entrance':what)+' in Street View','https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+spot.map(v=>v.toFixed(6)).join('%2C'),'second wide'));
+ if(!here())out.push(button('second wide',()=>{geoState==='denied'?toast(geoMessage()):locate();},icon('me'),'Follow my position'));
+ out.push(note('Check crossings and signs as you go; mapped paths can be out of date.'));fill(...out);
+ const walked=[];if(w&&p){for(let i=0;i<w.points.length&&w.cum[i]<=p.done;i++)walked.push(w.points[i]);const n=walked.length;if(n&&n<w.points.length){const t=(p.done-w.cum[n-1])/(w.cum[n]-w.cum[n-1]||1);walked.push([0,1].map(q=>w.points[n-1][q]+(w.points[n][q]-w.points[n-1][q])*t));}}
+ const turns=w?w.steps.slice(1).map(s=>w.points[w.cum.findIndex(c=>c>=s.from-.01)]).filter(Boolean):[];
+ map.setGuide({points:w?.points||[here()&&g.fromHere?here().xy:g.start,g.end],walked,turns,exits:(w?.exits||[]).map(x=>({...x,use:x===w.into||x===w.out}))});
+ map.setFocus(g.kind==='place'?[]:[{key:'guide',name:g.name,xy:g.on?.from.xy||g.end,rail:g.kind==='rail',colors:[g.on?.color||'#07533f'],walk:g.sign||(g.kind==='rail'?'Station':'Your stop'),stop:null}]);
 }
 
 // ---------- stops and pins ----------
-function tapMap(stop,xy){if(screen==='pick'||screen==='routes'||screen==='trip')return;if(stop){openStop({name:stop.name,xy:stop.xy,kind:stop.rail?'rail':'bus'});return;}if(!map.covers(xy)||!inside(xy,city))return;openPlace({name:'Dropped pin',label:'Dropped pin',xy});}
+function tapMap(stop,xy){if(['pick','routes','trip','guide'].includes(screen))return;if(stop){openStop({name:stop.name,xy:stop.xy,kind:stop.rail?'rail':'bus'});return;}if(!map.covers(xy)||!inside(xy,city))return;openPlace({name:'Dropped pin',label:'Dropped pin',xy});}
 function openPlace(p){const again=screen==='place';place=p;if(again)enterPlace();else go('place');}
 const openStop=s=>openPlace({...s,label:s.name,stop:true});
 const compass={N:'Northbound',E:'Eastbound',S:'Southbound',W:'Westbound',NE:'Northeastbound',NW:'Northwestbound',SE:'Southeastbound',SW:'Southwestbound'};
@@ -334,6 +416,7 @@ function enterPlace(){
  if(cities[city].engine)acts.append(button('primary',()=>directions(target),icon('next'),'Directions'),button('second',()=>{from=target;to=null;side='to';saveAs=null;go('search');},'Start here'));
  else acts.append(link('Directions in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+p.xy.map(v=>v.toFixed(6)).join('%2C'),'primary'));
  for(const [k,n] of [['home','Home'],['office','Office']])acts.append(button('second',()=>savePlace(k,target),icon(k),'Save as '+n));
+ if(here()&&meters(here().xy,p.xy)>=40&&meters(here().xy,p.xy)<2500)acts.append(button('second',()=>guideTo(p),icon('walk'),'Walk there'));
  const list=el('div','near');$('body').replaceChildren(...(way.textContent?[way]:[]),acts,list);
  if(!cities[city].engine){list.append(note('Trip planning for Taichung isn’t built in yet. Google Maps will receive this destination.'));return;}
  fillPlace(p,list);timer=setInterval(()=>{if(idle())fillPlace(p,list);},40000);
@@ -361,7 +444,7 @@ function openMenu(){
  const list=el('div','cities');for(const [k,c] of Object.entries(cities)){const b=button('row',()=>{shut();cityChosen=true;if(k!==city)setCity(k);},el('span','row-text',el('strong','',c.name),el('small','',k==='tc'?'Map only':k==='tp'?'Live buses and MRT timetable':'Muni and BART timetable')));b.setAttribute('aria-pressed',String(k===city));list.append(b);}
  const train=city==='sf'?[link('Caltrain','https://www.caltrain.com/')]:[link('Taiwan Railway (TRA)','https://www.railway.gov.tw/tra-tip-web/tip?lang=EN_US'),link('High Speed Rail','https://en.thsrc.com.tw/')];
  const src=city==='sf'?[link('511.org','https://www.511.org/'),link('DataSF addresses','https://data.sf.gov/Geographic-Locations-and-Boundaries/San-Francisco-Addresses-Enterprise-Addressing-Syst/3mea-di5p'),link('DataSF streets','https://data.sf.gov/Geographic-Locations-and-Boundaries/Streets-Active-and-Retired/3psu-pn9h')]:city==='tp'?[link('Taipei open data','https://data.taipei/'),link('Taipei city buses','https://data.taipei/dataset/detail?id=62bc76da-6e6b-46ee-8976-c1945092d504'),link('Taipei district boundaries','https://uptilev.gov.taipei/arcgis/rest/services/UrbanPlan2/UrbanPlan2/MapServer/3')]:[link('Taichung buses','https://citybus.taichung.gov.tw/cms/en/')];
- m.replaceChildren(el('div','bar',el('div','bar-text',el('strong','','City')),x),list,el('h2','','Trains this app doesn’t plan'),el('div','links',...train),el('h2','','Data sources'),el('div','links',...src,link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'),link('OpenMapTiles','https://www.openmaptiles.org/'),link('OpenFreeMap','https://openfreemap.org/'),link('Overture Maps places','https://overturemaps.org/'),link('ODbL license','https://opendatacommons.org/licenses/odbl/1-0/')),note('Your location, saved places and recent places stay on this phone.'));
+ m.replaceChildren(el('div','bar',el('div','bar-text',el('strong','','City')),x),list,el('h2','','Trains this app doesn’t plan'),el('div','links',...train),el('h2','','Data sources'),el('div','links',...src,link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'),link('OpenMapTiles','https://www.openmaptiles.org/'),link('OpenFreeMap','https://openfreemap.org/'),link('Overture Maps places','https://overturemaps.org/'),link('ODbL license','https://opendatacommons.org/licenses/odbl/1-0/')),note('Your location, saved places and recent places stay on this phone.'),note('App version '+(new URL(import.meta.url).searchParams.get('v')||'')+'.'));
  m.onclick=e=>{if(e.target===m)shut();};m.showModal();
 }
 function setCity(c){
@@ -373,9 +456,13 @@ function setCity(c){
  show('home');
 }
 $('zoom-in').onclick=()=>map.zoom(1.6);$('zoom-out').onclick=()=>map.zoom(1/1.6);
-$('locate').onclick=async()=>{if(here()){map.near(here().xy);return;}toast('Finding your location…');await needLocation();if(here())map.near(here().xy);else toast(geoMessage());if(screen==='home')drawHome();};
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){stopWatch();return;}if(store.get('geo'))locate();loadCalendar();if(screen==='home')loadNear();if(screen==='routes'||screen==='trip')runPlan();});
-history.replaceState({s:'home'},'');setCity(city);loadCalendar(true);
+$('locate').onclick=async()=>{if(guide&&here()){guide.follow=true;map.moveTo(here().xy,1.7);return;}if(here()){map.near(here().xy);return;}toast('Finding your location…');await needLocation();if(here())map.near(here().xy);else toast(geoMessage());if(screen==='home')drawHome();};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){stopWatch();return;}if(store.get('geo'))locate();checkVersion();loadCalendar();if(screen==='home')loadNear();if(screen==='routes'||screen==='trip')runPlan();if(screen==='guide'){const g=guide;navigator.wakeLock?.request('screen').then(l=>{if(guide===g)g.lock=l;else l.release();}).catch(()=>{});}});
+// A phone can keep an app open for days, so check for a new version whenever it's opened and load it from the home screen.
+let newer=false,checked=0;
+async function checkVersion(){if(Date.now()-checked<60000)return;checked=Date.now();try{const mine=new URL(import.meta.url).searchParams.get('v'),v=(await (await fetch('/',{cache:'no-store'})).text()).match(/app\.js\?v=(\d+)/)?.[1];if(!v||!mine||+v<=+mine||sessionStorage.getItem('nextstop.updated')===v)return;newer=v;useNewer();}catch{}}
+function useNewer(){if(!newer||screen!=='home'||$('menu').open)return;sessionStorage.setItem('nextstop.updated',newer);location.reload();}
+history.replaceState({s:'home'},'');setCity(city);loadCalendar(true);if(!launch)checkVersion();
 if(signedBack)toast({ok:'Google Calendar connected',denied:'Calendar access wasn’t allowed, so nothing changed',expired:'That sign-in timed out. Please try again.',failed:'Google sign-in didn’t work. Please try again.'}[signedBack]);
 function openLaunch(){if(!launch)return;const l=launch;launch=null;goToText(l.text,{title:l.title,at:l.at});}
 addEventListener('hashchange',()=>{readLaunch();if(location.hash)history.replaceState({s:'home'},'',location.pathname+location.search);openLaunch();});openLaunch();

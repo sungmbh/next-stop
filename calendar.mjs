@@ -1,6 +1,6 @@
 // Reads your next event from Google Calendar. It talks straight from this device to Google:
 // there's no server in between, and it can only read events on calendars you own.
-export const CLIENT_ID='';
+export const CLIENT_ID='525699953419-896nugh29p0rfuc45oc4cp37188nk2ku.apps.googleusercontent.com';
 const SCOPE='https://www.googleapis.com/auth/calendar.events.owned.readonly',KEY='nextstop.gcal',WAIT='nextstop.gcal.wait';
 const read=k=>{try{return JSON.parse(localStorage.getItem(k));}catch{return null;}},write=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v));return true;}catch{return false;}};
 const ready=id=>/^[\w-]+\.apps\.googleusercontent\.com$/.test(id);
