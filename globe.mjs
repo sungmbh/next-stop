@@ -60,12 +60,14 @@ async function intoTaipei(from,to,modes,now){
 }
 // ---------- Taiwan High Speed Rail, from its own timetable on this device ----------
 let hsr=null;
-const loadHsr=()=>hsr||=fetch('/poi-hsr.bin?v=2').then(r=>{if(!r.ok)throw Error('Timetable unavailable');return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).catch(e=>{hsr=null;throw e;});
+const loadHsr=()=>hsr||=fetch('/poi-hsr.bin?v=3').then(r=>{if(!r.ok)throw Error('Timetable unavailable');return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).catch(e=>{hsr=null;throw e;});
 const DAY=864e5,TW=288e5,place=s=>({name:s[0]+' HSR '+s[1],xy:[s[2],s[3]]});
 // Trains between two stations after a time. Anything another train overtakes is left out.
+// Dates with an exact timetable (holiday weeks have extra trains) use that; any other day uses the normal week.
+const dayKey=t=>new Date(t+TW).toISOString().slice(0,10).replaceAll('-',''),exactOn=(d,t)=>{const k=dayKey(t);return !!d.exact&&k>=d.exact.from&&k<=d.exact.to;};
 function fastTrains(d,a,b,after,n){
  const out=[];for(let day=0;day<2&&out.length<n*3;day++){const zero=Math.floor((after+TW)/DAY)*DAY-TW+day*DAY,bit=1<<new Date(zero+TW).getUTCDay();
-  for(const [no,days,at] of d.trains){if(!(days&bit))continue;let i=-1,j=-1;for(let k=0;k<at.length;k+=3){if(at[k]===a)i=k;if(at[k]===b)j=k;}if(i<0||j<=i)continue;const depart=zero+at[i+2]*60000,arrive=zero+at[j+1]*60000;if(depart>=after)out.push({no,at,i,j,depart,arrive});}}
+  for(const [no,days,at] of exactOn(d,zero)?d.exact.trains:d.trains){if(!(days&bit))continue;let i=-1,j=-1;for(let k=0;k<at.length;k+=3){if(at[k]===a)i=k;if(at[k]===b)j=k;}if(i<0||j<=i)continue;const depart=zero+at[i+2]*60000,arrive=zero+at[j+1]*60000;if(depart>=after)out.push({no,at,i,j,depart,arrive});}}
  out.sort((x,y)=>x.depart-y.depart);return out.filter(x=>!out.some(y=>y!==x&&y.depart>=x.depart&&y.arrive<=x.arrive&&(y.depart>x.depart||y.arrive<x.arrive))).slice(0,n);
 }
 function fastLeg(d,t){const stops=[];for(let k=t.i;k<=t.j;k+=3)stops.push(place(d.stations[t.at[k]]));const end=d.stations[t.at.at(-3)];return {kind:'rail',name:'HSR '+(+t.no),color:'#c4500c',dark:false,toward:end[0]+' '+end[1],from:stops[0],to:stops.at(-1),stops,count:stops.length-1,depart:t.depart,arrive:t.arrive,live:false,long:true,track:'',line:null};}
@@ -104,9 +106,10 @@ export async function plan(from,to,modes,when=null){
  // The same ride at a later time is listed with the first one.
  const seen=new Map(),kept=[];for(const t of trips.sort((a,b)=>a.leaveBy-b.leaveBy)){const l=t.legs[0],k=t.legs.some(x=>x.long)?null:t.legs.map(x=>[x.name,x.from.name,x.to.name].join('|')).join('>'),old=k&&seen.get(k);if(old){old.legs[0].lines[0].times.push({at:l.depart,live:l.live});continue;}if(k){l.lines=[{name:l.name,times:[{at:l.depart,live:l.live}]}];seen.set(k,t);}kept.push(t);}
  const t=trips[0],away=t&&t.endTz&&t.tz&&t.endTz!==t.tz;
- return {now,trips:kept,untimed:[],tz:t?.tz||null,note:[speedy?.length?'HSR times are the usual weekly timetable from '+await hsrDates()+'. Holidays can differ, so check before you buy a ticket.':'',taiwan(from)&&taiwan(to)?'City buses and metros outside Taipei aren’t included.':'',away?'All times are in the starting point’s time zone.':'',kept.some(x=>x.taxiIn||x.taxiOut)?'Taxi times are for driving only, without waiting.':''].filter(Boolean).join(' ')};
+ return {now,trips:kept,untimed:[],tz:t?.tz||null,note:[speedy?.length?await hsrNote(speedy):'',taiwan(from)&&taiwan(to)?'City buses and metros outside Taipei aren’t included.':'',away?'All times are in the starting point’s time zone.':'',kept.some(x=>x.taxiIn||x.taxiOut)?'Taxi times are for driving only, without waiting.':''].filter(Boolean).join(' ')};
 }
-const hsrDates=async()=>{const d=await loadHsr(),f=x=>new Date(Date.UTC(+x.slice(0,4),x.slice(4,6)-1,+x.slice(6))).toLocaleDateString('en',{month:'short',day:'numeric',timeZone:'UTC'});return f(d.from)+'–'+f(d.to)+', '+d.to.slice(0,4);};
+const hsrNote=async trips=>{const d=await loadHsr(),f=x=>new Date(Date.UTC(+x.slice(0,4),x.slice(4,6)-1,+x.slice(6))).toLocaleDateString('en',{month:'short',day:'numeric',timeZone:'UTC'}),span=x=>f(x.from)+'–'+f(x.to)+', '+x.to.slice(0,4);
+ return trips.every(t=>t.legs.every(l=>!l.name.startsWith('HSR ')||exactOn(d,l.depart)))?'HSR times are the official timetable for '+span(d.exact)+'. Check for changes before you buy a ticket.':'HSR times are the normal weekly timetable from '+span(d)+'. Holidays such as New Year can differ, so check before you buy a ticket.';};
 const country=new Intl.DisplayNames(['en'],{type:'region'});
 // Places anywhere by name. Closer ones come first when several share a name.
 export async function lookup(text,near){
