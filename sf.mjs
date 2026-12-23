@@ -1,55 +1,59 @@
-import {areaPanel,addresses,sfLocations} from './places.mjs?v=10';
-import {richField,modePanel,modeSet,sfRouteMode,routeMetrics} from './entry.mjs?v=10';
-import {optionsForSF} from './rank.mjs?v=10';import {timetableFeed,serviceDays,runs} from './sf-schedule.mjs';
-const zone='America/Los_Angeles';const bounds=[37.36,38.16,-123,-121.5];const root=()=>document.getElementById('results');const node=(tag,text,cl)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cl)n.className=cl;return n;};
-const button=(text,on,cl)=>{const x=node('button',text,cl);x.type='button';x.onclick=on;return x;};
-const clock=t=>new Intl.DateTimeFormat('en-US',{timeZone:zone,hour:'numeric',minute:'2-digit'}).format(new Date(t*1000));const m=s=>Math.max(0,Math.ceil(s/60));const describe=s=>s===0?'at this stop':`~${m(s)} min`;
-let indexesJob,viewListener,start,end,armed=0,worker,serial=0;
+// San Francisco engine: Muni and BART timetables, routing and departures. No screen code here.
+import {optionsForSF} from './rank.mjs?v=11';
+import {sfRouteMode,sfLegType} from './entry.mjs?v=11';
+import {timetableFeed,serviceDays,runs} from './sf-schedule.mjs';
+let indexesJob,worker,serial=0;
 const pending=new Map();
 function planSF(indexes,when,origin,destination,modes){
  if(!globalThis.Worker)return Promise.resolve(optionsForSF(indexes.map(x=>({...x,feed:timetableFeed(x.index,when)})),origin,destination,when,x=>modes.includes(sfRouteMode(x))));
- if(!worker){worker=new Worker(new URL('./sf-router-worker.mjs?v=10',import.meta.url),{type:'module'});worker.onmessage=e=>{const mark=pending.get(e.data.id);if(mark){pending.delete(e.data.id);clearTimeout(mark.timer);if(e.data.error)mark.error(Error('Route calculation failed'));else mark.done(e.data.trips);}};worker.onerror=()=>{for(const x of pending.values()){clearTimeout(x.timer);x.error(Error('Route calculation failed'));}pending.clear();worker.terminate();worker=null;};worker.postMessage({type:'init',indexes});}
+ if(!worker){worker=new Worker(new URL('./sf-router-worker.mjs?v=11',import.meta.url),{type:'module'});worker.onmessage=e=>{const mark=pending.get(e.data.id);if(mark){pending.delete(e.data.id);clearTimeout(mark.timer);if(e.data.error)mark.error(Error('Route calculation failed'));else mark.done(e.data.trips);}};worker.onerror=()=>{for(const x of pending.values()){clearTimeout(x.timer);x.error(Error('Route calculation failed'));}pending.clear();worker.terminate();worker=null;};worker.postMessage({type:'init',indexes});}
  return new Promise((done,error)=>{const id=++serial,timer=setTimeout(()=>{pending.delete(id);error(Error('Routing timed out'));},18000);pending.set(id,{done,error,timer});worker.postMessage({type:'plan',id,when,origin,destination,modes});});
-}const saved=key=>{try{const found=JSON.parse(localStorage.getItem('nextstop.sf.'+key));if(found)return found;if(key==='home'){const old=JSON.parse(localStorage.getItem('nextstop.home.sf'));if(old?.length===4&&old.slice(2).every(Number.isFinite))return ['Home',old[2],old[3]];}return null;}catch{return null;}};
+}
 async function indexes(){if(indexesJob)return indexesJob; indexesJob=Promise.all([['SF','sf-muni.bin'],['BA','sf-ba.bin']].map(async ([provider,url])=>{const r=await fetch('/'+url);if(!r.ok||!r.body)throw Error('Schedule unavailable');const i=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();return {provider,index:i};})).catch(e=>{indexesJob=null;throw e;});return indexesJob;}
-function selector(label,id,side,presets,sfIndexes,area,mapStatus){
- const wrap=node('div',undefined,'sf-field '+(side==='start'?'sf-from':'sf-to')),lbl=node('label',label),input=node('input');input.id=id;input.type='search';input.placeholder='Place, address, cross streets or stop';input.dataset.voiceLabel=side==='start'?'starting-point search':'destination';input.autocomplete='off';input.setAttribute('aria-controls',id+'-matches');lbl.htmlFor=id;
- const extras=node('div',undefined,'address-matches'),list=node('div',undefined,'sf-matches');list.id=id+'-matches';const status=node('p',undefined,'note');status.setAttribute('aria-live','polite');wrap.append(lbl,input,extras,list,status);
- const picked=(x,nearby=false)=>{const prev=side==='start'?start:end;if(prev!==x)mapStatus.reset?.();if(side==='start')start=x;else end=x;input.value=x[0];status.textContent=x[0]+' selected';list.replaceChildren();clearAddress();if(nearby)area.choose(x[0],x.slice(1,3));};
- const clearAddress=richField(input,extras,'sf',x=>picked([x.label,x.lat,x.lon],side==='start'),addresses);
- if(side==='start')mapStatus.pick=x=>picked(x,false);else mapStatus.pickDest=x=>picked(x,false);
- if(side==='start'&&start)picked(start);if(side==='end'&&end)picked(end);
- input.oninput=()=>{mapStatus.reset?.();if(side==='start')start=null;else end=null;const q=input.value.trim().toLowerCase();list.replaceChildren();if(q.length<2)return;const candidates=sfIndexes.flatMap(({provider,index})=>Object.entries(index.stops).filter(([,r])=>r[0].toLowerCase().includes(q)).map(([id,r])=>[r[0],r[1],r[2],provider,id]));candidates.sort((a,b)=>Number(!a[0].toLowerCase().startsWith(q))-Number(!b[0].toLowerCase().startsWith(q))||a[0].length-b[0].length);const uniq=new Set;for(const s of candidates){const k=s[0]+s[3];if(uniq.size>=8)break;if(uniq.has(k))continue;uniq.add(k);list.append(button(s[0]+' · '+(s[3]==='SF'?'Muni':'BART'),()=>picked(s,side==='start')));}};
- const quick=node('div',undefined,'sf-presets');if(side==='start')quick.append(button('Use my location',()=>{if(!navigator.geolocation){status.textContent='Location is unavailable. Pick a stop.';return;}status.textContent='Locating…';navigator.geolocation.getCurrentPosition(({coords:c})=>{if(c.latitude<bounds[0]||c.latitude>bounds[1]||c.longitude<bounds[2]||c.longitude>bounds[3]||c.accuracy>140){status.textContent='Location is outside the supported area or too approximate. Pick a stop instead.';return;}status.textContent='Use this location?';quick.append(button('Confirm location',()=>picked(['Current location',c.latitude,c.longitude],true)));},()=>{status.textContent='Location was unavailable. Pick a stop.';},{enableHighAccuracy:true,maximumAge:30000,timeout:8000});}));
- else{
-  for(const [key,title] of [['home','Home'],['office','Office']])quick.append(button(title,()=>{const x=saved(key);if(x?.length>=3)picked(x);else{status.textContent='Pick a stop, then use Save '+title+'.';input.focus();}}));
-  for(const [key,title] of [['home','Home'],['office','Office']])quick.append(button('Save '+title,()=>{if(!end){status.textContent='Pick the stop to save first.';return;}try{localStorage.setItem('nextstop.sf.'+key,JSON.stringify(end));status.textContent=title+' saved only on this device.';}catch{status.textContent='The browser did not allow saving this stop.';}}));
-  quick.append(button('Downtown',()=>picked(['Powell Street',37.78489,-122.4071])));
- }
- wrap.append(quick);if(presets&&side==='end'){const x=saved(presets);if(x?.length>=3)picked(x);else if(presets==='downtown')picked(['Powell Street',37.78489,-122.4071]);}return wrap;
+
+const muniColor={J:'#a96614',K:'#437c93',L:'#942d83',M:'#008547',N:'#005b95',T:'#bf2b45',F:'#8a6d1c'};
+const bartColor={Red:['#d3131b'],Orange:['#f28c1b',1],Yellow:['#ffd91a',1],Green:['#33863a'],Blue:['#0077b3'],Grey:['#6d7f86']};
+function look(provider,label,mode){
+ if(provider==='BA'){const k=label.replace(/-[NSEW]$/,''),[color,dark]=bartColor[k]||['#0077b3'];return {kind:'rail',name:'BART '+k,color,dark:!!dark};}
+ const rail=sfLegType({mode})!=='bus';return {kind:rail?'rail':'bus',name:label,color:(rail&&muniColor[label])||(rail?'#7a3b52':'#22443a'),dark:false};
 }
-function timeBox(card,a,b){const q=node('div',undefined,'route-clock-pair');for(const [title,time,sub] of [a,b]){const x=node('div');x.append(node('b',title),node('span',time,'clock-value'));if(sub)x.append(node('small',sub));q.append(x);}card.append(q);}
-function routeEl(x,now,scheduled,area,open){const card=node('article',undefined,'route sf-route');card.dataset.mode=sfRouteMode(x);const labels=x.legs.map(l=>`${l.provider==='BA'?'BART':'Muni'} ${l.provider==='BA'?l.label.replace(/-[NSEW]$/,''):l.label}`);card.append(node('span',scheduled?'TIMETABLE':'LIVE PREDICTIONS',scheduled?'badge schedule':'badge'),node('h3',labels.join(' → ')));const first=x.legs[0],last=x.legs.at(-1);const wait=Math.max(0,first.start-now-x.walkIn),totalMinutes=Math.floor((last.end+x.walkOut)/60)-Math.floor(now/60);card.append(node('p',`About ${totalMinutes} min from now, including walking and time before boarding.`,'route-total'));timeBox(card,['TRANSIT DEPARTS',clock(first.start),'in '+Math.max(0,Math.floor(first.start/60)-Math.floor(now/60))+' min'],['ARRIVE EST.',clock(last.end+x.walkOut)]);card.append(routeMetrics((x.walkIn+x.transferWalk+x.walkOut)/60,x.legs.reduce((s,l)=>s+l.stopsRidden,0),x.legs.length-1));
- const list=node('ol',undefined,'route-steps');const step=(a,b,k)=>{const li=node('li',undefined,k);li.append(node('b',a),node('span',b));list.append(li);};
- step(x.walkIn?`Walk ${describe(x.walkIn)}`:'Start at',first.board[0],'on-foot');if(wait>=60)step(`Wait ~${Math.round(wait/60)} min`,first.board[0],'wait-step');x.legs.forEach((l,i)=>{if(i)step(x.transferWalk?`Transfer walk ${describe(x.transferWalk)}`:'Transfer',l.board[0],'on-foot');step(labels[i]+(l.headsign?' toward '+l.headsign:''),`Board at ${l.board[0]} · ${clock(l.start)} · ${scheduled?'timetable':'live prediction'} · ${l.stopsRidden} stops ridden`,'ride-step');step('Get off at '+l.alight[0],clock(l.end));});
- if(x.walkOut)step(`Walk ${describe(x.walkOut)}`,'To '+end[0],'on-foot');const detail=node('details',undefined,'journey-steps');detail.open=open;detail.append(node('summary','Boarding and trip steps'),list,button('See boarding point on map',()=>{document.querySelector('[data-journey-tabs] [data-view=map]').click();area.choose('Boarding point: '+first.board[0],first.board.slice(1,3));area.element.scrollIntoView({block:'start'});},'nearby-action'));card.append(detail,node('p','Walk times are estimates from distance. '+(scheduled?'Service changes may not be reflected.':'Arrival at your destination is an estimate.'),'note'));return card;}
-function sfDepartureBoard(indexes,st){const now=Math.floor(Date.now()/1000),days=serviceDays(now),rs=[];const holder=indexes.find(x=>x.provider===(st.mode==='BART'?'BA':'SF'));if(!holder)return rs;const {index}=holder,wanted=new Map();index.patterns.forEach(([route,,to,stops],pi)=>{const i=stops.findIndex(([id,on])=>{const x=index.stops[id];return on&&(id===st.id||(st.mode==='BART'&&x?.[0]===st.name&&Math.hypot(x[1]-st.xy[0],x[2]-st.xy[1])<.0015));});if(i>=0&&i<stops.length-1)wanted.set(pi,[i,index.routes[route]?.[0]||route,to]);});for(const [pi,svc,,begin,off] of Object.values(index.tripIndex)){const p=wanted.get(pi);if(!p||!Number.isFinite(begin)||!Number.isFinite(off?.[2*p[0]+1]))continue;for(const day of days){const t=day.base+begin+off[2*p[0]+1];if(t>=now&&t<=now+7200&&runs(index,svc,day))rs.push({label:p[1],to:p[2]||'its destination',time:clock(t),minutes:m(t-now),source:'Timetable'});}}return rs.sort((a,b)=>a.minutes-b.minutes);}
-const credit=()=>{const p=node('p',undefined,'note');const a=node('a','511.org');a.href='https://www.511.org/';a.target='_blank';a.rel='noopener noreferrer';p.append('Data provided by ',a,'. Times shown in Pacific time.');return p;};
-export function invalidateSF(){++armed;if(viewListener)window.removeEventListener('nextstop:view',viewListener);viewListener=null;}
-export async function openSF(preset=null){const instance=++armed,h=node('h2','San Francisco Bay Area'),box=root();box.replaceChildren(h,node('p','Loading local Muni and BART stop indexes…','note'));
- let ss;try{ss=await indexes();}catch{if(armed===instance)box.replaceChildren(h,node('p','The stop index couldn’t load. Reload and try again.','notice'));return;}if(armed!==instance)return;
- const filters=modeSet('sf'),panel=node('section',undefined,'route sf-controls'),result=node('div'),mapStatus={};result.setAttribute('aria-live','polite');mapStatus.reset=()=>result.replaceChildren();const area=areaPanel('sf',()=>Promise.resolve(sfLocations(ss)),(label,xy)=>mapStatus.pick?.([label,...xy]),{onPlan:()=>{document.querySelector('[data-journey-tabs] [data-view=trip]').click();document.getElementById('sf-destination')?.focus();},onDestination:(label,xy)=>{mapStatus.pickDest?.([label,...xy]);document.querySelector('[data-journey-tabs] [data-view=trip]').click();if(!start)document.getElementById('sf-origin')?.focus();else document.querySelector('.sf-trip-submit')?.focus();},departures:st=>Promise.resolve(sfDepartureBoard(ss,st))});panel.append(selector('From','sf-origin','start',null,ss,area,mapStatus),area.element,selector('To','sf-destination','end',preset,ss,area,mapStatus));
- let replan=false;const go=button('Find routes',async()=>{if(!filters.size){result.replaceChildren(node('p','Select at least one available transportation mode.','notice'));return;}if(!start||!end){result.replaceChildren(node('p','Choose both a starting point and a destination.','notice'));return;}const chosen=[start,end];go.disabled=true;result.replaceChildren(node('p','Finding timetable routes…','note'));
-  try{
-   const now=Math.floor(Date.now()/1000),xy=chosen.map(v=>v.slice(1,3)),selected=[...filters],scheduled=true;
-   const trips=await planSF(ss,now,...xy,selected);
-   if(armed!==instance || start!==chosen[0] || end!==chosen[1] || selected.join('|')!==[...filters].join('|'))return;
-   result.replaceChildren(node('h3','To '+chosen[1][0]),node('p','From '+chosen[0][0],'note')); result.append(node('p','Muni and BART times are from the published timetable.','notice'));
-   if(!trips.fastest){result.append(node('p','No supported upcoming route found. Try different stops or check the official providers.','notice'));}
-   else{const decisions=node('div',undefined,'trip-filters'),cards=node('div');const options=[['Recommended','recommended'],['Fastest','fastest'],['Less walking','leastWalking'],['Fewer stops','fewestStops']];const display=k=>{const first=trips[k];const signature=x=>x.legs.map(l=>[l.provider,l.label,l.board[0],l.alight[0],l.headsign].join('|')).join(';');const unique=new Set([signature(first)]),others=[];for(const x of [trips.fastest,trips.leastWalking,trips.fewestStops,...trips.alternatives]){const key=signature(x);if(unique.has(key))continue;unique.add(key);others.push(x);if(others.length>=3)break;}cards.replaceChildren(routeEl(first,now,scheduled,area,false));if(others.length)cards.append(node('h3','Different ways to get there','journey-alt-heading'),...others.map(x=>routeEl(x,now,scheduled,area,false)));};for(const [label,key] of options){const b=button(label,()=>{for(const other of decisions.children)other.setAttribute('aria-pressed',String(b===other));display(key);},'trip-filter');b.setAttribute('aria-pressed',String(key==='recommended'));decisions.append(b);}result.append(decisions,cards);display('recommended');}
-     }catch{if(armed===instance)result.replaceChildren(node('p','Timetable routes could not be calculated. Try again.','notice'));}
-  finally{go.disabled=false;if(armed===instance&&replan){replan=false;go.click();}}
- },'strong sf-trip-submit');
- result.classList.add('journey-trip-results');
- panel.append(modePanel('sf',filters,()=>{mapStatus.reset();if(start&&end){if(go.disabled)replan=true;else go.click();}}),go,node('p','This edition uses the published timetable for Muni and BART. Your location stays on this device.','note'));box.replaceChildren(panel,result,credit());const applyView=mode=>{if(mode==='map')area.open();else area.hide();};if(viewListener)window.removeEventListener('nextstop:view',viewListener);viewListener=ev=>{if(armed===instance&&area.element.isConnected)applyView(ev.detail);};window.addEventListener('nextstop:view',viewListener);applyView(document.querySelector('main').dataset.view);
+const meters=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180));
+function legView(all,l){
+ const index=all.find(x=>x.provider===l.provider).index,pattern=index.patterns[index.tripIndex[l.trip][0]];
+ const stops=pattern[3].slice(l.i,l.j+1).map(([id])=>({name:index.stops[id][0],xy:index.stops[id].slice(1,3)}));
+ return {...look(l.provider,l.label,l.mode),toward:l.headsign||'',from:stops[0],to:stops.at(-1),stops,count:l.stopsRidden,depart:l.start*1000,arrive:l.end*1000,live:false};
 }
+export async function plan(from,to,modes){
+ const all=await indexes(),now=Math.floor(Date.now()/1000),wanted=[...modes];if(modes.has('bus')&&modes.has('metro'))wanted.push('mixed');
+ const r=await planSF(all,now,from,to,wanted),trips=[...new Set([r.recommended,r.fastest,r.leastWalking,r.fewestStops,...r.alternatives].filter(Boolean))].map(x=>{const legs=x.legs.map(l=>legView(all,l)),first=x.legs[0];
+  return {legs,walkIn:x.walkIn/60,walkOut:x.walkOut/60,transferWalk:x.transferWalk/60,walk:x.walk/60,stops:legs.reduce((a,l)=>a+l.count,0),changes:x.changes,arrive:(x.legs.at(-1).end+x.walkOut)*1000,leaveBy:(first.start-x.walkIn-30)*1000,tooSoon:false,live:false};});
+ return {now:now*1000,trips,untimed:[],note:''};
+}
+export async function findStops(raw){
+ const q=raw.trim().toLowerCase();if(q.length<2)return [];const all=await indexes(),seen=new Set(),rows=[];
+ for(const {provider,index} of all)for(const s of Object.values(index.stops)){const name=s[0].toLowerCase();if(!name.includes(q))continue;const key=provider+name;if(seen.has(key))continue;seen.add(key);rows.push({label:s[0],xy:s.slice(1,3),kind:provider==='BA'?'rail':'bus',score:name===q?0:name.startsWith(q)?2:5,sub:provider==='BA'?'BART station':'Muni stop'});}
+ rows.sort((a,b)=>a.score-b.score||a.label.length-b.label.length);return [...rows.filter(x=>x.kind==='rail').slice(0,4),...rows.filter(x=>x.kind==='bus').slice(0,5)];
+}
+// Upcoming departures for a set of pattern positions: Map(patternIndex -> stop position).
+function upcoming(index,wanted,now,horizon){
+ const days=serviceDays(now),found=new Map();
+ for(const [pi,service,,begin,off] of Object.values(index.tripIndex)){const pos=wanted.get(pi);if(pos===undefined||!Number.isFinite(begin)||!Number.isFinite(off?.[2*pos+1]))continue;
+  for(const day of days){const t=day.base+begin+off[2*pos+1];if(t>=now&&t<=now+horizon&&runs(index,service,day)){if(!found.has(pi))found.set(pi,new Set());found.get(pi).add(t);}}}
+ return found;
+}
+export async function nearbyLines(xy){
+ const all=await indexes(),now=Math.floor(Date.now()/1000),rows=new Map();
+ for(const {provider,index} of all){const max=provider==='BA'?1200:500,wanted=new Map(),info=new Map();
+  index.patterns.forEach(([route,,to,stops],pi)=>{let best=null;for(let i=0;i<stops.length-1;i++){if(!stops[i][1])continue;const s=index.stops[stops[i][0]];if(!s)continue;const d=meters(xy,s.slice(1,3));if(d<=max&&(!best||d<best.d))best={d,i,s};}if(best){wanted.set(pi,best.i);info.set(pi,{...best,route,to,id:stops[best.i][0]});}});
+  for(const [pi,times] of upcoming(index,wanted,now,5400)){const x=info.get(pi),[label,mode]=index.routes[x.route]||[x.route,3],key=provider+'|'+label.replace(/-[NSEW]$/,'')+'|'+x.to,old=rows.get(key),d=Math.round(x.d);
+   if(old&&old.distance<d-1)continue;const merged=old&&Math.abs(old.distance-d)<=1?new Set([...old.all,...times]):times;
+   rows.set(key,{...look(provider,label,mode),toward:x.to||'',stop:x.s[0],xy:x.s.slice(1,3),stopId:x.id,distance:d,all:merged,live:false});}}
+ return {rows:[...rows.values()].map(({all,...x})=>({...x,times:[...all].sort((a,b)=>a-b).slice(0,3).map(t=>t*1000)})).sort((a,b)=>a.distance-b.distance||a.times[0]-b.times[0]),note:''};
+}
+export async function board(st){
+ const all=await indexes(),now=Math.floor(Date.now()/1000),holder=all.find(x=>x.provider===(st.mode==='BART'?'BA':'SF')),out=[];if(!holder)return out;const {index,provider}=holder,wanted=new Map();
+ index.patterns.forEach(([,,,stops],pi)=>{const i=stops.findIndex(([id,on])=>{const x=index.stops[id];return on&&x&&(id===st.id||(st.mode==='BART'&&x[0]===st.name&&meters(x.slice(1,3),st.xy)<170));});if(i>=0&&i<stops.length-1)wanted.set(pi,i);});
+ for(const [pi,times] of upcoming(index,wanted,now,7200)){const [route,,to]=index.patterns[pi],[label,mode]=index.routes[route]||[route,3];for(const t of times)out.push({...look(provider,label,mode),toward:to||'',time:t*1000,live:false});}
+ return out.sort((a,b)=>a.time-b.time);
+}
+export {indexes};
