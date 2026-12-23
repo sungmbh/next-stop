@@ -1,9 +1,9 @@
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=12';
-import * as gcal from './calendar.mjs?v=17';
+import * as gcal from './calendar.mjs?v=18';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=13';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=15';
 import {bindMic,stopDictation} from './entry.mjs?v=12';
-import {createMap} from './map.mjs?v=15';
+import {createMap} from './map.mjs?v=18';
 import * as tp from './tp.mjs?v=16';
 import * as sf from './sf.mjs?v=13';
 
@@ -53,14 +53,40 @@ const recents=()=>(store.get('recent.'+city)||[]).filter(r=>r&&typeof r.label===
 function remember(p){if(['Home','Office','Dropped pin'].includes(p.label))return;store.put('recent.'+city,[{label:p.label,sub:p.sub||'',xy:p.xy},...recents().filter(r=>r.label!==p.label)].slice(0,6));}
 let toastTimer;function toast(text){$('toast').textContent=text;$('toast').classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('on'),3600);}
 
+// ---------- which way you're facing ----------
+// The arrow follows the direction you're walking (GPS). Standing still, it follows the phone's compass.
+let course=null,pointing=null,lastFix=null,turnedAt=0;
+const compassEvent='ondeviceorientationabsolute' in window?'deviceorientationabsolute':'deviceorientation';
+function point(h){if(pointing!==null){const d=((h-pointing+540)%360)-180;if(Math.abs(d)<3)return;h=pointing+d*(Math.abs(d)>60?1:.45);}pointing=(h+360)%360;map.setHeading(pointing);}
+function turned(e){
+ const now=Date.now();if(now-turnedAt<90||course&&now-course.at<5000)return;let h=null;const q=Math.PI/180;
+ if(Number.isFinite(e.webkitCompassHeading))h=e.webkitCompassHeading;
+ else if(e.absolute&&Number.isFinite(e.alpha)){const a=e.alpha*q,b=(e.beta||0)*q,g=(e.gamma||0)*q;
+  // Where the top edge and the back of the phone point, so it works held flat or upright.
+  const x=-Math.sin(a)*Math.cos(b)-Math.cos(a)*Math.sin(g)-Math.sin(a)*Math.sin(b)*Math.cos(g),y=Math.cos(a)*Math.cos(b)-Math.sin(a)*Math.sin(g)+Math.cos(a)*Math.sin(b)*Math.cos(g);if(Math.hypot(x,y)>.2)h=Math.atan2(x,y)/q;}
+ if(h===null)return;turnedAt=now;point((h+(globalThis.screen?.orientation?.angle||0)+360)%360);
+}
+// A walking direction from the phone if it gives one, otherwise from how far you've moved.
+function walked(p,xy){
+ const now=Date.now(),c=p.coords;if(Number.isFinite(c.heading)&&c.speed>.6)course={at:now};
+ if(course?.at===now){lastFix={xy,at:now};point(c.heading);return;}
+ if(c.accuracy>30)return;if(!lastFix||now-lastFix.at>40000){lastFix={xy,at:now};return;}
+ const m=meters(lastFix.xy,xy);if(m<Math.max(9,c.accuracy*.7))return;const h=Math.atan2((xy[1]-lastFix.xy[1])*Math.cos(xy[0]*Math.PI/180),xy[0]-lastFix.xy[0])*180/Math.PI;lastFix={xy,at:now};course={at:now};point((h+360)%360);
+}
+function listenCompass(){removeEventListener(compassEvent,turned);addEventListener(compassEvent,turned);}
+// iPhones only allow the compass after a tap; Android doesn't ask.
+function askCompass(){const D=globalThis.DeviceOrientationEvent;if(D?.requestPermission)D.requestPermission().then(a=>{store.put('compass',a==='granted');if(a==='granted')listenCompass();}).catch(()=>{});else listenCompass();}
+// Once you've allowed it, the first tap after opening the app turns it back on.
+if(store.get('compass'))document.addEventListener('click',askCompass,{once:true});
+
 // ---------- location ----------
 const waiting=new Set();
 const settle=()=>{for(const f of waiting)f();waiting.clear();};
 function locate(){
  if(!navigator.geolocation){geoState='off';settle();return;}
- if(watch!==null)return;if(!me)geoState='finding';
+ if(watch!==null)return;if(!me)geoState='finding';listenCompass();
  watch=navigator.geolocation.watchPosition(p=>{
-  const xy=[p.coords.latitude,p.coords.longitude],acc=p.coords.accuracy,home=Object.keys(cities).find(c=>inside(xy,c));store.put('geo',true);
+  const xy=[p.coords.latitude,p.coords.longitude],acc=p.coords.accuracy,home=Object.keys(cities).find(c=>inside(xy,c));store.put('geo',true);walked(p,xy);
   if(!home){me=null;geoState='outside';map.setMe(null);settle();if(screen==='home')drawHome();return;}
   if(home!==city&&!cityChosen&&screen==='home'){me={xy,acc,city:home};geoState='on';setCity(home);settle();return;}
   const first=!me||me.city!==home;me={xy,acc,city:home};geoState=home===city?'on':'elsewhere';
@@ -68,7 +94,7 @@ function locate(){
   settle();if(first&&screen==='home')drawHome();
  },e=>{if(e.code===1){geoState='denied';store.put('geo',false);stopWatch();}else if(!me)geoState='off';if(!me){settle();if(screen==='home')drawHome();}},{enableHighAccuracy:true,maximumAge:15000,timeout:12000});
 }
-function stopWatch(){if(watch!==null)navigator.geolocation.clearWatch(watch);watch=null;}
+function stopWatch(){removeEventListener(compassEvent,turned);course=lastFix=null;if(watch!==null)navigator.geolocation.clearWatch(watch);watch=null;}
 const here=()=>me&&me.city===city?me:null;
 function needLocation(){if(here())return Promise.resolve();return new Promise(done=>{const t=setTimeout(done,14000);waiting.add(()=>{clearTimeout(t);done();});if(watch!==null&&geoState!=='finding')stopWatch();locate();if(['elsewhere','outside'].includes(geoState)&&me)settle();});}
 const hereLabel=()=>here()?.acc>150?'Current location (approximate)':'Current location';
@@ -121,16 +147,24 @@ function enterHome(){
 let events=null,eventsAt=0,calendarError=false,calendarJob=0;
 async function loadCalendar(force=false){
  if(!gcal.available()||!gcal.connected()||!force&&Date.now()-eventsAt<120000)return;const id=++calendarJob;eventsAt=Date.now();
- try{const got=await gcal.loadEvents();if(id!==calendarJob)return;events=got&&got.filter(e=>!readLocation(e.where).online);calendarError=false;}catch{if(id!==calendarJob)return;calendarError=true;eventsAt=0;}
- if(screen==='home')drawHome();
+ try{const got=await gcal.loadEvents();if(id!==calendarJob)return;events=got&&got.filter(e=>!e.where||!readLocation(e.where).online);calendarError=false;}catch{if(id!==calendarJob)return;calendarError=true;eventsAt=0;}
+ if(screen==='home')drawHome();if(screen==='search')suggest?.();
 }
+let suggest=null;
 const connectCalendar=()=>{if(!gcal.signIn())toast('Google sign-in couldn’t start. Check that this browser allows saved data.');};
 function eventCard(){
  if(!gcal.available()||!gcal.connected())return null;
  if(!gcal.signedIn()){events=null;return button('event tap',connectCalendar,icon('calendar'),el('span','row-text',el('strong','','Check my next event'),el('small','','Google needs a quick sign-in again')));}
  if(calendarError&&!events)return button('event tap',()=>loadCalendar(true),icon('calendar'),el('span','row-text',el('strong','','Your calendar couldn’t load'),el('small','','Tap to try again')));
- const e=gcal.nextEvent(events);if(!e)return null;const m=Math.round((e.at-Date.now())/60000);
- return button('event tap',()=>goToText(e.where,{title:e.title,at:e.at}),icon('calendar'),el('span','row-text',el('strong','',e.title),el('small','',(m>90?clock(e.at):m>0?'In '+mins(m)+', at '+clock(e.at):'Started at '+clock(e.at))+' · '+e.where.replace(/\s+/g,' '))),el('span','go','Go'));
+ const e=gcal.nextEvent(events);return e?eventRow(e):null;
+}
+const eventTime=e=>{const m=Math.round((e.at-Date.now())/60000);return m>90?clock(e.at):m>0?'In '+mins(m)+', at '+clock(e.at):'Started at '+clock(e.at);};
+const eventRow=e=>button('event tap',()=>goToText(e.where,{title:e.title,at:e.at}),icon('calendar'),el('span','row-text',el('strong','',e.title),el('small','',eventTime(e)+' · '+e.where.replace(/\s+/g,' '))),el('span','event-go','Go'));
+// Shown first when you search for a destination: what's on your calendar next.
+function eventSuggestions(find){
+ if(!gcal.available())return [];if(!gcal.connected())return [];if(!gcal.signedIn()||calendarError&&!events)return [eventCard()];if(!events)return [note('Checking your calendar…')];
+ const list=gcal.upNext(events),out=list.slice(0,3).map(e=>e.where?eventRow(e):button('event tap',()=>find(e.title),icon('calendar'),el('span','row-text',el('strong','',e.title),el('small','',eventTime(e)+' · No address. Tap to search the name')),el('span','event-go','Find')));
+ return out.length?[el('h2','','From your calendar'),...out]:[note('Nothing with a place on your calendar in the next 12 hours.')];
 }
 function drawHome(){
  const quick=el('div','quick');
@@ -139,7 +173,7 @@ function drawHome(){
  quick.append(button('chip',pasteAddress,icon('paste'),'Paste address'),button('chip',calendarHelp,icon('calendar'),'Calendar'));
  const list=el('div','near');
  if(!cities[city].engine)list.append(el('h2','','Taichung'),note('Trip planning isn’t available here yet. You can search the map, then open directions in Google Maps. For live buses and MRT, use the official sites.'),el('div','links',link('Taichung buses','https://citybus.taichung.gov.tw/cms/en/'),link('Taichung MRT','https://www.tmrt.com.tw/eng/')));
- else if(!here())list.append(el('h2','','Departures near you'),geoState==='finding'?el('p','note','Finding your location…'):el('div','ask',el('p','',geoState==='idle'?'Turn on location to see what’s leaving nearby and get directions from where you are. It stays on this phone.':geoMessage()),geoState==='denied'||geoState==='elsewhere'?null:button('primary',()=>{stopWatch();geoState='idle';locate();drawHome();},icon('me'),geoState==='idle'?'Use my location':'Try again')),note('You can also tap any stop on the map.'));
+ else if(!here())list.append(el('h2','','Departures near you'),geoState==='finding'?el('p','note','Finding your location…'):el('div','ask',el('p','',geoState==='idle'?'Turn on location to see what’s leaving nearby and get directions from where you are. It stays on this phone.':geoMessage()),geoState==='denied'||geoState==='elsewhere'?null:button('primary',()=>{stopWatch();geoState='idle';askCompass();locate();drawHome();},icon('me'),geoState==='idle'?'Use my location':'Try again')),note('You can also tap any stop on the map.'));
  else{
   list.append(el('h2','','Leaving near you'));
   if(here().acc>150)list.append(note('Your location is approximate (within about '+Math.round(here().acc)+' m).'));
@@ -204,7 +238,8 @@ function enterSearch(){
  const title=saveAs?'Set '+(saveAs==='home'?'Home':'Office'):side==='from'?'Starting point':'Where to?';input.placeholder=title;input.setAttribute('aria-label',title);
  const bar=el('div','search-bar map-search-bar',button('round',back,icon('back')),input),list=el('div','search-list');bar.firstChild.setAttribute('aria-label','Back');list.setAttribute('aria-live','polite');
  S.replaceChildren(bar);bindMic(input,bar,c);S.append(list);S.hidden=false;loadVenues(c).then(()=>{if(screen==='search'&&city===c&&input.value.trim().length>1)input.dispatchEvent(new Event('input'));}).catch(()=>{});const around=()=>here()?.xy||(from||cities[c].start).xy||cities[c].start;
- const start=()=>{const n=[];
+ const find=t=>{input.value=t;input.dispatchEvent(new Event('input'));input.focus();};
+ const start=()=>{const n=[];if(side==='to'&&!saveAs&&!pendingEvent)n.push(...eventSuggestions(find));
   if(side==='from'&&!saveAs)n.push(row('me','Current location',here()?null:'Uses your phone’s location',()=>choose(null)));
   if(!saveAs)for(const key of ['home','office']){const p=saved(key);n.push(p?row(key,p.label,p.sub,()=>choose(p)):row(key,'Set '+(key==='home'?'Home':'Office'),'Saved only on this phone',()=>{saveAs=key;enterSearch();}));}
   n.push(row('map','Choose on the map',null,()=>go('pick',true)));
@@ -220,7 +255,7 @@ function enterSearch(){
    if(!all.length&&!saveAs&&side==='to'){const acts=el('div','acts');for(const [k,x] of Object.entries(cities))if(k!==c)acts.append(button('second',()=>{const event=pendingEvent;cityChosen=true;setCity(k);pendingEvent=event;openSearch('to');const box=$('search').querySelector('input');box.value=q;box.dispatchEvent(new Event('input'));},'Search '+x.name));list.append(acts);}
    list.append(el('div','missing',note('Not the place you want? Find it in Google Maps, copy its address, then tap Paste address on the home screen.'),link('Search in Google Maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q+' '+cities[c].name))));},160);};
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();list.querySelector('.row')&&input.value.trim().length>1&&list.querySelector('.row').click();}if(e.key==='ArrowDown'){e.preventDefault();list.querySelector('.row')?.focus();}if(e.key==='Escape')back();};
- start();input.focus();
+ start();input.focus();suggest=()=>{if(input.isConnected&&input.value.trim().length<2)start();};loadCalendar();
 }
 // Used by search, the map picker and stop pages. p===null means current location.
 function choose(p){
@@ -354,13 +389,10 @@ function openGuide(n){
  guide={n,seg,way:seg.way||null,on:on||null,off:off||null,end:seg.points.at(-1),start:seg.points[0],name:on?on.from.name:to.label,kind:on?on.kind:'place',fromHere:!n&&!from,sign:'',follow:false};go('guide');
 }
 function guideTo(p){if(!here())return;guide={n:-1,seg:{points:[here().xy,p.xy]},way:null,on:null,off:null,end:p.xy,start:here().xy,name:p.name,kind:p.stop?p.kind:'place',fromHere:true,sign:'',follow:false};go('guide');}
-function closeGuide(){guide.lock?.release?.().catch(()=>{});guide=null;removeEventListener('deviceorientationabsolute',turned);removeEventListener('deviceorientation',turned);map.setGuide(null);map.setFocus([]);}
-function turned(e){const h=Number.isFinite(e.webkitCompassHeading)?e.webkitCompassHeading:e.absolute&&Number.isFinite(e.alpha)?360-e.alpha:null;if(h!==null)map.setHeading((h+(screen_angle()))%360);}
-const screen_angle=()=>globalThis.screen?.orientation?.angle||0;
+function closeGuide(){guide.lock?.release?.().catch(()=>{});guide=null;map.setGuide(null);map.setFocus([]);}
 function enterGuide(){
- const g=guide,D=globalThis.DeviceOrientationEvent;map.setRoute(null);map.setPath(null);map.setPin(g.kind==='place'?g.end:null);
- const listen=()=>{if(guide!==g)return;addEventListener('ondeviceorientationabsolute' in window?'deviceorientationabsolute':'deviceorientation',turned);};
- if(D?.requestPermission)D.requestPermission().then(a=>{if(a==='granted')listen();}).catch(()=>{});else listen();
+ const g=guide;map.setRoute(null);map.setPath(null);map.setPin(g.kind==='place'?g.end:null);
+ askCompass();
  navigator.wakeLock?.request('screen').then(l=>{if(guide===g)g.lock=l;else l.release();}).catch(()=>{});
  if(g.kind!=='place')signAt(city,g.on?.from.xy||g.end,g.kind==='rail').then(t=>{if(guide===g&&t){g.sign=t;drawGuide();}});
  setSnap('half',true);drawGuide();fitGuide();if(!g.way)findWay();else moveGuide();
@@ -396,7 +428,7 @@ function drawGuide(){
   if(!here_&&p&&m>=-1&&m<Math.floor(left/80)){const next=upcoming(l).find(x=>x.at>Date.now()+left/74*60000);box.append(el('small','tardy',next?'Tight. After that: '+next.name+' in '+minutesTo(next.at)+' min.':'You may not make this one.'));}if(any)box.append(any);out.push(box);}
  if(w){const list=el('ol','turns');if(w.out?.number)list.append(el('li','',icon('flag'),el('span','','Leave the station by Exit '+w.out.number)));w.steps.forEach((s,i)=>{const li=el('li',p&&i<k?'done':p&&i===k?'now':'',icon(s.icon),el('span','',s.text),el('small','',metric(s.meters)));if(p&&i===k)li.setAttribute('aria-current','step');list.append(li);});list.append(el('li','last',icon('flag'),el('span','',(exit?'Go in at '+goal:g.name)+side)));out.push(list);}
  const spot=exit?.xy||g.end;out.push(link('See the '+(g.kind==='place'?'place':exit?'entrance':what)+' in Street View','https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+spot.map(v=>v.toFixed(6)).join('%2C'),'second wide'));
- if(!here())out.push(button('second wide',()=>{geoState==='denied'?toast(geoMessage()):locate();},icon('me'),'Follow my position'));
+ if(!here())out.push(button('second wide',()=>{geoState==='denied'?toast(geoMessage()):locate();askCompass();},icon('me'),'Follow my position'));
  out.push(note('Check crossings and signs as you go; mapped paths can be out of date.'));fill(...out);
  const walked=[];if(w&&p){for(let i=0;i<w.points.length&&w.cum[i]<=p.done;i++)walked.push(w.points[i]);const n=walked.length;if(n&&n<w.points.length){const t=(p.done-w.cum[n-1])/(w.cum[n]-w.cum[n-1]||1);walked.push([0,1].map(q=>w.points[n-1][q]+(w.points[n][q]-w.points[n-1][q])*t));}}
  const turns=w?w.steps.slice(1).map(s=>w.points[w.cum.findIndex(c=>c>=s.from-.01)]).filter(Boolean):[];
@@ -456,7 +488,7 @@ function setCity(c){
  show('home');
 }
 $('zoom-in').onclick=()=>map.zoom(1.6);$('zoom-out').onclick=()=>map.zoom(1/1.6);
-$('locate').onclick=async()=>{if(guide&&here()){guide.follow=true;map.moveTo(here().xy,1.7);return;}if(here()){map.near(here().xy);return;}toast('Finding your location…');await needLocation();if(here())map.near(here().xy);else toast(geoMessage());if(screen==='home')drawHome();};
+$('locate').onclick=async()=>{askCompass();if(guide&&here()){guide.follow=true;map.moveTo(here().xy,1.7);return;}if(here()){map.near(here().xy);return;}toast('Finding your location…');await needLocation();if(here())map.near(here().xy);else toast(geoMessage());if(screen==='home')drawHome();};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){stopWatch();return;}if(store.get('geo'))locate();checkVersion();loadCalendar();if(screen==='home')loadNear();if(screen==='routes'||screen==='trip')runPlan();if(screen==='guide'){const g=guide;navigator.wakeLock?.request('screen').then(l=>{if(guide===g)g.lock=l;else l.release();}).catch(()=>{});}});
 // A phone can keep an app open for days, so check for a new version whenever it's opened and load it from the home screen.
 let newer=false,checked=0;
