@@ -157,12 +157,12 @@ function view(g,x,now){
  return {legs:views,walkIn:x.walkIn,walkOut:x.walkOut,transferWalk:x.transferWalk||0,walk:tripWalk(x),stops:views.reduce((a,l)=>a+l.count,0),changes:views.length-1,
   arrive:timed?now.getTime()+x.total*60000:null,leaveBy:Number.isFinite(start)?now.getTime()+(start-x.walkIn-(legs[0].mode==='rail'?1.5:.5))*60000:null,tooSoon:!!x.tooSoon,live:views.some(l=>l.live)&&timed};
 }
-export async function plan(from,to,modes){
- const [g,live]=await Promise.all([graph(),modes.has('bus')?busLive().catch(()=>null):null]),now=new Date();
+export async function plan(from,to,modes,when=null){
+ const [g,live]=await Promise.all([graph(),modes.has('bus')&&!when?busLive().catch(()=>null):null]),now=when?new Date(when):new Date();
  const bus=modes.has('bus')?busOptions(g.bus,from,to,live):[],rail=modes.has('metro')?railOptions(g.rail,from,to,now):[],mixed=modes.has('bus')&&modes.has('metro')?mixedOptions(g,from,to,now,live):[];
  const all=[...bus,...rail,...mixed];
  return {now:now.getTime(),trips:all.filter(x=>Number.isFinite(x.total)).map(x=>view(g,x,now)),untimed:[...bus,...rail].filter(x=>!Number.isFinite(x.total)).slice(0,6).map(x=>view(g,x,now)),
-  note:modes.has('bus')&&!live?'Live bus times aren’t coming through right now, so buses are listed without times.':''};
+  note:modes.has('bus')&&when?'Live bus times only cover right now, so buses can’t be timed for a later trip. MRT is from the timetable.':modes.has('bus')&&!live?'Live bus times aren’t coming through right now, so buses are listed without times.':''};
 }
 export async function findStops(raw){
  await graph();const phrase=simplify(raw),words=tokens(raw);if(phrase.length<2)return [];
@@ -195,5 +195,11 @@ export async function board(st){
   for(const [id,label,toward,seq] of g.bus.paths){if(!st.routes.includes(label))continue;for(const sid of seq.slice(0,-1)){if(!wanted.has(String(sid)))continue;const sec=live.stops[id+':'+sid];if(Number.isFinite(sec)&&sec<=7200)out.push({kind:'bus',name:label,color:'#22443a',dark:false,toward,time:now.getTime()+sec*1000,live:true});}}
  }
  return out.sort((a,b)=>a.time-b.time);
+}
+// Stops and train lines for the map.
+export async function mapData(){
+ const g=await graph(),serving=new Map(),segments=[],seen=new Set();
+ for(const p of g.rail.paths){const k=lineKey(p[0]);p[2].forEach((id,i)=>{const s=g.rail.stops[id];if(!serving.has(s[0]))serving.set(s[0],{name:s[0],xy:s.slice(1,3),rail:true,colors:[]});const at=serving.get(s[0]);if(!at.colors.includes(railColor[k]))at.colors.push(railColor[k]);if(!i)return;const t=g.rail.stops[p[2][i-1]],key=k+[s[0],t[0]].sort().join('|');if(!seen.has(key)){seen.add(key);segments.push({a:t.slice(1,3),b:s.slice(1,3),color:railColor[k],shift:0});}});}
+ return {lines:segments,stops:[...serving.values(),...g.cityStops.map(([name,lat,lon])=>({name,xy:[lat,lon],rail:false}))]};
 }
 export {graph,officialSouth};

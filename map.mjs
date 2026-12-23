@@ -1,14 +1,17 @@
+import {tidy} from './places.mjs?v=12';
 // Full-screen street map drawn on a canvas. It knows about stops, pins and routes, not about screens.
 const deg=Math.PI/180,E=100000;
 const files={sf:'sf-map.bin',tp:'tpe-map.bin',tc:'tc-map.bin'};
 const cached=new Map();
-function load(city){if(!cached.has(city))cached.set(city,fetch('/'+files[city]+'?v=1').then(r=>{if(!r.ok)throw Error('Map unavailable');return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(map=>{
- const ways=map.ways.map(([k,label,coords])=>{let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;for(let i=0;i<coords.length;i+=2){a=Math.min(a,coords[i]);b=Math.min(b,coords[i+1]);c=Math.max(c,coords[i]);d=Math.max(d,coords[i+1]);}return {k,label,coords,a,b,c,d};});
+export function loadMap(city){if(!cached.has(city))cached.set(city,fetch('/'+files[city]+'?v=1').then(r=>{if(!r.ok)throw Error('Map unavailable');return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(map=>{
+ const ways=map.ways.map(([k,label,coords])=>{let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;for(let i=0;i<coords.length;i+=2){a=Math.min(a,coords[i]);b=Math.min(b,coords[i+1]);c=Math.max(c,coords[i]);d=Math.max(d,coords[i+1]);}return {k,label:label&&tidy(label),coords,a,b,c,d};});
  return {bounds:map.bounds,layers:[4,5,3,2,1,0].map(k=>[k,ways.filter(w=>w.k===k)])};
 }).catch(e=>{cached.delete(city);throw e;}));return cached.get(city);}
-const fills=['#ffe9a8','#fff6d8','#ffffff','#ffffff','#a9d3df','#a4b0b8'],edges=['#e0c777','#dfd6b4','#d5dcd6','#e0e5e0'],widths=[4.5,3.5,2.5,1.3,3,1.4];
+const areaCache=new Map();
+function loadAreas(city){if(!areaCache.has(city))areaCache.set(city,fetch('/poi-areas-'+city+'.bin?v=1').then(r=>{if(!r.ok)throw Error();return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(d=>d.areas.map(([k,rings])=>{let a=Infinity,b=Infinity,c=-Infinity,e=-Infinity;const o=rings[0];for(let i=0;i<o.length;i+=2){a=Math.min(a,o[i]);c=Math.max(c,o[i]);b=Math.min(b,o[i+1]);e=Math.max(e,o[i+1]);}return {k,rings,a,b,c,d:e};})).catch(()=>{areaCache.delete(city);return [];}));return areaCache.get(city);}
+const fills=['#fbe7b2','#ffffff','#ffffff','#ffffff','#a9d6e8','#c3cac9'],edges=['#e3cc8f','#d3d9d4','#dde2dd','#e4e8e4'],widths=[4.5,3.5,2.5,1.3,3,1.4];
 export function createMap(canvas,{onTap,onMove}){
- let center=[25.04,121.534],scale=.09,data=null,failed=false,city='tp',stops=[],me=null,pin=null,route=null,frame=0,pad={top:90,bottom:200,left:0,right:0},glide=0;
+ let center=[25.04,121.534],scale=.09,data=null,failed=false,city='tp',stops=[],me=null,pin=null,route=null,lines=[],focus=[],path=null,areas=[],frame=0,pad={top:90,bottom:200,left:0,right:0},glide=0;
  const cos=()=>Math.cos(center[0]*deg);
  // The point that counts as the middle is the middle of the part not covered by panels.
  const middle=()=>[(pad.left+canvas.clientWidth-pad.right)/2,(pad.top+canvas.clientHeight-pad.bottom)/2];
@@ -18,30 +21,52 @@ export function createMap(canvas,{onTap,onMove}){
  function clamp(){if(!data)return;const [w,s,e,n]=data.bounds;center=[Math.max(s,Math.min(n,center[0])),Math.max(w,Math.min(e,center[1]))];}
  function soon(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
  function dot(c,xy,r,fill,ring,w=2){const [x,y]=toScreen(...xy);c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=fill;c.fill();if(ring){c.strokeStyle=ring;c.lineWidth=w;c.stroke();}return [x,y];}
+ // Train lines that share a track are drawn side by side.
+ function drawLines(c){const w=scale<.05?2.5:scale<.2?3.5:5;for(const s of lines){const [x,y]=toScreen(...s.a),[u,v]=toScreen(...s.b);if(Math.max(x,u)<-20||Math.min(x,u)>canvas.clientWidth+20||Math.max(y,v)<-20||Math.min(y,v)>canvas.clientHeight+20)continue;const d=Math.hypot(u-x,v-y)||1,o=s.shift*(w+.5),nx=-(v-y)/d*o,ny=(u-x)/d*o;c.beginPath();c.moveTo(x+nx,y+ny);c.lineTo(u+nx,v+ny);c.strokeStyle='#fff';c.lineWidth=w+2;c.stroke();c.strokeStyle=s.color;c.lineWidth=w;c.stroke();}}
+ function box(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
+ function busSign(c,x,y,r,strong){box(c,x-r,y-r,r*2,r*2,r*.45);c.fillStyle=strong?'#07533f':'#4f7f70';c.fill();c.strokeStyle='#fff';c.lineWidth=strong?2.5:1.5;c.stroke();const k=r*.5;c.fillStyle='#fff';box(c,x-k,y-k*1.15,k*2,k*1.9,k*.35);c.fill();c.fillStyle=strong?'#07533f':'#4f7f70';c.fillRect(x-k*.7,y-k*.8,k*1.4,k*.7);c.fillStyle='#fff';c.fillRect(x-k*.75,y+k*.7,k*.45,k*.45);c.fillRect(x+k*.3,y+k*.7,k*.45,k*.45);}
+ function station(c,x,y,r,colors){c.beginPath();c.arc(x,y,r,0,7);c.fillStyle='#fff';c.fill();c.lineWidth=r*.5;colors.forEach((k,i)=>{c.beginPath();c.arc(x,y,r,i/colors.length*2*Math.PI-Math.PI/2,(i+1)/colors.length*2*Math.PI-Math.PI/2);c.strokeStyle=k;c.stroke();});}
+ // Names are placed most important first; any that would overlap are skipped.
+ function tag(c,taken,text,x,y0,bold,sub,must){c.font=(bold?'700 13px':'600 11.5px')+' system-ui';const w=Math.max(c.measureText(text).width,sub?c.measureText(sub).width:0),h=sub?30:16,W=canvas.clientWidth;for(const strict of must?[true,false]:[true])for(const [sx,sy] of [[1,0],[-1,0],...(must?[[0,-1],[0,1]]:[])]){const lx=sx?sx>0?x+13:x-13-w:x-w/2,y=y0+sy*(h/2+13);if(lx<4||lx+w>W-4||y-h/2<pad.top||y+h/2>canvas.clientHeight-pad.bottom)continue;if(taken.some(b=>(strict||b[4])&&lx<b[2]&&lx+w>b[0]&&y-h/2<b[3]&&y+h/2>b[1]))continue;taken.push([lx-4,y-h/2-2,lx+w+4,y+h/2+2,true]);c.textAlign='left';c.textBaseline='middle';c.lineJoin='round';c.strokeStyle='#fffffff2';c.lineWidth=4;const ty=sub?y-7:y;c.strokeText(text,lx,ty);c.fillStyle=bold?'#0b2e25':'#35564a';c.fillText(text,lx,ty);if(sub){c.font='600 11.5px system-ui';c.strokeText(sub,lx,y+8);c.fillStyle='#0b6b4f';c.fillText(sub,lx,y+8);}return true;}return false;}
+ function drawStops(c,taken){
+  const shown=visible(),near=new Set(focus.map(f=>f.key));
+  for(const f of focus){const [x,y]=toScreen(...f.xy);taken.push([x-12,y-12,x+12,y+12]);}
+  for(const s of shown){if(s.rail||near.has(s.key))continue;const [x,y]=toScreen(...s.xy);if(scale<.3)dot(c,s.xy,2.6,'#7fa396','#fff',1);else busSign(c,x,y,scale<.5?6.5:8,false);}
+  for(const s of shown){if(!s.rail||near.has(s.key))continue;const [x,y]=toScreen(...s.xy);station(c,x,y,scale<.09?4:scale<.2?5.5:7.5,s.colors);}
+  for(const f of focus){const [x,y]=toScreen(...f.xy);f.rail?station(c,x,y,10,f.colors):busSign(c,x,y,10.5,true);}
+  for(const f of focus){const [x,y]=toScreen(...f.xy);tag(c,taken,f.name,x,y,true,f.walk,true);}
+  if(scale>=.085)for(const s of shown)if(s.rail&&!near.has(s.key)){const [x,y]=toScreen(...s.xy);tag(c,taken,s.name,x,y,true);}
+  if(scale>=.45)for(const s of shown)if(!s.rail&&!near.has(s.key)){const [x,y]=toScreen(...s.xy);tag(c,taken,s.name,x,y,false);}
+ }
  function draw(){
   const W=canvas.clientWidth,H=canvas.clientHeight;if(!W||!H)return;const px=Math.min(devicePixelRatio||1,2);
   if(canvas.width!==Math.round(W*px)||canvas.height!==Math.round(H*px)){canvas.width=Math.round(W*px);canvas.height=Math.round(H*px);}
-  const c=canvas.getContext('2d');c.setTransform(px,0,0,px,0,0);c.fillStyle='#eaf0e8';c.fillRect(0,0,W,H);c.lineJoin=c.lineCap='round';
+  const c=canvas.getContext('2d');c.setTransform(px,0,0,px,0,0);c.fillStyle='#eef1ec';c.fillRect(0,0,W,H);c.lineJoin=c.lineCap='round';
+  const [n0,w0]=toPoint(-12,-12),[s0,e0]=toPoint(W+12,H+12);
+  for(const kind of [1,0]){c.beginPath();for(const p of areas){if(p.k!==kind||p.c<w0*E||p.a>e0*E||p.d<s0*E||p.b>n0*E)continue;for(const q of p.rings){for(let i=0;i<q.length;i+=2){const [x,y]=toScreen(q[i+1]/E,q[i]/E);i?c.lineTo(x,y):c.moveTo(x,y);}c.closePath();}}c.fillStyle=kind?'#dbebd2':'#b9dfee';c.fill(kind?'nonzero':'evenodd');}
   if(data){
-   const [n0,w0]=toPoint(-12,-12),[s0,e0]=toPoint(W+12,H+12),labels=[];
+   const labels=[];
    for(const [k,ways] of data.layers){if(k===3&&scale<.15||k===2&&scale<.085||k===5&&scale<.05||k===4&&scale<.03)continue;
     const width=widths[k]*(scale<.05?.5:scale<.085?.72:scale>.3?1.6:1);c.beginPath();
     for(const p of ways){if(p.c<w0*E||p.a>e0*E||p.d<s0*E||p.b>n0*E)continue;const q=p.coords;for(let i=0;i<q.length;i+=2){const [x,y]=toScreen(q[i+1]/E,q[i]/E);i?c.lineTo(x,y):c.moveTo(x,y);}if(p.label&&(k<2&&scale>.05||scale>.2))labels.push(p);}
     if(k<=3){c.strokeStyle=edges[k];c.lineWidth=width+1.4;c.stroke();}c.strokeStyle=fills[k];c.lineWidth=width;c.stroke();}
-   if(!route){const used=new Set(),taken=[];c.font='10.5px system-ui';c.textAlign='center';c.textBaseline='middle';
-    for(const p of labels.sort((a,b)=>a.k-b.k)){if(used.has(p.label))continue;const i=Math.floor(p.coords.length/4)*2,[x,y]=toScreen(p.coords[i+1]/E,p.coords[i]/E),w=Math.min(130,c.measureText(p.label).width)+6;if(x-w/2<3||x+w/2>W-3||y<pad.top||y>H-pad.bottom||taken.some(([u,v,r])=>Math.abs(y-v)<22&&Math.abs(x-u)<(w+r)/2+6))continue;used.add(p.label);taken.push([x,y,w]);c.strokeStyle='#ffffffe6';c.lineWidth=3;c.strokeText(p.label,x,y,w-5);c.fillStyle='#51655b';c.fillText(p.label,x,y,w-5);if(used.size>12)break;}}
+   if(!route){drawLines(c);drawPath(c);const taken=[];
+    if(me){const [x,y]=toScreen(...me.xy);taken.push([x-12,y-12,x+12,y+12]);}
+    if(path)for(let i=1;i<path.length;i++){const [ax,ay]=toScreen(...path[i-1]),[bx,by]=toScreen(...path[i]),n=Math.min(60,Math.ceil(Math.hypot(bx-ax,by-ay)/12)||1);for(let k=0;k<=n;k++){const x=ax+(bx-ax)*k/n,y=ay+(by-ay)*k/n;taken.push([x-5,y-5,x+5,y+5]);}}
+    drawStops(c,taken);const used=new Set();c.font='10.5px system-ui';c.textAlign='center';c.textBaseline='middle';
+    for(const p of labels.sort((a,b)=>a.k-b.k)){if(used.has(p.label))continue;const i=Math.floor(p.coords.length/4)*2,[x,y]=toScreen(p.coords[i+1]/E,p.coords[i]/E),w=Math.min(130,c.measureText(p.label).width)+6;if(x-w/2<3||x+w/2>W-3||y<pad.top||y>H-pad.bottom||taken.some(b=>x-w/2<b[2]&&x+w/2>b[0]&&y-9<b[3]&&y+9>b[1]))continue;used.add(p.label);taken.push([x-w/2-6,y-13,x+w/2+6,y+13]);c.strokeStyle='#ffffffe6';c.lineWidth=3;c.strokeText(p.label,x,y,w-5);c.fillStyle='#7b8982';c.fillText(p.label,x,y,w-5);if(used.size>9)break;}}
   }else{c.fillStyle='#4a6156';c.font='14px system-ui';c.textAlign='center';const [x,y]=middle();c.fillText(failed?'The map couldn’t load. Search still works.':'Loading map…',x,y);}
-  if(!route)for(const s of visible())dot(c,s.xy,s.rail?(scale>.12?7:5):4.5,s.rail?'#0b5b46':'#4c8a74','#fff',s.rail?2.5:1.5);
   if(route){
    for(const seg of route){c.beginPath();seg.points.forEach((p,i)=>{const [x,y]=toScreen(...p);i?c.lineTo(x,y):c.moveTo(x,y);});
-    if(seg.walk){c.setLineDash([1,9]);c.strokeStyle='#33564a';c.lineWidth=5;c.stroke();c.setLineDash([]);}
+    if(seg.walk){c.setLineDash([1,9]);c.strokeStyle='#2f7bf6';c.lineWidth=5.5;c.stroke();c.setLineDash([]);}
     else{c.strokeStyle='#fff';c.lineWidth=9;c.stroke();c.strokeStyle=seg.color;c.lineWidth=6;c.stroke();if(scale>.06)for(const p of seg.points)dot(c,p,2.2,'#fff');}}
    for(const seg of route)if(!seg.walk){dot(c,seg.points[0],6,'#fff',seg.color,3);dot(c,seg.points.at(-1),6,'#fff',seg.color,3);}
   }
   if(me){if(me.acc>40){const [x,y]=toScreen(...me.xy);c.beginPath();c.arc(x,y,Math.min(400,me.acc/111195*E*scale),0,7);c.fillStyle='#2f7bf61f';c.fill();}dot(c,me.xy,8,'#2f7bf6','#fff',3);}
   if(pin){const [x,y]=toScreen(...pin);c.beginPath();c.moveTo(x,y);c.bezierCurveTo(x-4,y-9,x-12,y-14,x-12,y-23);c.arc(x,y-23,12,Math.PI,0);c.bezierCurveTo(x+12,y-14,x+4,y-9,x,y);c.fillStyle='#d4472a';c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.stroke();c.beginPath();c.arc(x,y-23,4.5,0,7);c.fillStyle='#fff';c.fill();}
  }
- function visible(){const [n,w]=toPoint(-8,-8),[s,e]=toPoint(canvas.clientWidth+8,canvas.clientHeight+8);if(scale<.045)return [];return stops.filter(p=>(p.rail||scale>=.2)&&p.xy[0]<n&&p.xy[0]>s&&p.xy[1]>w&&p.xy[1]<e);}
+ function drawPath(c){if(path){c.beginPath();path.forEach((p,i)=>{const [x,y]=toScreen(...p);i?c.lineTo(x,y):c.moveTo(x,y);});c.strokeStyle='#fff';c.lineWidth=9;c.stroke();c.setLineDash([1,10]);c.strokeStyle='#2f7bf6';c.lineWidth=6;c.stroke();c.setLineDash([]);}}
+ function visible(){const [n,w]=toPoint(-8,-8),[s,e]=toPoint(canvas.clientWidth+8,canvas.clientHeight+8);if(scale<.03)return [];return stops.filter(p=>(p.rail||scale>=.2)&&(p.rail||(scale>=.6?!p.group:!p.single))&&p.xy[0]<n&&p.xy[0]>s&&p.xy[1]>w&&p.xy[1]<e);}
  function moveTo(xy,to=scale,animate=true){cancelAnimationFrame(glide);const a=center.slice(),z=scale;to=clampScale(to);if(!animate||matchMedia('(prefers-reduced-motion: reduce)').matches){center=xy.slice();scale=to;clamp();soon();return;}const t0=performance.now();const tick=t=>{const f=Math.min(1,(t-t0)/280),k=1-(1-f)**3;center=[a[0]+(xy[0]-a[0])*k,a[1]+(xy[1]-a[1])*k];scale=z*(to/z)**k;draw();if(f<1)glide=requestAnimationFrame(tick);};glide=requestAnimationFrame(tick);}
  const pointers=new Map();let old={},moved=false;const at=e=>{const r=canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];};
  const pinch=()=>{const [a,b]=[...pointers.values()];return {d:Math.hypot(a[0]-b[0],a[1]-b[1]),m:[(a[0]+b[0])/2,(a[1]+b[1])/2]};};
@@ -50,16 +75,16 @@ export function createMap(canvas,{onTap,onMove}){
   if(pointers.size>=2&&old.anchor){const {d,m}=pinch();scale=clampScale(old.scale*d/Math.max(1,old.d));const now=toPoint(...m);center=[center[0]+old.anchor[0]-now[0],center[1]+old.anchor[1]-now[1]];}
   else{if(!moved&&Math.hypot(p[0]-old.start[0],p[1]-old.start[1])<7)return;moved=true;center=[center[0]+(p[1]-old.p[1])/(E*scale),center[1]-(p[0]-old.p[0])/(E*scale*cos())];old.p=p;}
   clamp();soon();onMove?.();};
- const lift=(e,tap)=>{if(!pointers.has(e.pointerId))return;const p=at(e);pointers.delete(e.pointerId);if(pointers.size===1){const q=[...pointers.values()][0];old={p:q,start:q};return;}if(tap&&!moved&&!pointers.size){const hit=route?null:visible().map(s=>{const [x,y]=toScreen(...s.xy);return [Math.hypot(x-p[0],y-p[1])-(s.rail?4:0),s];}).sort((a,b)=>a[0]-b[0])[0];onTap?.(hit&&hit[0]<18?hit[1]:null,toPoint(...p));}};
+ const lift=(e,tap)=>{if(!pointers.has(e.pointerId))return;const p=at(e);pointers.delete(e.pointerId);if(pointers.size===1){const q=[...pointers.values()][0];old={p:q,start:q};return;}if(tap&&!moved&&!pointers.size){const hit=route?null:[...focus.map(f=>f.stop),...visible()].map(s=>{const [x,y]=toScreen(...s.xy);return [Math.hypot(x-p[0],y-p[1])-(s.rail?4:0),s];}).sort((a,b)=>a[0]-b[0])[0];onTap?.(hit&&hit[0]<24?hit[1]:null,toPoint(...p));}};
  canvas.onpointerup=e=>lift(e,true);canvas.onpointercancel=e=>lift(e,false);
  canvas.addEventListener('wheel',e=>{e.preventDefault();const p=at(e),a=toPoint(...p);scale=clampScale(scale*Math.exp(-e.deltaY*(e.ctrlKey?.01:.0022)));const b=toPoint(...p);center=[center[0]+a[0]-b[0],center[1]+a[1]-b[1]];clamp();soon();onMove?.();},{passive:false});
  canvas.onkeydown=e=>{const a={ArrowUp:[1,0],ArrowDown:[-1,0],ArrowRight:[0,1],ArrowLeft:[0,-1]}[e.key];if(a){e.preventDefault();center=[center[0]+a[0]*50/(scale*E),center[1]+a[1]*50/(scale*E*cos())];clamp();soon();onMove?.();}if(e.key==='+'||e.key==='=')moveTo(center,scale*1.5);if(e.key==='-')moveTo(center,scale/1.5);if(e.key==='Enter'){e.preventDefault();onTap?.(null,center.slice());}};
  new ResizeObserver(soon).observe(canvas);
  return {
-  async setCity(next,start){city=next;data=null;failed=false;stops=[];pin=route=me=null;center=start.slice();scale=.09;soon();try{const got=await load(next);if(city===next){data=got;soon();}}catch{if(city===next){failed=true;soon();}}},
-  setStops(list){stops=list;soon();},setMe(xy,acc){me=xy?{xy,acc}:null;soon();},setPin(xy){pin=xy;soon();},setRoute(r){route=r;soon();},setPad(p){pad={...pad,...p};soon();},
-  center:()=>center.slice(),moveTo,near:xy=>moveTo(xy,Math.max(scale,.24)),zoom:f=>moveTo(center,scale*f),
+  async setCity(next,start){city=next;data=null;failed=false;stops=[];lines=[];focus=[];areas=[];pin=route=me=path=null;center=start.slice();scale=.14;soon();loadAreas(next).then(a=>{if(city===next){areas=a;soon();}});try{const got=await loadMap(next);if(city===next){data=got;soon();}}catch{if(city===next){failed=true;soon();}}},
+  setStops(list){stops=list;soon();},setLines(list){lines=list;soon();},setFocus(list){focus=list;soon();},setPath(p){path=p;soon();},setMe(xy,acc){me=xy?{xy,acc}:null;soon();},setPin(xy){pin=xy;soon();},setRoute(r){route=r;soon();},setPad(p){pad={...pad,...p};soon();},
+  center:()=>center.slice(),moveTo,near:xy=>moveTo(xy,Math.max(scale,.33)),zoom:f=>moveTo(center,scale*f),
   covers:xy=>!data||(xy[0]>=data.bounds[1]&&xy[0]<=data.bounds[3]&&xy[1]>=data.bounds[0]&&xy[1]<=data.bounds[2]),
-  fit(points){const la=points.map(p=>p[0]),lo=points.map(p=>p[1]),a=[Math.min(...la),Math.max(...la)],b=[Math.min(...lo),Math.max(...lo)],mid=[(a[0]+a[1])/2,(b[0]+b[1])/2],w=Math.max(80,canvas.clientWidth-pad.left-pad.right-60),h=Math.max(60,canvas.clientHeight-pad.top-pad.bottom-60);moveTo(mid,Math.min(.45,w/Math.max(1,(b[1]-b[0])*E*Math.cos(mid[0]*deg)),h/Math.max(1,(a[1]-a[0])*E)));}
+  fit(points){const la=points.map(p=>p[0]),lo=points.map(p=>p[1]),a=[Math.min(...la),Math.max(...la)],b=[Math.min(...lo),Math.max(...lo)],mid=[(a[0]+a[1])/2,(b[0]+b[1])/2],w=Math.max(80,canvas.clientWidth-pad.left-pad.right-60),h=Math.max(60,canvas.clientHeight-pad.top-pad.bottom-60);moveTo(mid,Math.min(.8,w/Math.max(1,(b[1]-b[0])*E*Math.cos(mid[0]*deg)),h/Math.max(1,(a[1]-a[0])*E)));}
  };
 }

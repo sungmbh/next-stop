@@ -16,6 +16,7 @@ export async function places(city,raw,addressSearch){
  found.sort((a,b)=>a.score-b.score||Number(!b.address)-Number(!a.address)||a.label.length-b.label.length||a.label.localeCompare(b.label));
  const seen=[];for(const x of found){if(seen.some(y=>norm(y.label)===norm(x.label)&&meters(y.lat,y.lon,x.lat,x.lon)<110))continue;x.cross=x.kind==='intersection'?null:junctionAt(data.junctions,x.lat,x.lon);seen.push(x);if(seen.length>=6)break;}return seen;
 }
+export async function crossStreet(city,xy){return junctionAt((await get(city)).junctions,...xy);}
 export function placeCaption(x){return [x.address&&x.address!==x.label?x.address:null,x.cross?'Near '+x.cross:null].filter(Boolean).join(' · ')|| (x.kind==='intersection'?'Mapped intersection':x.kind==='address'?'Street address':'Address or cross streets not listed');}
 let activeMic,dictationLanguage='en-US';
 export function bindMic(input,group,city){

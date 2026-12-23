@@ -2,20 +2,24 @@ const cached=new Map(), natural=new Intl.Collator('en',{numeric:true,sensitivity
 const url=(name)=>'/'+name+'?v=1';
 function load(name){if(!cached.has(name))cached.set(name,fetch(url(name)).then(r=>{if(!r.ok)throw Error('Data is not available');return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json()}).catch(e=>{cached.delete(name);throw e}));return cached.get(name)}
 const normalize=s=>s.normalize('NFKD').normalize('NFKC').toLowerCase().replace(/[.']/g,'').replace(/[^\p{L}\p{N}-]+/gu,' ').trim();
-const ign=new Set(['st','street','rd','road','ave','avenue','blvd','boulevard','ln','lane','alley','section','sec','dr','drive','ct','court','pl','place','way','no','sf','taipei','california']);
+const ign=new Set(['st','street','rd','road','ave','avenue','blvd','boulevard','ln','lane','alley','section','sec','dr','drive','ct','court','pl','place','way','no','sf','taipei']);
+const leading=new Set(['no','section','sec','lane','ln','alley','sf','taipei']);
 const directional={n:'north',e:'east',s:'south',w:'west'};
-const wordset=s=>normalize(s).split(' ').map(w=>directional[w]||w).filter(w=>w&&!ign.has(w));
-function parse(raw){
- let s=normalize(raw).replace(/^(san francisco|taipei city|taipei)\s+/, '').replace(/^(臺北市|台北市)/u,'').trim();
+const spelled={first:'1st',second:'2nd',third:'3rd',fourth:'4th',fifth:'5th',sixth:'6th',seventh:'7th',eighth:'8th',ninth:'9th',tenth:'10th'};
+// Street data writes 3rd Street as "03Rd St".
+export const tidy=s=>s.replace(/\b0?(\d+)(St|Nd|Rd|Th)\b/g,(_,n,x)=>n+x.toLowerCase()).replace(/\bMc([a-z])/g,(_,x)=>'Mc'+x.toUpperCase());
+const wordset=s=>normalize(s).split(' ').map(w=>directional[w]||spelled[w]||w.replace(/^0+(?=\d)/,'')).filter((w,i)=>w&&!(i?ign:leading).has(w));
+function parse(raw,sf=false){
+ let s=normalize(raw).replace(/^(san francisco|taipei city|taipei)\s+/, '').replace(/^(臺北市|台北市)/u,'').replace(/(\b(?:st|street|ave|avenue|blvd|boulevard|rd|road|dr|drive|way|pl|place|ct|court|ln|lane|francisco)) (?:san francisco )?(?:ca|california)(?: \d{5})?$/,'$1').replace(/ san francisco$/,'').trim();
  const han=/\p{Script=Han}/u.test(s);
  if(han){const m=s.match(/(\d+(?:[-之]\d+)?)\s*號?$/);if(!m)return null;const lead=s.slice(0,m.index).replace(/[區市]\s*/u,'區').split('區').at(-1).trim();return lead.length>=2?{number:m[1].replace('之','-'),lead,words:[lead],key:'c'+(lead.codePointAt(0)%12),han:true}:null;}
- const m=s.match(/^(?:no\s+)?(\d{1,7}(?:-[0-9]+|[a-z])?)\s+(?=[a-z])/i);let number, street;
+ const m=s.match(/^(?:no\s+)?(\d{1,7}(?:-[0-9]+|[a-z])?)\s+(?=[a-z]|\d+(?:st|nd|rd|th)\b)/i);let number, street;
  if(m){number=m[1];street=s.slice(m[0].length);}else{const end=s.match(/^(.*?[a-z])\s+(\d{1,7}(?:-[0-9]+|[a-z])?)$/i);if(!end)return null;street=end[1];number=end[2];}
- const words=wordset(street);const first=words.find(w=>/^[a-z]/.test(w));if(!first||first.length<1||!hex.test(first[0]))return null;
+ const words=wordset(street);let first=words.find(w=>/^[a-z]/.test(w));const ordinal=/^(\d+)(st|nd|rd|th)$/.exec(words[0]||'');if(sf&&ordinal)first=ordinal[1].padStart(2,'0');if(!first||first.length<1||!hex.test(first[0]))return null;
  return {number,words,key:first[0],han:false};
 }
 export async function addresses(city,raw){
- const q=parse(raw);if(!q)return [];
+ const q=parse(raw,city==='sf');if(!q)return [];
  let rows;try{rows=await load(`places-${city}-${q.key}.bin`);}catch(err){if(q.han&&city==='sf')return [];throw err;}
  const out=[];
  for(const [name,alias,points] of rows){
@@ -24,7 +28,7 @@ export async function addresses(city,raw){
   if(q.han?!alias.startsWith(q.lead):!splitMatch&&!q.words.every(w=>parts.some(t=>/^\d/.test(w)?t===w:t.startsWith(w))))continue;
   let pref=(q.han?alias===q.lead:q.words.every(w=>parts.includes(w)))?0:1;
   for(const [n,la,lo,area] of points){const a=n.toLowerCase();if(a!==q.number&&!a.startsWith(q.number))continue;
-    out.push({label:n+' '+name,area,lat:la/100000,lon:lo/100000,score:(a===q.number?0:20)+pref,name});
+    out.push({label:tidy(n+' '+name),area,lat:la/100000,lon:lo/100000,score:(a===q.number?0:20)+pref,name});
   }
  }
  out.sort((a,b)=>a.score-b.score||a.name.length-b.name.length||natural.compare(a.label,b.label));
