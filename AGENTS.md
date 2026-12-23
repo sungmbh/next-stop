@@ -64,20 +64,19 @@ other assistant's next publish will erase it.
 
 ### How Claude Code publishes
 
-`wrangler pages deploy` is refused in Claude Code's cloud sessions. Use the
-Cloudflare connector's `execute` tool instead:
+Run the session in the `next-stop` cloud environment. The Default one has a saved
+Cloudflare token that replaces the upload token, so uploads there are refused.
 
-1. Read the live deployment's `files` map. It is the starting manifest.
-2. For each changed file, the key is the first 32 hex characters of
-   `blake3(base64(content) + extension without the dot)`. Drop deleted files.
-3. Get the project's `upload-token`. Send it as the `Authorization` bearer to
-   `/pages/assets/check-missing`, `/upload` and `/upsert-hashes`. Upload only the
-   missing files, and check each file's SHA-256 before uploading.
-4. Create the deployment with `manifest`, `branch=main`, `commit_hash` and the
-   unchanged `_headers` file. Leaving `_headers` out removes the site's security
-   rules.
-5. Wait for it to succeed, then compare its `files` map with `main`.
-
-File contents pass through the tool call as text, so this suits code changes.
-Large new `.bin` files are not practical this way: tell the owner before merging
-a change that needs them.
+1. With the Cloudflare connector's `execute` tool, read the live deployment's
+   `files` map and get the project's `upload-token` (valid for about 30 minutes).
+2. Build a clean copy of `main`. A file's key is the first 32 hex characters of
+   `blake3(base64(content) + extension without the dot)`.
+3. With `curl`, send the token as the `Authorization` bearer to
+   `/pages/assets/check-missing`, `/upload` and `/upsert-hashes`. This works for
+   large `.bin` files too. Never commit or keep the token.
+4. With the connector, run `check-missing` again and stop if anything is missing.
+   Then create the deployment with `manifest`, `branch=main`, `commit_hash` and
+   the `_headers` file from `main`. Leaving `_headers` out removes the site's
+   security rules.
+5. Download every live file and compare it with `main`. If the site is broken,
+   roll back to the previous deployment.
