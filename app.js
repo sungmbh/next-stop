@@ -6,7 +6,7 @@ import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=21';
 import {bindMic,stopDictation} from './entry.mjs?v=12';
 import {createMap} from './map.mjs?v=23';
 import * as tp from './tp.mjs?v=23';
-import * as globe from './globe.mjs?v=24';
+import * as globe from './globe.mjs?v=25';
 import * as sf from './sf.mjs?v=13';
 
 const $=id=>document.getElementById(id);
@@ -101,7 +101,7 @@ function followFix(h){
  if(follow==='off'||document.hidden||!h||!Number.isFinite(h.at)||Date.now()-h.at>20000||Date.now()-h.at< -5000||!Number.isFinite(h.acc)||h.acc>150||!map.covers(h.xy))return false;
  if(!followPoint||meters(h.xy,followPoint)>=Math.max(5,Math.min(18,h.acc/3))){
   const first=follow==='waiting';followPoint=h.xy;followState('on');
-  if(first){map.near(h.xy);toast('Following your location. Drag the map to pause.');}else map.moveTo(h.xy);
+  if(first){guide?map.moveTo(h.xy,1.7):map.near(h.xy);toast('Following your location. Drag the map to pause.');}else map.moveTo(h.xy);
  }
  return true;
 }
@@ -576,8 +576,9 @@ $('locate').onclick=()=>{
  if(follow!=='off'){pauseFollow(true);toast('Location follow paused.');return;}
  askCompass();followState('waiting');if(followFix(here()))return;
  if(me&&!here()){pauseFollow(true);toast(geoMessage());return;}
- toast('Waiting for a reliable GPS fix…');locate();
- if(follow==='waiting')followTimer=setTimeout(()=>{pauseFollow(true);toast(here()?'GPS is weak. Try again when you have a clear signal.':geoMessage());},15000);
+ // Show the last known position at once; following starts when a good fix arrives.
+ const last=here();if(last){guide?map.moveTo(last.xy,1.7):map.near(last.xy);}toast(last?'Your last known position. Waiting for better GPS to follow you…':'Finding your location…');locate();
+ if(follow==='waiting')followTimer=setTimeout(()=>{pauseFollow();toast(here()?'GPS is weak here, so the map isn’t following you.':geoMessage());},15000);
 };
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){pauseFollow(true);stopWatch();return;}const reset=reopen();if(store.get('geo'))locate();checkVersion();loadCalendar();if(screen==='home'&&!reset)loadNear();if(screen==='routes'||screen==='trip')runPlan();});
 // A phone can keep an app open for days, so check for a new version whenever it's opened and load it from the home screen.
