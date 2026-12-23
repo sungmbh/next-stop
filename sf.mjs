@@ -30,8 +30,9 @@ export async function plan(from,to,modes,when=null){
  return {now:now*1000,trips,untimed:[],note:''};
 }
 export async function findStops(raw){
- const q=raw.trim().toLowerCase();if(q.length<2)return [];const all=await indexes(),seen=new Set(),rows=[];
- for(const {provider,index} of all)for(const s of Object.values(index.stops)){const name=s[0].toLowerCase();if(!name.includes(q))continue;const key=provider+name;if(seen.has(key))continue;seen.add(key);rows.push({label:s[0],xy:s.slice(1,3),kind:provider==='BA'?'rail':'bus',score:name===q?0:name.startsWith(q)?2:5,sub:provider==='BA'?'BART station':'Muni stop'});}
+ // Station names have slashes and plus signs in them that nobody types.
+ const plain=x=>x.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(),q=plain(raw);if(q.length<2)return [];const all=await indexes(),seen=new Set(),rows=[];
+ for(const {provider,index} of all)for(const s of Object.values(index.stops)){const name=plain(s[0]);if(!name.includes(q))continue;const key=provider+name;if(seen.has(key))continue;seen.add(key);rows.push({label:s[0],xy:s.slice(1,3),kind:provider==='BA'?'rail':'bus',score:name===q?0:name.startsWith(q)?2:5,sub:provider==='BA'?'BART station':'Muni stop'});}
  rows.sort((a,b)=>a.score-b.score||a.label.length-b.label.length);return [...rows.filter(x=>x.kind==='rail').slice(0,4),...rows.filter(x=>x.kind==='bus').slice(0,5)];
 }
 // Upcoming departures for a set of pattern positions: Map(patternIndex -> stop position).
