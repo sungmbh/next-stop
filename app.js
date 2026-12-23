@@ -1,4 +1,5 @@
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=12';
+import * as gcal from './calendar.mjs?v=17';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=13';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=15';
 import {bindMic,stopDictation} from './entry.mjs?v=12';
@@ -22,7 +23,7 @@ const store={get(k){try{return JSON.parse(localStorage.getItem('nextstop.'+k));}
 const inside=(xy,c)=>{const b=cities[c].bounds;return xy?.length===2&&xy.every(Number.isFinite)&&xy[0]>=b[0]&&xy[0]<=b[1]&&xy[1]>=b[2]&&xy[1]<=b[3];};
 const meters=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180));
 // A saved-Home link stores the place on this device, then disappears from the address bar.
-let launch=null;
+let launch=null;const signedBack=gcal.finishSignIn(location.hash);
 const readLaunch=()=>{const p=new URLSearchParams(location.hash.slice(1)),go=p.get('go');if(go===null)return;const at=Date.parse(p.get('at')||'');launch={text:go,title:(p.get('title')||'').slice(0,80),at:Number.isFinite(at)&&Math.abs(at-Date.now())<864e5?at:null};};
 try{readLaunch();const h=new URLSearchParams(location.hash.slice(1)).get('home');if(h){const data=JSON.parse(atob(h));for(const c of ['tp','sf'])if(Array.isArray(data[c])&&inside(data[c],c))store.put('home.'+c,['Home','Saved on this device',...data[c]]);}}catch{}
 if(location.hash)history.replaceState(null,'',location.pathname+location.search);
@@ -116,6 +117,21 @@ function enterHome(){
  $('top').replaceChildren(el('div','pill',button('where',()=>openSearch('to'),icon('search'),'Where to?'),chip));
  setSnap('half',true);useNewer();drawHome();map.setPath(null);showNearest();if(here())map.near(here().xy);loadNear();if(cities[city].engine===sf)checkTimetable();timer=setInterval(()=>{if(idle()){if(Date.now()-(near?.at||0)>40000)loadNear();else drawHome();}},15000);
 }
+// ---------- Google Calendar ----------
+let events=null,eventsAt=0,calendarError=false,calendarJob=0;
+async function loadCalendar(force=false){
+ if(!gcal.available()||!gcal.connected()||!force&&Date.now()-eventsAt<120000)return;const id=++calendarJob;eventsAt=Date.now();
+ try{const got=await gcal.loadEvents();if(id!==calendarJob)return;events=got&&got.filter(e=>!readLocation(e.where).online);calendarError=false;}catch{if(id!==calendarJob)return;calendarError=true;eventsAt=0;}
+ if(screen==='home')drawHome();
+}
+const connectCalendar=()=>{if(!gcal.signIn())toast('Google sign-in couldn’t start. Check that this browser allows saved data.');};
+function eventCard(){
+ if(!gcal.available()||!gcal.connected())return null;
+ if(!gcal.signedIn()){events=null;return button('event tap',connectCalendar,icon('calendar'),el('span','row-text',el('strong','','Check my next event'),el('small','','Google needs a quick sign-in again')));}
+ if(calendarError&&!events)return button('event tap',()=>loadCalendar(true),icon('calendar'),el('span','row-text',el('strong','','Your calendar couldn’t load'),el('small','','Tap to try again')));
+ const e=gcal.nextEvent(events);if(!e)return null;const m=Math.round((e.at-Date.now())/60000);
+ return button('event tap',()=>goToText(e.where,{title:e.title,at:e.at}),icon('calendar'),el('span','row-text',el('strong','',e.title),el('small','',(m>90?clock(e.at):m>0?'In '+mins(m)+', at '+clock(e.at):'Started at '+clock(e.at))+' · '+e.where.replace(/\s+/g,' '))),el('span','go','Go'));
+}
 function drawHome(){
  const quick=el('div','quick');
  for(const [key,name] of [['home','Home'],['office','Office']]){const p=saved(key);quick.append(button('chip'+(p?'':' unset'),()=>p?directions(p):openSearch('to',key),icon(key),p?name:'Set '+name));}
@@ -134,7 +150,7 @@ function drawHome(){
    if(near.note)list.append(note(near.note));if(city==='sf')list.append(note('Times are from the published timetable.'+endsSoon));
   }else if(nearError)list.append(note('Departures couldn’t load.'),button('text',loadNear,'Try again'));else list.append(skeleton());
  }
- fill(quick,list);
+ const card=eventCard();fill(...(card?[card]:[]),quick,list);
 }
 function nearRow(r){const [first,...later]=r.times;
  const b=button('dep',()=>openStop({name:r.stop,xy:r.xy,stopId:r.stopId,kind:r.kind}),el('span','dep-main',lineChip(r),el('strong','','to '+(r.toward||'end of line')),el('small','',r.stop+' · '+Math.max(1,Math.ceil(r.distance*1.24/74))+' min walk')),el('span','dep-time'+(r.live?' is-live':''),el('strong','',until(first)),later.length?el('small','','then '+later.slice(0,2).map(t=>Math.max(1,minutesTo(t))).join(', ')):r.live?liveTag():null));return b;}
@@ -167,9 +183,14 @@ async function goToText(text,event=null){
 }
 let pendingEvent=null;const apartFar=(a,b)=>meters(a.xy,b.xy)>150;
 async function pasteAddress(){let text='';try{text=await navigator.clipboard.readText();}catch{toast('Copy an address first, then tap here and allow pasting');return;}if(text.trim())goToText(text);else toast('Copy an address first, then tap here');}
+function googleBlock(m){
+ if(!gcal.available())return [];
+ if(!gcal.connected())return [el('h2','','Google Calendar'),note('Sign in once and your next event with an address shows on the home screen, ready to go. The app can only read events. They go from Google straight to this phone.'),button('primary wide',connectCalendar,icon('calendar'),'Connect Google Calendar')];
+ return [el('h2','','Google Calendar'),note('Connected. Events in the next 12 hours that have an address show on the home screen. Google asks for a quick sign-in again after about an hour.'),el('div','acts',button('second',()=>{gcal.signOut();++calendarJob;events=null;eventsAt=0;m.close();drawHome();toast('Google Calendar disconnected');},'Disconnect'),link('Manage access at Google','https://myaccount.google.com/connections'))];
+}
 function calendarHelp(){
  const m=$('menu'),x=button('round',()=>m.close(),icon('close'));x.setAttribute('aria-label','Close');const url=location.origin+'/#go=';
- m.replaceChildren(el('div','bar',el('div','bar-text',el('strong','','Go to your next event')),x),note('Phones don’t let a web app read your calendar directly. There are two ways around that, and both keep your calendar on your phone.'),
+ m.replaceChildren(el('div','bar',el('div','bar-text',el('strong','','Go to your next event')),x),...googleBlock(m),note('Phones don’t let a web app read their built-in calendar. These two ways work with any calendar app.'),
   el('h2','','Any phone'),note('Copy the address from your calendar event, then tap Paste address.'),button('second wide',()=>{m.close();pasteAddress();},icon('paste'),'Paste address'),
   el('h2','','iPhone: one-tap button'),el('ol','help',el('li','','Open the Shortcuts app, tap +, and add “Find Calendar Events”.'),el('li','','Add two filters: Start Date is today, and Is Not All Day. Sort by Start Date, oldest first, and limit it to 1. To only see what’s coming up, use “is in the next 30 minutes” instead of today, if your version offers it.'),el('li','','Add “Get Details of Calendar Events” and choose Location.'),el('li','','Add “URL Encode”.'),el('li','','Add “Open URLs”. Paste the link below, then put the encoded text right after it.'),el('li','','Name it Next event and add it to your Home Screen.')),
   button('second wide',async()=>{try{await navigator.clipboard.writeText(url);toast('Link copied');}catch{toast(url);}},icon('paste'),'Copy the link'),note('The button opens the app in Safari, even if you’ve added Next Stop to your Home Screen. The address stays in the part of the link that isn’t sent to the website.'));
@@ -436,12 +457,13 @@ function setCity(c){
 }
 $('zoom-in').onclick=()=>map.zoom(1.6);$('zoom-out').onclick=()=>map.zoom(1/1.6);
 $('locate').onclick=async()=>{if(guide&&here()){guide.follow=true;map.moveTo(here().xy,1.7);return;}if(here()){map.near(here().xy);return;}toast('Finding your location…');await needLocation();if(here())map.near(here().xy);else toast(geoMessage());if(screen==='home')drawHome();};
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){stopWatch();return;}if(store.get('geo'))locate();checkVersion();if(screen==='home')loadNear();if(screen==='routes'||screen==='trip')runPlan();if(screen==='guide'){const g=guide;navigator.wakeLock?.request('screen').then(l=>{if(guide===g)g.lock=l;else l.release();}).catch(()=>{});}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){stopWatch();return;}if(store.get('geo'))locate();checkVersion();loadCalendar();if(screen==='home')loadNear();if(screen==='routes'||screen==='trip')runPlan();if(screen==='guide'){const g=guide;navigator.wakeLock?.request('screen').then(l=>{if(guide===g)g.lock=l;else l.release();}).catch(()=>{});}});
 // A phone can keep an app open for days, so check for a new version whenever it's opened and load it from the home screen.
 let newer=false,checked=0;
 async function checkVersion(){if(Date.now()-checked<60000)return;checked=Date.now();try{const mine=new URL(import.meta.url).searchParams.get('v'),v=(await (await fetch('/',{cache:'no-store'})).text()).match(/app\.js\?v=(\d+)/)?.[1];if(!v||!mine||+v<=+mine||sessionStorage.getItem('nextstop.updated')===v)return;newer=v;useNewer();}catch{}}
 function useNewer(){if(!newer||screen!=='home'||$('menu').open)return;sessionStorage.setItem('nextstop.updated',newer);location.reload();}
-history.replaceState({s:'home'},'');setCity(city);if(!launch)checkVersion();
+history.replaceState({s:'home'},'');setCity(city);loadCalendar(true);if(!launch)checkVersion();
+if(signedBack)toast({ok:'Google Calendar connected',denied:'Calendar access wasn’t allowed, so nothing changed',expired:'That sign-in timed out. Please try again.',failed:'Google sign-in didn’t work. Please try again.'}[signedBack]);
 function openLaunch(){if(!launch)return;const l=launch;launch=null;goToText(l.text,{title:l.title,at:l.at});}
 addEventListener('hashchange',()=>{readLaunch();if(location.hash)history.replaceState({s:'home'},'',location.pathname+location.search);openLaunch();});openLaunch();
 if(store.get('geo'))locate();else navigator.permissions?.query({name:'geolocation'}).then(p=>{if(p.state==='granted')locate();}).catch(()=>{});
