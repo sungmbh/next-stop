@@ -3,7 +3,7 @@ let dataset=null,load=null;
 const rad=x=>x*Math.PI/180;
 const distance=(a,b)=>{const q=Math.sin(rad(b[0]-a[0])/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(rad(b[1]-a[1])/2)**2;return Math.round(12742000*Math.asin(Math.sqrt(Math.min(1,q))));};
 const walkMinutes=m=>m<32?0:Math.max(1,Math.ceil(m*1.24/74));
-function graph(){ if(dataset)return Promise.resolve(dataset);if(!load)load=fetch('/taipei.bin?v=4').then(r=>{if(!r.ok)throw 0;return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json()}).then(d=>(dataset=d)).catch(e=>{load=null;throw e});return load;}
+function graph(){ if(dataset)return Promise.resolve(dataset);if(!load)load=fetch('/taipei.bin?v=5').then(r=>{if(!r.ok)throw 0;return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json()}).then(d=>(dataset=d)).catch(e=>{load=null;throw e});return load;}
 const streetWords=new Set(['and','intersection','junction','crossing','road','rd','street','st','avenue','ave','section','sec','lane','ln','the','of']);
 const simplify=v=>v.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/['’]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const tokens=v=>simplify(v).split(/\s+/).filter(w=>w&&!streetWords.has(w));
