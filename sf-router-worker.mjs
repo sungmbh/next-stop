@@ -1,6 +1,6 @@
-import {optionsForSF} from './rank.mjs?v=11';
+import {optionsForSF} from './rank.mjs?v=12';
 import {timetableFeed} from './sf-schedule.mjs';
-import {sfRouteMode} from './entry.mjs?v=11';
+import {sfRouteMode} from './entry.mjs?v=12';
 let indexes=[];
 let cache={at:0,data:[]};
 globalThis.onmessage=({data:m})=>{
