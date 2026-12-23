@@ -7,11 +7,14 @@ give a change request to either one. These rules apply equally to both.
 
 - The assistant that was asked makes the change. The other assistant's
   agreement is not needed.
-- Carry the request through: edit, test, push a branch and open a draft pull
-  request. Ask first only if the request is unclear or would break a rule below.
+- A change request is also the owner's approval to merge and publish that
+  change. Carry it through to the live site: edit, test, push a branch, open a
+  pull request, merge it, publish, then check the live result. Do not ask for a
+  separate go-ahead.
+- Stop and ask only if the request is unclear, a test fails and cannot be fixed,
+  or the change would break a rule below.
 - Say plainly what changed, what was tested and what was not.
-- A change is live only after it is merged and uploaded. Never call it live
-  before then.
+- Never call a change live until the published version has been checked.
 
 ## Before starting
 
@@ -25,7 +28,7 @@ give a change request to either one. These rules apply equally to both.
 
 - Claude Code uses `claude/<topic>`. Instinct AI uses `instinct/<topic>`.
 - Never commit or push directly to `main`.
-- Merge a pull request only when the owner says to merge that one.
+- Merge only your own pull request, and only for a change the owner asked for.
 
 ## Limits
 
@@ -37,7 +40,19 @@ give a change request to either one. These rules apply equally to both.
 
 ## Publishing
 
-- The live site is published separately by manual upload. Pushing to this repo
-  is not meant to publish anything.
-- Upload only from an up-to-date `main`, and only when the owner says to.
-- Leave `AGENTS.md` and `CLAUDE.md` out of the upload. They are not app files.
+The live site is the Cloudflare Pages project `next-stop-quick-6g7d`, production
+branch `main`. It uses direct upload, so merging alone does not publish.
+
+1. Before merging, check that the live files match `main`. If they differ,
+   someone published work that is not in the repo. Bring it into the repo or ask
+   the owner; do not overwrite it.
+2. After merging, fetch `main` again and export a clean copy of it. Never
+   publish from a working folder or an unmerged branch.
+3. Remove `AGENTS.md` and `CLAUDE.md` from the copy. Keep `_headers`.
+4. Publish the whole copy to production and record the commit hash with it.
+5. Check that the live files match `main`. If the site is broken, roll back to
+   the previous deployment and tell the owner.
+
+Publish only to that project. Do not change its settings or touch any other
+project in the account. Every published change must be in `main` first, or the
+other assistant's next publish will erase it.
