@@ -2,18 +2,21 @@ import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=12';
 import * as gcal from './calendar.mjs?v=18';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=13';
 import {findCities,loadWorld} from './world.mjs?v=20';
-import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=21';
+import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=26';
 import {bindMic,stopDictation} from './entry.mjs?v=12';
 import {createMap} from './map.mjs?v=23';
 import * as tp from './tp.mjs?v=23';
-import * as globe from './globe.mjs?v=25';
+import * as globe from './globe.mjs?v=26';
+import {street} from './street.mjs?v=26';
+import * as bikes from './bikes.mjs?v=26';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=26';
 import * as sf from './sf.mjs?v=13';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
 const button=(cls,fn,...kids)=>{const b=el('button',cls,...kids);b.type='button';b.onclick=fn;return b;};
 const link=(text,href,cls)=>{const a=el('a',cls,text);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a;};
-const icons={world:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',left:'M19 20v-7a4 4 0 0 0-4-4H5M9 5L5 9l4 4',right:'M5 20v-7a4 4 0 0 1 4-4h10M15 5l4 4-4 4',ahead:'M12 21V4M6 10l6-6 6 6',cross:'M4 19h16M4 14h16M4 9h16M4 4h16',stairs:'M4 20h4v-4h4v-4h4V8h4',flag:'M6 21V4h12l-3 4 3 4H6',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',calendar:'M5 6h14v14H5zM5 10h14M9 4v4M15 4v4',clock:'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',paste:'M9 5H6v15h12V5h-3M9 4h6v4H9z',venue:'M7 4v7M5 4v4a2 2 0 0 0 4 0V4M7 11v9M16 20v-7M16 13c-3 0-3-9 0-9z',back:'M15 5l-7 7 7 7',close:'M6 6l12 12M18 6L6 18',search:'M16 16l5 5M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z',home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',office:'M4 8h16v11H4zM9 8V5h6v3M4 13h16',recent:'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',pin:'M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',walk:'M13 5.500a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM9 21l2.5-6L9.5 12.5 11 8l3 2.5 3 1M11 8L7.5 10 7 13M11.5 15l3 2 1 4',bus:'M6 4h12v13H6zM6 11h12M8.5 17v2.500M15.5 17v2.500M9 14h.01M15 14h.01',rail:'M7 4h10v12H7zM7 10h10M9 16l-2.5 4M15 16l2.5 4M10 13h.01M14 13h.01',swap:'M8 4v15M8 19l-3-3M8 19l3-3M16 20V5M16 5l-3 3M16 5l3 3',me:'M12 3v3M12 18v3M3 12h3M18 12h3M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z',next:'M9 6l6 6-6 6',down:'M6 9l6 6 6-6',map:'M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14'};
+const icons={bike:'M6 19a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM18 19a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM6 15.500l3.500-7h6l2.500 7M9.500 8.500l3 7h-6.500M12.500 15.500l3-7M14.500 5.500h2M8 8.500h3',car:'M4 17v-4l2-6h12l2 6v4zM4 13h16M6.500 17v2.500M17.500 17v2.500M7.500 15h.01M16.500 15h.01',sound:'M4 10v4h4l5 4V6L8 10zM16 9.500a4 4 0 0 1 0 5M18.500 7a7.500 7.500 0 0 1 0 10',mute:'M4 10v4h4l5 4V6L8 10zM16 10l5 5M21 10l-5 5',world:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',left:'M19 20v-7a4 4 0 0 0-4-4H5M9 5L5 9l4 4',right:'M5 20v-7a4 4 0 0 1 4-4h10M15 5l4 4-4 4',ahead:'M12 21V4M6 10l6-6 6 6',cross:'M4 19h16M4 14h16M4 9h16M4 4h16',stairs:'M4 20h4v-4h4v-4h4V8h4',flag:'M6 21V4h12l-3 4 3 4H6',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',calendar:'M5 6h14v14H5zM5 10h14M9 4v4M15 4v4',clock:'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',paste:'M9 5H6v15h12V5h-3M9 4h6v4H9z',venue:'M7 4v7M5 4v4a2 2 0 0 0 4 0V4M7 11v9M16 20v-7M16 13c-3 0-3-9 0-9z',back:'M15 5l-7 7 7 7',close:'M6 6l12 12M18 6L6 18',search:'M16 16l5 5M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z',home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',office:'M4 8h16v11H4zM9 8V5h6v3M4 13h16',recent:'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',pin:'M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',walk:'M13 5.500a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM9 21l2.5-6L9.5 12.5 11 8l3 2.5 3 1M11 8L7.5 10 7 13M11.5 15l3 2 1 4',bus:'M6 4h12v13H6zM6 11h12M8.5 17v2.500M15.5 17v2.500M9 14h.01M15 14h.01',rail:'M7 4h10v12H7zM7 10h10M9 16l-2.5 4M15 16l2.5 4M10 13h.01M14 13h.01',swap:'M8 4v15M8 19l-3-3M8 19l3-3M16 20V5M16 5l-3 3M16 5l3 3',me:'M12 3v3M12 18v3M3 12h3M18 12h3M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z',next:'M9 6l6 6-6 6',down:'M6 9l6 6 6-6',map:'M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14'};
 const icon=(name,cls='')=>{const ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');s.setAttribute('class','ico '+cls);p.setAttribute('d',icons[name]);s.append(p);return s;};
 
 const cities={
@@ -37,6 +40,7 @@ let city=Object.hasOwn(cities,store.get('city'))?store.get('city'):'tp',screen='
 let me=null,geoState='idle',watch=null,cityChosen=false;
 let from=null,to=null;                    // from===null means "my current location"
 let result=null,trip=null,when=null,pref='best',modes=new Set(['bus','metro']),planJob=0,planState='idle',planned='';
+let how='transit',direct={};               // how you're getting there: transit, bike, walk or car
 let guide=null,follow='off',followPoint=null,followTimer=null;
 let place=null,near=null,nearJob=0,nearAt=null,nearError=false,nearAll=false,side='to',saveAs=null,timer=null,snap='half',boardJob=0;
 const map=createMap($('map'),{onTap:tapMap,onMove:()=>{if(follow!=='off')toast('Location follow paused. Tap the location button to resume.');pauseFollow(true);}});
@@ -101,7 +105,7 @@ function followFix(h){
  if(follow==='off'||document.hidden||!h||!Number.isFinite(h.at)||Date.now()-h.at>20000||Date.now()-h.at< -5000||!Number.isFinite(h.acc)||h.acc>150||!map.covers(h.xy))return false;
  if(!followPoint||meters(h.xy,followPoint)>=Math.max(5,Math.min(18,h.acc/3))){
   const first=follow==='waiting';followPoint=h.xy;followState('on');
-  if(first){guide?map.moveTo(h.xy,1.7):map.near(h.xy);toast('Following your location. Drag the map to pause.');}else map.moveTo(h.xy);
+  if(first){guide?map.moveTo(h.xy,zoomFor(guide)):map.near(h.xy);toast('Following your location. Drag the map to pause.');}else map.moveTo(h.xy);
  }
  return true;
 }
@@ -145,7 +149,7 @@ addEventListener('popstate',e=>{
 let paused=null,launchedAt=0;
 function reopen(){
  if($('menu').open)$('menu').close();if(screen==='home'||Date.now()-launchedAt<4000)return false;
- if(to&&['routes','trip','guide'].includes(screen))paused={screen,city,to,from,when,result,trip:screen==='routes'?null:trip,planned,guide:screen==='guide'?{...guide,lock:null}:null,at:Date.now()};
+ if(to&&['routes','trip','guide'].includes(screen))paused={screen,city,how,to,from,when,result,trip:screen==='routes'?null:trip,planned,guide:screen==='guide'?{...guide,lock:null}:null,at:Date.now()};
  else if(screen==='guide')paused={screen,city,to:null,guide:{...guide,lock:null},at:Date.now()};
  const d=deep();if(city==='w'&&me&&me.city!=='w')worldwide=false;show('home');if(d){unwinding=Date.now();history.go(-d);}return true;
 }
@@ -153,7 +157,7 @@ const pausedTrip=()=>{if(paused&&(Date.now()>Math.max(paused.at,paused.trip?.arr
 function resume(){
  const p=pausedTrip();paused=null;if(!p){drawHome();return;}
  if(p.city!==city)travel(p.city);
- if(p.to){({to,from,when,result,planned}=p);go('routes');if(p.trip){trip=p.trip;go('trip');}if(p.guide){guide=p.guide;go('guide');}if(p.trip)runPlan();}
+ if(p.to){({to,from,when,result,planned,how}=p);go('routes');if(p.trip){trip=p.trip;go('trip');}if(p.guide){guide=p.guide;go('guide');}if(p.trip)runPlan();}
  else{guide=p.guide;go('guide');}
 }
 function resumeCard(){
@@ -193,7 +197,7 @@ function travel(c){moving=true;cityChosen=true;setCity(c);moving=false;}
 function goFar(p){const a=here()?.xy||me?.xy,own=['tp','sf'].find(c=>inside(p.xy,c)&&(!a||inside(a,c)));if((own||'w')!==city)travel(own||'w');directions(p);}
 function enterHome(){
  if(city==='w'&&!worldwide&&!moving&&me&&me.city!=='w'){cityChosen=false;setCity(me.city);return;}
- place=from=saveAs=pendingEvent=null;cameFromRoutes=false;map.setPin(null);map.setRoute(null);
+ place=from=saveAs=pendingEvent=null;cameFromRoutes=false;how='transit';direct={};map.setPin(null);map.setRoute(null);
  const chip=button('city',openMenu,cities[city].name,icon('down'));chip.setAttribute('aria-label','City: '+cities[city].name+'. Change city or see more');
  $('top').replaceChildren(el('div','pill',button('where',()=>openSearch('to'),icon('search'),'Where to?'),chip));
  setSnap('half',true);useNewer();drawHome();map.setPath(null);showNearest();if(here()&&follow==='off')map.near(here().xy);loadNear();if(cities[city].engine===sf)checkTimetable();timer=setInterval(()=>{if(idle()){if(Date.now()-(near?.at||0)>(city==='w'?240000:40000))loadNear();else drawHome();}},15000);
@@ -229,6 +233,7 @@ function drawHome(){
  const quick=el('div','quick');
  for(const [key,name] of [['home','Home'],['office','Office']]){const p=saved(key);quick.append(button('chip'+(p?'':' unset'),()=>p?directions(p):openSearch('to',key),icon(key),p?name:'Set '+name));}
  for(const r of recents().slice(0,4))quick.append(button('chip',()=>directions(r),icon('recent'),el('span','clip',r.label)));
+ if(city==='tp')quick.append(button('chip',nearbyBikes,icon('bike'),'YouBike'));
  quick.append(button('chip',pasteAddress,icon('paste'),'Paste address'),button('chip',calendarHelp,icon('calendar'),'Calendar'));
  const list=el('div','near');
  if(!cities[city].engine)list.append(el('h2','','Taichung'),note('Trip planning isn’t available here yet. You can search the map, then open directions in Google Maps. For live buses and MRT, use the official sites.'),el('div','links',link('Taichung buses','https://citybus.taichung.gov.tw/cms/en/'),link('Taichung MRT','https://www.tmrt.com.tw/eng/')));
@@ -342,7 +347,7 @@ function choose(p){
  go('routes',true);
 }
 let cameFromRoutes=false;
-function directions(p){paused=null;remember(p);to=p;from=null;when=null;result=null;if(!cities[city].engine){place={...p,name:p.label};go('place');}else go('routes');}
+function directions(p){paused=null;how='transit';remember(p);to=p;from=null;when=null;result=null;if(!cities[city].engine){place={...p,name:p.label};go('place');}else go('routes');}
 function editEnd(which){cameFromRoutes=true;openSearch(which);}
 function enterPick(){
  map.setRoute(null);map.setPath(null);map.setFocus([]);map.setPin(null);const what=saveAs?(saveAs==='home'?'Home':'Office'):side==='from'?'starting point':'destination';
@@ -361,18 +366,19 @@ function enterRoutes(){
  const box=el('div','ends'),a=button('end',()=>editEnd('from'),el('i','dot-from'),el('span','clip',from?from.label:hereLabel())),b=button('end',()=>editEnd('to'),el('i','dot-to'),el('span','clip',to.label));a.setAttribute('aria-label','From '+(from?from.label:hereLabel())+'. Change');b.setAttribute('aria-label','To '+to.label+'. Change');
  const swap=button('round',()=>{const f=from||(here()?{label:'Current location',sub:'',xy:here().xy}:null);if(!f)return;from=to.isMe?null:to;to=from===null?f:{...f,isMe:f.label==='Current location'};result=null;clearInterval(timer);enterRoutes();},icon('swap'));swap.setAttribute('aria-label','Swap start and destination');
  const bk=button('round',back,icon('back'));bk.setAttribute('aria-label','Back');box.append(a,b);$('top').replaceChildren(el('div','trip-bar',bk,box,swap));
- setSnap('tall',true);if(planned!==planKey())result=null;drawRoutes();runPlan();timer=setInterval(()=>{if(!idle())return;if(Date.now()-(result?.fetched||0)>fresh())runPlan();else drawRoutes();},10000);
+ setSnap('tall',true);if(planned!==planKey())result=null;if(!cities[city].engine&&how==='transit')how='walk';openWay(how);timer=setInterval(()=>{if(!idle())return;if(how!=='transit'){freshBikes();return;}if(Date.now()-(result?.fetched||0)>fresh())runPlan();else drawRoutes();},10000);
 }
 function walkTrip(a,b,now){const m=meters(a,b),w=m<32?1:Math.max(1,Math.ceil(m*1.24/74));return w>35?null:{walkOnly:true,legs:[],walkIn:w,walkOut:0,transferWalk:0,walk:w,stops:0,changes:0,arrive:now+w*60000,leaveBy:now,live:false,meters:Math.round(m*1.24)};}
 async function runPlan(){
- const job=++planJob,key=planKey(),c=city;planState='loading';
+ if(!cities[city].engine)return;const job=++planJob,key=planKey(),c=city;planState='loading';
  if(!from){await needLocation();if(job!==planJob)return;if(!here()){planState='nowhere';if(screen==='routes')drawRoutes();return;}}
  const a=from?from.xy:here().xy;
  try{if(meters(a,to.xy)<25){result={now:Date.now(),fetched:Date.now(),trips:[],untimed:[],note:'You’re already there.',a};}
   else{const r=await cities[c].engine.plan(a,to.xy,modes,when);if(job!==planJob)return;const w=walkTrip(a,to.xy,r.now);if(r.tz)cities.w.tz=r.tz;result={...r,fetched:Date.now(),trips:w?[w,...r.trips]:r.trips,a};}
   planned=key;planState='ready';
  }catch{if(job!==planJob)return;planState=result?'ready':'error';}
- if(screen==='routes'){drawRoutes();if(!result)return;const best=ranked()[0],k=best?signature(best):'';if(k!==previewed)preview(best);}
+ if(screen==='routes'&&how!=='transit'){drawRoutes();return;}
+ if(screen==='routes'){drawRoutes();quickBike();if(!result)return;const best=ranked()[0],k=best?signature(best):'';if(k!==previewed)preview(best);}
  if((screen==='trip'||screen==='guide')&&trip){const same=result?.trips.find(t=>signature(t)===signature(trip)),fresh=same||result?.trips.filter(t=>covers(trip,t)&&t.legs.every((l,i)=>l.from.name===trip.legs[i].from.name&&l.to.name===trip.legs[i].to.name)).sort((a,b)=>a.arrive-b.arrive)[0];if(fresh){fresh.drawn=trip.drawn;trip=fresh;}if(screen==='trip'){drawTrip(!fresh);if(fresh&&!same){previewed=signature(fresh);}}else drawGuide();}
 }
 // True when trip a already offers everything trip b does.
@@ -415,7 +421,8 @@ function strip(t){const s=el('span','strip');const add=n=>{if(s.childNodes.lengt
 function alsoLine(t){const l=t.legs[0];if(!l?.lines)return null;const next=upcoming(l).filter(x=>Math.abs(x.at-l.depart)>20000||x.name!==l.name).slice(0,3);const n=others(l).length;return next.length?el('span','also',(n?n+1+(l.kind==='bus'?' buses':' lines')+' do this ride. ':'')+'Also '+next.map(x=>x.name+' in '+Math.max(1,minutesTo(x.at))+' min').join(', ')):null;}
 const taiwanTrip=()=>result?.a&&globe.taiwan(result.a)&&globe.taiwan(to.xy);
 function drawRoutes(){
- const out=[],chips=el('div','quick prefs');chips.append(button('chip',pickTime,icon('clock'),when?'Leave '+clock(when):'Leave now'));chips.setAttribute('role','group');chips.setAttribute('aria-label','Sort routes');
+ if(how!=='transit'){drawDirect();return;}
+ const out=[wayTabs()],chips=el('div','quick prefs');chips.append(button('chip',pickTime,icon('clock'),when?'Leave '+clock(when):'Leave now'));chips.setAttribute('role','group');chips.setAttribute('aria-label','Sort routes');
  for(const [k,name] of [['best','Best'],['fast','Fastest'],['walk','Less walking'],['stops','Fewer stops']]){const b=button('chip',()=>{pref=k;drawRoutes();preview(ranked()[0]);},name);b.setAttribute('aria-pressed',String(pref===k));chips.append(b);}
  chips.append(el('span','gap'));if(to.event)out.push(el('div','event',icon('calendar'),el('span','clip',(to.event.title||'Calendar event')+(to.event.at?' at '+clock(to.event.at):''))));for(const [k,name] of [['bus','Bus'],['metro',cities[city].rail]]){const b=button('chip',()=>{if(modes.has(k)&&modes.size===1){toast('Keep at least one kind of transit on');return;}modes.has(k)?modes.delete(k):modes.add(k);result=null;drawRoutes();runPlan();},icon(k==='bus'?'bus':'rail'),name);b.setAttribute('aria-pressed',String(modes.has(k)));chips.append(b);}
  out.push(chips);const list=ranked();
@@ -426,6 +433,7 @@ function drawRoutes(){
   list.forEach((t,i)=>{const mode=t.walkOnly?`About ${t.meters<1000?t.meters+' m':(t.meters/1000).toFixed(1)+' km'}`:'From '+t.legs[0].from.name;
    const c=button('option'+(i?'':' top'),()=>{trip=t;go('trip');},el('span','option-head',strip(t),el('strong','big',mins(duration(t)))),el('span','option-sub',el('span','',clock(Math.max(t.leaveBy,result.now,Date.now()))+' – '+clock(t.arrive)),el('span','',mode)),el('span','leave',leaveText(t),t.live?liveTag():null,onTime(t)),alsoLine(t));
    c.setAttribute('aria-label',(t.walkOnly?'Walk':t.legs.map(l=>l.name).join(', then '))+', '+mins(duration(t))+', arrive '+clock(t.arrive)+', '+leaveText(t));out.push(c);});
+  const ride=bikeOption();if(ride)out.splice(out.length-Math.max(0,list.length-2),0,ride);
   if(result.note)out.push(note(result.note));
   if(list.length===8&&!moreRoutes)out.push(button('second wide',()=>{moreRoutes=true;drawRoutes();},'Show more routes'));
   if(!list.length&&!/already there/.test(result.note))out.push(note(result.untimed.length?'No route has a time right now. These lines go there:':city==='w'?'No transit route found. This area may not be covered yet.':'No transit route found in the next hour or two. This app covers trips with up to one transfer.'));
@@ -434,6 +442,98 @@ function drawRoutes(){
   else out.push(note(city==='sf'?'Muni and BART times are from the published timetable, from 511.org. Walking times are estimates.':'“Live” uses Taipei’s bus predictions; MRT times are from the timetable. Ride and walking times are estimates.'));
  }
  fill(...out);
+}
+
+// ---------- walking, cycling or driving the whole way ----------
+// Live YouBike counts cover Taipei City. Elsewhere the ride is on your own bike.
+const bikeCity=()=>{const a=from?.xy||here()?.xy;return !!to&&local(to.xy)==='tp'&&(!a||local(a)==='tp');};
+const wayName=h=>({transit:'Transit',bike:bikeCity()?'YouBike':'Bike',walk:'Walk',car:'Drive'})[h];
+const directKey=h=>JSON.stringify([h,from?.xy||'me',to?.xy]);
+const directNow=h=>direct[h]?.key===directKey(h)?direct[h]:null;
+function wayTabs(){
+ const box=el('div','ways');box.setAttribute('role','group');box.setAttribute('aria-label','How to get there');
+ for(const h of ['transit','bike','walk','car']){if(h==='transit'&&!cities[city].engine)continue;const best=h==='transit'&&result&&planned===planKey()?ranked()[0]:null,min=best?duration(best):directNow(h)?.data?.minutes,b=button('way-tab',()=>openWay(h),icon(h==='transit'?'rail':h),el('span','',wayName(h)),el('small','',min?mins(min)+(h==='car'?'+':''):'·'));b.setAttribute('aria-pressed',String(how===h));if(!min)b.lastChild.setAttribute('aria-hidden','true');box.append(b);}
+ return box;
+}
+function openWay(h){
+ const same=h===how;how=h;if(!same)$('body').scrollTop=0;if(h==='transit'){const ready=result&&planned===planKey();drawRoutes();if(ready&&!same){const best=ranked()[0];preview(best);}if(!ready||same||Date.now()-result.fetched>fresh())runPlan();return;}
+ previewed='';map.setRoute(null);loadDirect();
+}
+async function loadDirect(force=false){
+ const h=how,key=directKey(h),old=directNow(h);if(old?.data&&!force&&Date.now()-old.at<600000||old?.state==='loading'){drawRoutes();if(old.data)showDirect();return;}
+ const d=direct[h]={key,state:'loading',at:Date.now(),data:force?old?.data:null};drawRoutes();
+ if(!from){await needLocation();if(!here())d.state='nowhere';}
+ const a=from?from.xy:here()?.xy;if(d.state!=='nowhere')try{d.data=meters(a,to.xy)<25?null:h==='bike'?await bikeRoute(a,to.xy):await streetRoute(h,a,to.xy);d.state=d.data?'ready':'none';}catch{d.state='error';}
+ if(direct[h]!==d||screen!=='routes'||how!==h||key!==directKey(h))return;drawRoutes();showDirect();
+}
+const mapOf=(a,b)=>{const c=local(a);return c&&inside(b,c)?c:null;};
+const limit={walk:30000,bike:60000,car:600000};
+async function streetRoute(h,a,b){
+ if(meters(a,b)>limit[h])return null;let r=null;if(h==='walk'){const c=mapOf(a,b),w=c&&await walkPath(c,a,b).catch(()=>null);if(w)r={way:w,meters:w.meters,minutes:Math.max(1,Math.ceil(w.meters/74))};}
+ r||=await street({walk:'WALK',bike:'BIKE',car:'CAR'}[h],a,b,local(a));return r&&{minutes:r.minutes,meters:r.meters,legs:[{mode:h,a,b,way:r.way,meters:r.meters,minutes:r.minutes,name:to.label}]};
+}
+async function bikeRoute(a,b){
+ if(!bikeCity())return streetRoute('bike',a,b);
+ const all=await bikes.stations(),p=bikes.best(all,a,b);if(!p){const own=await streetRoute('bike',a,b);return own&&{...own,why:'No YouBike works for this trip: there’s no bike near the start or no empty dock near the end. Only Taipei City’s stations are covered so far. This is the ride on your own bike.'};}
+ const foot=async(x,y)=>{const c=mapOf(x,y),w=c&&await walkPath(c,x,y).catch(()=>null),m=w?.meters??meters(x,y)*1.24;return {mode:'walk',a:x,b:y,way:w||null,meters:m,minutes:Math.max(1,Math.ceil(m/74))};};
+ const [go,ride,out]=await Promise.all([foot(a,p.from.xy),street('BIKE',p.from.xy,p.to.xy,local(a)),foot(p.to.xy,b)]);if(!ride)return null;
+ return {you:{from:p.from.id,to:p.to.id},minutes:go.minutes+ride.minutes+2+out.minutes,meters:go.meters+ride.meters+out.meters,legs:[{...go,name:p.from.name,station:p.from.id,need:'bikes'},{mode:'bike',a:p.from.xy,b:p.to.xy,way:ride.way,meters:ride.meters,minutes:ride.minutes,name:p.to.name,station:p.to.id,need:'docks'},{...out,name:to.label}]};
+}
+const wayColor={bike:'#e07a00',car:'#2f62d9'};
+function showDirect(){
+ const d=directNow(how)?.data;if(!d){map.setRoute(null);return;}const s=d.legs.map(l=>{const points=l.way?.points||[l.a,l.b];return l.mode==='walk'?{walk:true,points}:{points,color:wayColor[l.mode],dots:[],ends:['','']};});
+ map.setRoute(s);if(follow==='off')map.fit(s.flatMap(x=>x.points));
+}
+const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+const rack=(id,need)=>{const s=bikes.current(id);return s?need==='docks'?plural(s.docks,'empty dock'):plural(s.bikes,'bike')+' ready':'';};
+const bikeCredit=()=>note('Bike and dock counts are live from Taipei City’s open data and can change before you arrive.');
+// Counts are refreshed once a minute. If a station has run out, the route is worked out again.
+async function freshBikes(){
+ const d=directNow('bike');if(how!=='bike'||!d?.data?.you||bikes.age()<60000)return;await bikes.stations().catch(()=>{});if(screen!=='routes'||how!=='bike'||directNow('bike')!==d)return;
+ const {from:s,to:t}=d.data.you;if(bikes.age()<60000&&(!(bikes.current(s)?.bikes>0)||!(bikes.current(t)?.docks>0)))loadDirect(true);else drawRoutes();
+}
+function openLeg(i,replace=false){
+ const d=directNow(how)?.data,l=d?.legs[i];if(!l)return;if(guide)closeGuide();
+ guide={n:-1,mode:l.mode,rate:l.meters/l.minutes,seg:{points:[l.a,l.b]},way:l.way||null,on:null,off:null,end:l.b,start:l.a,name:l.name,kind:'place',fromHere:!i&&!from,sign:l.station?bikes.current(l.station)?.sign||'':'',follow:false,leg:i,legs:d.legs.length,station:l.station||null,need:l.need};go('guide',replace);
+}
+function drawDirect(){
+ const out=[wayTabs()],s=directNow(how),d=s?.data;
+ if(s?.state==='nowhere')out.push(el('div','ask',el('p','',geoMessage()),button('primary',()=>editEnd('from'),'Choose a starting point')));
+ else if(s?.state==='error'&&!d)out.push(el('div','ask',el('p','',how==='bike'&&bikeCity()?'YouBike or the route couldn’t load. Check your connection.':'The route couldn’t load. Check your connection.'),button('primary',()=>loadDirect(true),'Try again')));
+ else if(s?.state==='none')out.push(note(to&&meters(from?.xy||here()?.xy||to.xy,to.xy)<25?'You’re already there.':how==='car'?'No driving route found.':'That’s too far, or there’s no route for this.'));
+ else if(!d)out.push(el('p','note','Working out the route…'),skeleton());
+ else{
+  const at=Math.max(when||0,Date.now()),go=el('div','go',el('strong','',mins(d.minutes)+(how==='car'?' without traffic':'')),el('span','',metric(d.meters)+(how==='car'?' · arrive after ':' · arrive about ')+clock(at+d.minutes*60000)));
+  go.append(button('find-go',()=>openLeg(0),icon(d.you?'walk':how),d.you?'Start: walk to the bikes':how==='car'?'Start driving':how==='bike'?'Start riding':'Start walking'));out.push(go);
+  if(to.event?.at)out.push(el('p','leave',onTime({arrive:at+d.minutes*60000})));
+  if(d.why)out.push(note(d.why));
+  if(d.you){const list=el('ol','steps'),step=(kind,title,...more)=>{const li=el('li',kind,el('span','when',''),el('i','node'),el('div','what',el('strong','',title),...more));list.append(li);return li;},[a,b,c]=d.legs,low=(id,need)=>{const x=bikes.current(id),n=need==='docks'?x?.docks:x?.bikes;return el('span','rack'+(n<3?' low':''),rack(id,need));};
+   step('point',from?from.label:hereLabel());step('walk','Walk '+a.minutes+' min',el('small','','to YouBike '+a.name),low(a.station,'bikes'),button('second find',()=>openLeg(0),icon('map'),'Find the bikes'));
+   step('ride','Ride '+b.minutes+' min',el('small','',metric(b.meters)+' to YouBike '+b.name),low(b.station,'docks'),button('second find',()=>openLeg(1),icon('bike'),'Ride directions')).style.setProperty('--line',wayColor.bike);
+   step('off','Return the bike at '+b.name).style.setProperty('--line',wayColor.bike);step('walk','Walk '+c.minutes+' min',el('small','','to '+to.label),button('second find',()=>openLeg(2),icon('map'),'Show the way'));step('point end',to.label);out.push(list,bikeCredit());
+  }else{const w=d.legs[0].way,list=el('ol','turns');for(const x of w.steps)list.append(el('li','',icon(x.icon),el('span','',x.text),el('small','',metric(x.meters))));list.append(el('li','last',icon('flag'),el('span','',to.label+(w.side?' on your '+w.side:''))));out.push(list);}
+  if(how==='car')out.push(link('Check live traffic in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+to.xy.map(v=>v.toFixed(6)).join('%2C')+(from?'&origin='+from.xy.map(v=>v.toFixed(6)).join('%2C'):''),'second wide'),note('This app has no live traffic, so allow extra time in the city. Obey road signs; mapped turns can be out of date.'));
+  out.push(el('p','note','Streets from OpenStreetMap, routes from ',link('Transitous and its sources','https://transitous.org/sources/'),'.'));
+ }
+ fill(...out);
+}
+// Stations around you, with what's in the racks right now.
+async function nearbyBikes(){
+ const m=$('menu'),x=button('round',()=>m.close(),icon('close')),box=el('div','near',skeleton());x.setAttribute('aria-label','Close');
+ m.replaceChildren(el('div','bar',el('div','bar-text',el('strong','','YouBike near you')),x),box);m.onclick=e=>{if(e.target===m)m.close();};m.showModal();
+ if(!here())await needLocation();const a=here()?.xy;if(!a){box.replaceChildren(note(geoMessage()));return;}
+ const all=await bikes.stations().catch(()=>null);if(!m.open||!box.isConnected)return;if(!all){box.replaceChildren(note('YouBike couldn’t load. Check your connection.'),button('primary',()=>{m.close();nearbyBikes();},'Try again'));return;}
+ const list=bikes.near(all,a,1500).slice(0,8);box.replaceChildren(...list.map(s=>button('row',()=>{m.close();guideTo({name:s.name,xy:s.xy,station:s.id});},el('span','row-text',el('strong','',s.name),el('small','',Math.max(1,Math.ceil(s.m*1.24/74))+' min walk')),el('span','racks',el('span','rack'+(s.bikes<3?' low':''),plural(s.bikes,'bike')),el('small','',plural(s.docks,'empty dock'))))),list.length?bikeCredit():note('No YouBike station within 1.5 km. Only Taipei City’s stations are covered so far.'));
+}
+// In Taipei, YouBike also shows up among the transit routes, timed from the live station counts.
+let bikeQuick=null;
+async function quickBike(){
+ const key=directKey('bike');if(!bikeCity()||!result?.a||bikeQuick?.key===key&&bikes.age()<60000)return;const a=result.a,b=to.xy,m=meters(a,b);if(m<500||m>9000){bikeQuick=null;return;}
+ const all=await bikes.stations().catch(()=>null);if(!to||key!==directKey('bike'))return;const p=all&&bikes.best(all,a,b,900);bikeQuick=p?{key,...p}:null;if(p&&screen==='routes'&&how==='transit')drawRoutes();
+}
+function bikeOption(){
+ const p=bikeQuick;if(!p||p.key!==directKey('bike')||when)return null;const min=Math.max(2,Math.round(p.min)),foot=m=>el('span','foot',icon('walk'),String(Math.max(1,Math.round(m)))),chip=el('span','line bike',icon('bike'),'YouBike'),line=el('span','strip',foot(p.walkIn),icon('next','sep'),chip,icon('next','sep'),foot(p.walkOut));
+ const b=button('option',()=>openWay('bike'),el('span','option-head',line,el('strong','big','~'+mins(min))),el('span','option-sub',el('span','',plural(p.from.bikes,'bike')+' at '+p.from.name),el('span','',plural(p.to.docks,'empty dock')+' at '+p.to.name)),el('span','leave','Leave any time',liveTag()));return b;
 }
 
 // ---------- one trip, step by step ----------
@@ -471,47 +571,63 @@ function openGuide(n){
  const seg=(trip.drawn||shape(trip)).filter(s=>s.walk)[n],on=trip.legs[n],off=trip.legs[n-1];if(!seg)return;
  guide={n,seg,way:seg.way||null,on:on||null,off:off||null,end:seg.points.at(-1),start:seg.points[0],name:on?on.from.name:to.label,kind:on?on.kind:'place',fromHere:!n&&!from,sign:'',follow:false};go('guide');
 }
-function guideTo(p){if(!here())return;guide={n:-1,seg:{points:[here().xy,p.xy]},way:null,on:null,off:null,end:p.xy,start:here().xy,name:p.name,kind:p.stop?p.kind:'place',fromHere:true,sign:'',follow:false};go('guide');}
-function closeGuide(){guide.lock?.release?.().catch(()=>{});guide=null;map.setGuide(null);map.setFocus([]);}
+function guideTo(p){if(!here())return;guide={n:-1,seg:{points:[here().xy,p.xy]},way:null,on:null,off:null,end:p.xy,start:here().xy,name:p.name,kind:p.stop?p.kind:'place',fromHere:true,sign:p.station?bikes.current(p.station)?.sign||'':'',follow:false,station:p.station||null,need:'bikes'};go('guide');}
+const voiceOn=()=>canSpeak()&&store.get('voice')!==false;
+const doing={walk:'Walking',bike:'Riding',car:'Driving'};
+function closeGuide(){hush();guide.lock?.release?.().catch(()=>{});guide=null;map.setGuide(null);map.setFocus([]);}
 function enterGuide(){
  const g=guide;map.setRoute(null);map.setPath(null);map.setPin(g.kind==='place'?g.end:null);
  askCompass();
+ // Phones only let a page start talking right after a tap, so the first words come at once.
+ if(voiceOn())say(doing[g.mode||'walk']+' to '+(g.kind==='place'?'':'the '+(g.kind==='rail'?'station, ':'stop, '))+g.name+'.',true);
  navigator.wakeLock?.request('screen').then(l=>{if(guide===g)g.lock=l;else l.release();}).catch(()=>{});
  if(g.kind!=='place')signAt(city,g.on?.from.xy||g.end,g.kind==='rail').then(t=>{if(guide===g&&t){g.sign=t;drawGuide();}});
  setSnap('half',true);drawGuide();fitGuide();if(!g.way)findWay();else moveGuide();
- timer=setInterval(()=>{if(!idle())return;if(trip&&g.n>=0&&Date.now()-(result?.fetched||0)>fresh())runPlan();else drawGuide();},10000);
+ timer=setInterval(()=>{if(!idle())return;if(trip&&g.n>=0&&Date.now()-(result?.fetched||0)>fresh())runPlan();else{if(g.station&&bikes.age()>60000)bikes.stations().catch(()=>{});drawGuide();}},10000);
 }
 const fitGuide=()=>{if(follow==='off')map.fit(guide.way?.points||[guide.start,guide.end],1.6);};
 async function findWay(a){
- const g=guide,x={points:[a||g.start,g.on?g.on.from.xy:g.end],on:g.on||(g.kind==='rail'&&city!=='sf'?{kind:'rail',name:'',from:{name:'station'}}:null),off:a?null:g.off};if(g.finding)return;g.finding=true;const w=await realWalk(city,x).catch(()=>null);g.finding=false;if(guide!==g)return;
+ const g=guide,x={points:[a||g.start,g.on?g.on.from.xy:g.end],on:g.on||(g.kind==='rail'&&city!=='sf'?{kind:'rail',name:'',from:{name:'station'}}:null),off:a?null:g.off};if(g.finding)return;g.finding=true;const foot=!g.mode||g.mode==='walk';let w=foot?await realWalk(city,x).catch(()=>null):null;
+ // Rides, drives and walks outside the app's own maps are looked up online, a limited number of times.
+ if(!w&&guide===g&&meters(x.points[0],x.points.at(-1))>30&&(g.asks=(g.asks||0)+1)<=15){const r=await street({walk:'WALK',bike:'BIKE',car:'CAR'}[g.mode||'walk'],x.points[0],x.points.at(-1),local(x.points[0])).catch(()=>null);w=r?.way||null;}
+ g.finding=false;if(guide!==g)return;
  if(w){g.way=w;g.at=null;if(!g.follow)fitGuide();}g.tried=true;moveGuide();
 }
 function moveGuide(){
  const g=guide;if(!g)return;const h=here();g.at=null;
- if(h&&g.way){const p=progress(g.way,h.xy);if(p.off<Math.max(45,Math.min(90,h.acc)))g.at=p;else if((g.fromHere||g.used)&&h.acc<70&&meters(h.xy,g.end)<4000&&Date.now()-(g.asked||0)>12000){g.asked=Date.now();findWay(h.xy);}
-  if(g.at){if(g.used===undefined){g.used=g.at.done;g.follow=g.at.done>25;}else if(!g.moving&&g.at.done>g.used+15){g.moving=true;g.follow=true;}if(g.follow&&!g.manualPan&&follow==='off')map.moveTo(h.xy,1.7);}}
- drawGuide();
+ if(h&&g.way){const p=progress(g.way,h.xy);if(p.off<Math.max(45,Math.min(90,h.acc)))g.at=p;else if((g.fromHere||g.used)&&h.acc<70&&(meters(h.xy,g.end)<4000||g.mode==='car'||g.mode==='bike')&&Date.now()-(g.asked||0)>(g.mode==='car'||g.mode==='bike'?20000:12000)){g.asked=Date.now();findWay(h.xy);}
+  if(g.at){if(g.used===undefined){g.used=g.at.done;g.follow=g.at.done>25;}else if(!g.moving&&g.at.done>g.used+15){g.moving=true;g.follow=true;}if(g.follow&&!g.manualPan&&follow==='off')map.moveTo(h.xy,zoomFor(g));}}
+ drawGuide();speakGuide();
+}
+const zoomFor=g=>({bike:1.1,car:.75}[g.mode]||1.7);
+function speakGuide(){
+ const g=guide,w=g?.way;if(!w)return;const exit=w.into,side=w.side?' on your '+w.side:'',spot=exit?.number?'Exit '+exit.number:exit?exit.name||'the station entrance':g.name,l=g.on,m=l?minutesTo(l.depart):0,leaves=l&&m>=1?'. '+(l.kind==='bus'?'Bus ':'')+l.name+' leaves in '+m+' min':'';
+ const text=cue(g,{goal:spot+side,arrived:(exit?'You’re at '+spot+'. Follow the signs inside.':g.station?'You’re at the YouBike station, '+g.name+'.'+(g.need==='docks'?' Return your bike here.':''):'You’ve arrived at '+g.name+'.')+(leaves&&leaves.slice(1)+'.'),summary:mins(Math.max(1,Math.ceil((g.at?.left??w.meters)/(g.rate||74))))+', '+metric(g.at?.left??w.meters)+leaves});
+ if(text&&voiceOn())say(text,/ now\.$/.test(text));
 }
 const metric=m=>m<1000?Math.max(5,Math.round(m/(m<100?5:10))*(m<100?5:10))+' m':(m/1000).toFixed(1)+' km';
 function drawGuide(){
  const g=guide;if(!g)return;if(g.n>=0&&trip?.legs[g.n])g.on=trip.legs[g.n];
- const w=g.way,p=g.at,what=g.kind==='rail'?'station':g.kind==='bus'?'stop':'destination',exit=w?.into,left=p?p.left:w?.meters??meters(g.start,g.end)*1.24,here_=p&&p.left<22,k=p?p.step:0;
+ const w=g.way,p=g.at,what=g.kind==='rail'?'station':g.kind==='bus'?'stop':'destination',exit=w?.into,left=p?p.left:w?.meters??meters(g.start,g.end)*1.24,here_=p&&p.left<(g.mode==='car'?35:g.mode==='bike'?28:22),k=p?p.step:0;
  const goal=exit?(exit.number?'Exit '+exit.number:exit.name||'the station entrance'):g.name;
  const side=w?.side?' on your '+w.side:'';let ico,big,small;
  if(here_){ico='flag';big=exit?'Go in at '+goal:'You’re at '+(g.kind==='place'?g.name:'the '+what);small=exit?'Follow signs for the '+(g.on?.name||'platform'):g.on?'Look for the sign: '+(g.sign||g.name):'';}
  else if(!w){ico='ahead';big=g.tried?'Head toward the '+(g.kind==='place'?'red pin':'marked '+what):'Working out the walk…';small=g.tried?'Street details are missing here, so there are no turn-by-turn steps.':'';}
  else if(p){const next=w.steps[k+1],d=(w.steps[k]?.to??w.cum.at(-1))-p.done;ico=next?next.icon:'flag';big=next?next.text:(exit?goal:g.name)+(side?side:' ahead');small='In '+metric(next?d:p.left);if(d<12&&next)small='Now';}
  else{const s=w.steps[0];ico=s?.icon||'ahead';big=(g.off&&w.out?.number?'Leave by Exit '+w.out.number+', then '+(s?s.text[0].toLowerCase()+s.text.slice(1):'walk'):s?.text)||'Walk to '+goal;small=s?'For '+metric(s.meters):'';}
- const bar=el('div','turn',button('round',back,icon('back')),el('span','turn-ico',icon(ico)),el('div','turn-text',el('strong','',big),small?el('small','',small):null));bar.firstChild.setAttribute('aria-label','Back');bar.setAttribute('role','status');$('top').replaceChildren(bar);if(bar.offsetHeight!==g.tall){g.tall=bar.offsetHeight;setSnap(snap,true);if(!g.follow)fitGuide();}
- const minutes=Math.max(1,Math.ceil(left/74)),target=el('div','target');
- target.append(...[el('span','target-ico',icon(g.kind==='rail'?'rail':g.kind==='bus'?'bus':'pin')),el('div','row-text',el('strong','',g.name),g.sign?el('span','sign',g.sign):null,el('small','',here_?'You’ve arrived':minutes+' min walk · '+metric(left))),exit?.number?el('span','exit-big',el('small','','Exit'),exit.number):null].filter(Boolean));
+ const bar=el('div','turn',button('round',back,icon('back')),el('span','turn-ico',icon(ico)),el('div','turn-text',el('strong','',big),small?el('small','',small):null));bar.firstChild.setAttribute('aria-label','Back');bar.setAttribute('role','status');
+ if(canSpeak()){const on=voiceOn(),b=button('round voice',()=>{store.put('voice',!on);if(on)hush();else say(big+(small&&/^(In|For) /.test(small)?', '+small[0].toLowerCase()+small.slice(1):'')+'.',true);toast(on?'Voice off':'Voice on');drawGuide();},icon(on?'sound':'mute'));b.setAttribute('aria-label','Spoken directions');b.setAttribute('aria-pressed',String(on));bar.append(b);}$('top').replaceChildren(bar);if(bar.offsetHeight!==g.tall){g.tall=bar.offsetHeight;setSnap(snap,true);if(!g.follow)fitGuide();}
+ const minutes=Math.max(1,Math.ceil(left/(g.rate||74))),target=el('div','target');
+ target.append(...[el('span','target-ico',icon(g.kind==='rail'?'rail':g.kind==='bus'?'bus':g.station?'bike':'pin')),el('div','row-text',el('strong','',g.name),g.sign?el('span','sign',g.sign):null,el('small','',here_?'You’ve arrived':mins(minutes)+' '+({bike:'ride',car:'drive'}[g.mode]||'walk')+' · '+metric(left))),exit?.number?el('span','exit-big',el('small','','Exit'),exit.number):null].filter(Boolean));
  const out=[target];
- if(g.sign&&!here_)out.push(note('Look for '+g.sign+' on the '+(g.kind==='rail'?'station':'stop')+' sign.'));
+ if(g.station){const s=bikes.current(g.station),n=g.need==='docks'?s?.docks:s?.bikes;if(s)out.push(el('div','catch',el('span','rack'+(n<3?' low':''),rack(g.station,g.need)+' now'),n?null:el('small','tardy','Go back to pick another station.')));}
+ if(g.legs>g.leg+1)out.push(button((here_?'primary':'second')+' wide',()=>openLeg(g.leg+1,true),icon(g.leg?'walk':'bike'),g.leg?'Bike returned: walk the last part':'Got a bike: start riding'));
+ if(g.sign&&!here_&&!g.station)out.push(note('Look for '+g.sign+' on the '+(g.kind==='rail'?'station':'stop')+' sign.'));
  if(g.on){const l=g.on,any=anyOf(l),box=el('div','catch',el('span','board',lineChip(l),el('span','','toward '+(l.toward||'end of line'))));const m=minutesTo(l.depart);box.append(el('strong','',m<-1?'This one has left':m<1?'Leaving now':'Leaves in '+mins(m)+' ('+clock(l.depart)+')'));
   if(!here_&&p&&m>=-1&&m<Math.floor(left/80)){const next=upcoming(l).find(x=>x.at>Date.now()+left/74*60000);box.append(el('small','tardy',next?'Tight. After that: '+next.name+' in '+minutesTo(next.at)+' min.':'You may not make this one.'));}if(any)box.append(any);out.push(box);}
  if(w){const list=el('ol','turns');if(w.out?.number)list.append(el('li','',icon('flag'),el('span','','Leave the station by Exit '+w.out.number)));w.steps.forEach((s,i)=>{const li=el('li',p&&i<k?'done':p&&i===k?'now':'',icon(s.icon),el('span','',s.text),el('small','',metric(s.meters)));if(p&&i===k)li.setAttribute('aria-current','step');list.append(li);});list.append(el('li','last',icon('flag'),el('span','',(exit?'Go in at '+goal:g.name)+side)));out.push(list);}
  const spot=exit?.xy||g.end;out.push(link('See the '+(g.kind==='place'?'place':exit?'entrance':what)+' in Street View','https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+spot.map(v=>v.toFixed(6)).join('%2C'),'second wide'));
- if(city==='w')out.push(note('There’s no street map here yet. The blue line shows the path.'),link('Open this walk in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=walking&destination='+g.end.map(v=>v.toFixed(6)).join('%2C')+(g.fromHere?'':'&origin='+g.start.map(v=>v.toFixed(6)).join('%2C')),'second wide'));
+ if(city==='w')out.push(note('There’s no street map here yet. The blue line shows the path.'),link('Open this in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode='+({bike:'bicycling',car:'driving'}[g.mode]||'walking')+'&destination='+g.end.map(v=>v.toFixed(6)).join('%2C')+(g.fromHere?'':'&origin='+g.start.map(v=>v.toFixed(6)).join('%2C')),'second wide'));
  if(!here())out.push(button('second wide',()=>{geoState==='denied'?toast(geoMessage()):locate();askCompass();},icon('me'),'Follow my position'));
  out.push(note('Check crossings and signs as you go; mapped paths can be out of date.'));fill(...out);
  const walked=[];if(w&&p){for(let i=0;i<w.points.length&&w.cum[i]<=p.done;i++)walked.push(w.points[i]);const n=walked.length;if(n&&n<w.points.length){const t=(p.done-w.cum[n-1])/(w.cum[n]-w.cum[n-1]||1);walked.push([0,1].map(q=>w.points[n-1][q]+(w.points[n][q]-w.points[n-1][q])*t));}}
@@ -530,7 +646,7 @@ function enterPlace(){
  const way=el('p','way');if(here()&&meters(here().xy,p.xy)<2500){const m0=meters(here().xy,p.xy);way.textContent=m0<40?'You’re here.':Math.max(1,Math.ceil(m0*1.24/74))+' min walk from you';if(m0>=40){const a=here().xy;map.setPath([a,p.xy]);map.fit([a,p.xy]);walkPath(city,a,p.xy).then(w=>{if(!w||place!==p||screen!=='place')return;map.setPath(w.points);map.fit(w.points);if(w.streets.length)way.textContent+=', along '+w.streets.slice(0,3).join(', then ');}).catch(()=>{});}}
  const target={label:p.label,sub:p.sub||'',xy:p.xy},acts=el('div','acts');
  if(cities[city].engine)acts.append(button('primary',()=>directions(target),icon('next'),'Directions'),button('second',()=>{from=target;to=null;side='to';saveAs=null;go('search');},'Start here'));
- else acts.append(link('Directions in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+p.xy.map(v=>v.toFixed(6)).join('%2C'),'primary'));
+ else acts.append(link('Directions in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+p.xy.map(v=>v.toFixed(6)).join('%2C'),'primary'),button('second',()=>{to=target;from=null;how='car';go('routes');},icon('car'),'Drive, bike or walk'));
  for(const [k,n] of [['home','Home'],['office','Office']])acts.append(button('second',()=>savePlace(k,target),icon(k),'Save as '+n));
  if(here()&&meters(here().xy,p.xy)>=40&&meters(here().xy,p.xy)<2500)acts.append(button('second',()=>guideTo(p),icon('walk'),'Walk there'));
  const list=el('div','near');$('body').replaceChildren(...(way.textContent?[way]:[]),acts,list);
@@ -577,7 +693,7 @@ $('locate').onclick=()=>{
  askCompass();followState('waiting');if(followFix(here()))return;
  if(me&&!here()){pauseFollow(true);toast(geoMessage());return;}
  // Show the last known position at once; following starts when a good fix arrives.
- const last=here();if(last){guide?map.moveTo(last.xy,1.7):map.near(last.xy);}toast(last?'Your last known position. Waiting for better GPS to follow you…':'Finding your location…');locate();
+ const last=here();if(last){guide?map.moveTo(last.xy,zoomFor(guide)):map.near(last.xy);}toast(last?'Your last known position. Waiting for better GPS to follow you…':'Finding your location…');locate();
  if(follow==='waiting')followTimer=setTimeout(()=>{pauseFollow();toast(here()?'GPS is weak here, so the map isn’t following you.':geoMessage());},15000);
 };
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){pauseFollow(true);stopWatch();return;}const reset=reopen();if(store.get('geo'))locate();checkVersion();loadCalendar();if(screen==='home'&&!reset)loadNear();if(screen==='routes'||screen==='trip')runPlan();});

@@ -46,14 +46,14 @@ const bearing=(a,b)=>Math.atan2((b[1]-a[1])*Math.cos(a[0]*rad),b[0]-a[0])/rad;
 const turnOf=(a,b)=>((b-a+540)%360+360)%360-180;
 const compass=b=>['north','northeast','east','southeast','south','southwest','west','northwest'][Math.round(((b%360)+360)%360/45)%8];
 // Turns the path into a short list of things to do.
-function instruct(path,points,cum){
+function instruct(path,points,cum,fine=14){
  const at=[];let n=1;for(const e of path){const from=n;n+=e.p.length-1;at.push([from,n]);}
  const pointAt=d=>{if(d<=0)return points[0];let i=1;while(i<cum.length-1&&cum[i]<d)i++;const t=Math.max(0,Math.min(1,(d-cum[i-1])/(cum[i]-cum[i-1]||1)));return [0,1].map(k=>points[i-1][k]+(points[i][k]-points[i-1][k])*t);};
- let runs=[];path.forEach((e,x)=>{const [i,j]=at[x],kind=e.k===2?'cross':e.k===3?'stairs':'walk',from=cum[i],to=cum[j],last=runs.at(-1),dir=[bearing(pointAt(from),pointAt(Math.min(to,from+14))),bearing(pointAt(Math.max(from,to-14)),pointAt(to))];
+ let runs=[];path.forEach((e,x)=>{const [i,j]=at[x],kind=e.k===2?'cross':e.k===3?'stairs':'walk',from=cum[i],to=cum[j],last=runs.at(-1),dir=[bearing(pointAt(from),pointAt(Math.min(to,from+fine))),bearing(pointAt(Math.max(from,to-fine)),pointAt(to))];
   if(last&&last.kind===kind&&(kind!=='walk'||(last.name===e.name||!e.name||!last.name)&&Math.abs(turnOf(last.dir,dir[0]))<50)){last.to=to;last.dir=dir[1];if(!last.name)last.name=e.name;return;}
   runs.push({kind,name:e.name,from,to,first:dir[0],dir:dir[1]});});
  // Corner pieces of a few metres aren't worth an instruction of their own.
- const tidyRuns=[];for(const r of runs){const last=tidyRuns.at(-1);if(r.kind==='walk'&&r.to-r.from<14&&last){last.to=r.to;continue;}if(last&&last.kind==='walk'&&r.kind==='walk'&&last.name&&last.name===r.name&&Math.abs(turnOf(last.dir,r.first))<50){last.to=r.to;last.dir=r.dir;continue;}if(last&&last.kind==='cross'&&r.kind==='cross'&&r.name===last.name){last.to=r.to;last.dir=r.dir;continue;}tidyRuns.push({...r});}
+ const tidyRuns=[];for(const r of runs){const last=tidyRuns.at(-1);if(r.kind==='walk'&&r.to-r.from<fine&&last){last.to=r.to;continue;}if(last&&last.kind==='walk'&&r.kind==='walk'&&last.name&&last.name===r.name&&Math.abs(turnOf(last.dir,r.first))<50){last.to=r.to;last.dir=r.dir;continue;}if(last&&last.kind==='cross'&&r.kind==='cross'&&r.name===last.name){last.to=r.to;last.dir=r.dir;continue;}tidyRuns.push({...r});}
  // A short jog that comes back to the same street is part of that street.
  for(let i=2;i<tidyRuns.length;i++){const [a,b,c]=tidyRuns.slice(i-2,i+1);if(a.kind==='walk'&&b.kind==='walk'&&c.kind==='walk'&&b.to-b.from<30&&(a.name===c.name||!b.name)&&Math.abs(turnOf(a.dir,c.first))<50){a.to=c.to;a.dir=c.dir;a.name||=c.name;tidyRuns.splice(i-1,2);i=1;}}
  while(tidyRuns.length>1&&tidyRuns[0].kind==='walk'&&tidyRuns[0].to-tidyRuns[0].from<12){tidyRuns[1].from=tidyRuns[0].from;tidyRuns.shift();}
@@ -67,18 +67,18 @@ function instruct(path,points,cum){
  // Going straight on needs no step of its own.
  const out=[];for(const s of list){const last=out.at(-1);if(last&&s.text==='Continue straight on'&&!['cross','stairs'].includes(last.icon)){last.to=s.to;last.meters=Math.round(last.to-last.from);}else out.push(s);}return out;
 }
-function build(a,b,path){
+function build(a,b,path,fine){
  // Shared ends of neighbouring pieces are listed once.
  const clean=[a];let k=1;for(const e of path){for(let i=0;i<e.p.length;i++){if(i||k===1)clean.push([e.p[i][1]/E,e.p[i][0]/E]);k=2;}}clean.push(b);
  const cum=[0];for(let i=1;i<clean.length;i++)cum.push(cum[i-1]+flat(clean[i-1],clean[i]));
  const streets=[];for(const e of path)if(e.name&&e.k!==2&&!streets.includes(e.name)&&path.filter(x=>x.name===e.name&&x.k!==2).reduce((s,x)=>s+x.len,0)>=35)streets.push(e.name);
  const last=clean.at(-2),prev=clean[Math.max(0,clean.length-4)],off=flat(last,b),t=turnOf(bearing(prev,last),bearing(last,b));
- return {points:clean,cum,meters:Math.round(cum.at(-1)),streets,steps:instruct(path,clean,cum),side:off>3&&off<40&&Math.abs(t)>40&&Math.abs(t)<140?(t<0?'left':'right'):''};
+ return {points:clean,cum,meters:Math.round(cum.at(-1)),streets,steps:instruct(path,clean,cum,fine),side:off>3&&off<40&&Math.abs(t)>40&&Math.abs(t)<140?(t<0?'left':'right'):''};
 }
 // Turns a walk worked out elsewhere (street name and points per piece) into the same kind of guide.
-export function wayFrom(pieces){
+export function wayFrom(pieces,fine){
  const path=pieces.filter(p=>p.points.length>1).map(p=>{let len=0;for(let i=1;i<p.points.length;i++)len+=flat(p.points[i-1],p.points[i]);return {k:p.stairs?3:1,name:p.name,len,p:p.points.map(([la,lo])=>[lo*E,la*E])};}).filter(p=>p.len>0);if(!path.length)return null;
- return {...build(pieces[0].points[0],pieces.at(-1).points.at(-1),path),out:null,into:null,exits:[]};
+ return {...build(pieces[0].points[0],pieces.at(-1).points.at(-1),path,fine),out:null,into:null,exits:[]};
 }
 // ends: one place, or several (such as station exits); the easiest one to reach wins.
 export async function walkPath(city,a,ends){
@@ -87,6 +87,17 @@ export async function walkPath(city,a,ends){
  const from=attach(g,[a[1]*E,a[0]*E]);if(from<0)return null;let best=null;
  list.forEach((b,which)=>{const to=attach(g,[b[1]*E,b[0]*E]);if(to<0)return;const path=to===from?[]:search(g,from,to);if(!path?.length)return;const w={...build(a,b,path),which},d=flat(a,b);if(w.meters>Math.max(d*2.2,d+350))return;if(!best||w.meters<best.meters)best=w;});
  return best;
+}
+// English names for streets that came with local ones, read off this city's own map.
+export async function englishStreets(city,pieces){
+ const want=new Map();for(const p of pieces)if(/[\u3400-\u9fff]/.test(p.name)&&p.points.length>1){if(!want.has(p.name))want.set(p.name,[]);const l=want.get(p.name),i=p.points.length>>1,a=p.points[i-1],b=p.points[i];if(l.length<9)l.push([(a[0]+b[0])/2,(a[1]+b[1])/2]);}
+ const out=new Map();if(!want.size)return out;const d=await info(city),at=xy=>Math.floor(xy[1]*E/CELL)+'-'+Math.floor(xy[0]*E/CELL),got=new Map();
+ await Promise.all([...new Set([...want.values()].flat().map(at))].filter(i=>d.cells.has(i)).slice(0,12).map(async i=>got.set(i,await cell(city,i).catch(()=>[]))));
+ for(const [name,spots] of want){const votes=new Map();for(const xy of spots){const cos=Math.cos(xy[0]*rad),X=xy[1]*E,Y=xy[0]*E,r=16/M;let best=null;
+   for(const e of got.get(at(xy))||[]){if(!e.name||/[\u3400-\u9fff]/.test(e.name))continue;const p=e.p;for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i];if(Math.min(a[1],b[1])>Y+r||Math.max(a[1],b[1])<Y-r||Math.min(a[0],b[0])>X+r/cos||Math.max(a[0],b[0])<X-r/cos)continue;const dx=(b[0]-a[0])*cos,dy=b[1]-a[1],t=Math.max(0,Math.min(1,((X-a[0])*cos*dx+(Y-a[1])*dy)/(dx*dx+dy*dy||1))),m=Math.hypot((X-a[0])*cos-dx*t,Y-a[1]-dy*t);if(m<r&&(!best||m<best[0]))best=[m,e.name];}}
+   if(best)votes.set(best[1],(votes.get(best[1])||0)+1);}
+  const top=[...votes].sort((a,b)=>b[1]-a[1])[0];if(top&&top[1]*2>=spots.length)out.set(name,top[0]);}
+ return out;
 }
 // Where someone is along a walk: how far they've come, how far off it they are, and what's next.
 export function progress(w,xy){
