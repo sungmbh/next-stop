@@ -162,19 +162,19 @@ function transferOptions(data,a,b,live){
 }
 // Which lines go from one stop to another. This never changes, so it's worked out once.
 const rideCache=new WeakMap();
-function rides(data,from,to){
+function rides(data,from,to,wide=0){
  let c=rideCache.get(data);if(!c){c={at:new Map(),known:new Map()};for(const p of data.paths)p[3].forEach((id,i)=>{const k=String(id);if(!c.at.has(k))c.at.set(k,[]);c.at.get(k).push([p,i]);});rideCache.set(data,c);}
- const key=from+'|'+to;if(c.known.has(key))return c.known.get(key);if(c.known.size>3000)c.known.clear();
- const near=(id,m)=>stopsNear(data.stops,data.stops[id].slice(1,3),110).filter(([k,d])=>d<=m||simplify(data.stops[k][0])===simplify(data.stops[id][0])).flatMap(([k])=>c.at.get(k)||[]);
- const on=new Map(),best=new Map();for(const [p,i] of near(from,40)){if(!on.has(p))on.set(p,[]);on.get(p).push(i);}
- for(const [p,j] of near(to,60))for(const i of on.get(p)||[])if(i<j&&(!best.has(p)||j-i<best.get(p)[1]-best.get(p)[0]))best.set(p,[i,j]);
- const out=[...best].map(([p,[i,j]])=>{const span=spanOf(data,p[3]);return [p,i,busRide(span[j]-span[i],j-i)];});c.known.set(key,out);return out;
+ const key=from+'|'+to+'|'+wide;if(c.known.has(key))return c.known.get(key);if(c.known.size>3000)c.known.clear();
+ const near=(id,m)=>stopsNear(data.stops,data.stops[id].slice(1,3),Math.max(110,m)).filter(([k,d])=>d<=m||simplify(data.stops[k][0])===simplify(data.stops[id][0])).flatMap(([k])=>c.at.get(k)||[]);
+ const on=new Map(),best=new Map();for(const [p,i] of near(from,wide?130:40)){if(!on.has(p))on.set(p,[]);on.get(p).push(i);}
+ for(const [p,j] of near(to,wide||60))for(const i of on.get(p)||[])if(i<j){const gap=distance(data.stops[p[3][i]].slice(1,3),data.stops[from].slice(1,3))+distance(data.stops[p[3][j]].slice(1,3),data.stops[to].slice(1,3)),old=best.get(p);if(!old||gap<old[2])best.set(p,[i,j,gap]);}
+ const out=[...best].map(([p,[i,j]])=>{const span=spanOf(data,p[3]);return [p,i,busRide(span[j]-span[i],j-i),j];});c.known.set(key,out);return out;
 }
 // Every line someone at this stop could take instead for the same ride, with buses that are really coming.
-function sameRide(data,live,leg,earliest,now){
- const lines=new Map();for(const [p,x,ride] of rides(data,leg.from,leg.to)){if(ride>leg.ride*1.4+3)continue;
+function sameRide(data,live,leg,earliest,now,wide=0){
+ const lines=new Map();const place=id=>data.stops[id][0];for(const [p,x,ride,y] of rides(data,leg.from,leg.to,wide)){if(ride>leg.ride*1.4+3)continue;
   const got=busesAt(data,live,p,x).filter(b=>b.s/60>=earliest&&b.s/60<=60);if(!got.length)continue;
-  const row=lines.get(p[1])||{name:p[1],toward:p[2],times:[]};for(const x of got)row.times.push({at:now.getTime()+x.s*1000,est:x.est});lines.set(p[1],row);}
+  const a=String(p[3][x]),b=String(p[3][y]),row=lines.get(p[1])||{name:p[1],toward:p[2],times:[],at:simplify(place(a))===simplify(place(leg.from))?'':place(a),off:simplify(place(b))===simplify(place(leg.to))?'':place(b)};for(const x of got)row.times.push({at:now.getTime()+x.s*1000,est:x.est});lines.set(p[1],row);}
  for(const r of lines.values())r.times=r.times.sort((x,y)=>x.at-y.at).filter((x,i,l)=>!i||x.at-l[i-1].at>45000).slice(0,3);
  return [...lines.values()].sort((x,y)=>x.times[0].at-y.times[0].at);
 }
@@ -210,7 +210,7 @@ function view(g,x,now,feed=null){
  const start=x.mode==='bus'?(Number.isFinite(x.eta)?x.eta/60:NaN):x.depart;
  const views=legs.map((l,i)=>legView(g,l,i?x.secondDeparture:start,l.ride,now,true));
  const timed=Number.isFinite(x.total);
- if(timed&&feed)views.forEach((v,i)=>{if(v.kind!=='bus')return;const from=i?x.depart+legs[0].ride+(x.transferWalk||0)+1.5:x.walkIn+(x.walkIn?.5:0),k=legs[i].from+'|'+legs[i].to+'|'+Math.round(from*2);feed.rides??=new Map();if(!feed.rides.has(k))feed.rides.set(k,sameRide(g.bus,feed,legs[i],from,now));v.lines=feed.rides.get(k);});
+ if(timed&&feed)views.forEach((v,i)=>{if(v.kind!=='bus')return;const from=i?x.depart+legs[0].ride+(x.transferWalk||0)+1.5:x.walkIn+(x.walkIn?.5:0),k=legs[i].from+'|'+legs[i].to+'|'+Math.round(from*2)+'|'+(i===legs.length-1);feed.rides??=new Map();if(!feed.rides.has(k))feed.rides.set(k,sameRide(g.bus,feed,legs[i],from,now,i===legs.length-1?230:0));v.lines=feed.rides.get(k);});
  return {legs:views,walkIn:x.walkIn,walkOut:x.walkOut,transferWalk:x.transferWalk||0,walk:tripWalk(x),stops:views.reduce((a,l)=>a+l.count,0),changes:views.length-1,
   arrive:timed?now.getTime()+x.total*60000:null,leaveBy:Number.isFinite(start)?now.getTime()+(start-x.walkIn-(legs[0].mode==='rail'?1.5:.5))*60000:null,tooSoon:!!x.tooSoon,live:views.some(l=>l.live)&&timed};
 }
