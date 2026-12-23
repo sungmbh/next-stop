@@ -39,6 +39,10 @@ give a change request to either one. These rules apply equally to both.
 - Leave the `.bin` data files alone unless the request is about them.
 - CES 2027 facts live in `ces.mjs` and hide themselves after January 9, 2027. Change
   them only from the official pages on ces.tech.
+- Companies and events for CES are in `cesdata.mjs`. Add a booth only from the company's
+  own announcement, and don't bulk-copy the official directory: its terms don't allow it.
+- Don't use the CES logo. The organizer requires written permission, which this app doesn't
+  have. Write "CES®" and keep the trademark note in the guide.
 
 ## Publishing
 
