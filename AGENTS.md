@@ -94,3 +94,7 @@ refreshes, and don't search it while someone is still typing outside Worldwide m
 `poi-hsr.bin` holds the high-speed rail timetable by weekday (read from the week
 of Dec 7-13, 2026). It doesn't update itself. Refresh it when THSR changes its
 timetable, then raise the `v=` on that file in `globe.mjs`.
+
+`poi-paths-tp.bin` holds the road or track between each pair of stops. It is
+lined up with the order of the lists in `taipei.bin`, so if the paths or stops in
+`taipei.bin` change, rebuild it or routes will be drawn wrongly.

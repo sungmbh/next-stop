@@ -3,7 +3,7 @@ let dataset=null,load=null;
 const rad=x=>x*Math.PI/180;
 const distance=(a,b)=>{const q=Math.sin(rad(b[0]-a[0])/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(rad(b[1]-a[1])/2)**2;return Math.round(12742000*Math.asin(Math.sqrt(Math.min(1,q))));};
 const walkMinutes=m=>m<32?0:Math.max(1,Math.ceil(m*1.24/74));
-function graph(){ if(dataset)return Promise.resolve(dataset);if(!load)load=fetch('/taipei.bin?v=5').then(r=>{if(!r.ok)throw 0;return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json()}).then(d=>(dataset=d)).catch(e=>{load=null;throw e});return load;}
+function graph(){ if(dataset)return Promise.resolve(dataset);if(!load)load=fetch('/taipei.bin?v=6').then(r=>{if(!r.ok)throw 0;return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json()}).then(d=>(dataset=d)).catch(e=>{load=null;throw e});return load;}
 const streetWords=new Set(['and','intersection','junction','crossing','road','rd','street','st','avenue','ave','section','sec','lane','ln','the','of']);
 const simplify=v=>v.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/['’]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const tokens=v=>simplify(v).split(/\s+/).filter(w=>w&&!streetWords.has(w));
@@ -196,14 +196,23 @@ const darkText=new Set(['O','Y']);
 const lineKey=route=>route.split('-')[0];
 function look(leg){if(leg.mode==='rail'){const k=lineKey(leg.route);return {kind:'rail',name:railName[k]||k,color:railColor[k]||'#444',dark:darkText.has(k)};}return {kind:'bus',name:leg.label,color:'#22443a',dark:false};}
 // One shape for every trip, so the screens don't care which city or mode it came from.
+const serves=(p,leg)=>{const q=p[3].map(String),b=q.lastIndexOf(String(leg.to));return b>0&&q.lastIndexOf(String(leg.from),b-1)>=0;};
+// The road or track a line really follows, one piece per pair of stops. Where it isn't known the piece is straight.
+let paths=null;
+const loadPaths=()=>paths||=fetch('/poi-paths-tp.bin?v=1').then(r=>{if(!r.ok)throw Error();return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).catch(e=>{paths=null;throw e;});
+function unpack(t){const out=[];let i=0,a=0,b=0;const next=()=>{let shift=0,n=0,c;do{c=t.charCodeAt(i++)-63;n|=(c&31)<<shift;shift+=5;}while(c>=32);return n&1?~(n>>1):n>>1;};while(i<t.length){a+=next();b+=next();out.push([a/1e5,b/1e5]);}return out;}
+export async function traced(leg){
+ const w=leg.way;if(!w)return null;const d=await loadPaths(),refs=d[w.rail?'rail':'bus'][w.line];if(!refs)return null;const out=[];
+ for(let i=w.from;i<w.to;i++){const t=d.shapes[refs[i]];out.push(...(t?unpack(t):[leg.stops[i-w.from].xy,leg.stops[i-w.from+1].xy]));}return out.length>1?out:null;
+}
 function legView(g,leg,start,ride,now,live){
  const data=leg.mode==='rail'?g.rail:g.bus,at=id=>data.stops[id];
- const path=leg.mode==='rail'?data.paths.find(p=>p[0]===leg.route&&p[1]===leg.dir&&p[2].at(-1)===leg.end&&p[2].includes(leg.from)&&p[2].includes(leg.to))?.[2]:data.paths.find(p=>p[0]===leg.id&&p[1]===leg.label&&p[3].some(x=>String(x)===leg.to))?.[3];
- let ids=[leg.from,leg.to];
- if(path){const seq=path.map(String),to=seq.lastIndexOf(String(leg.to)),from=seq.lastIndexOf(String(leg.from),to);if(from>=0&&to>from)ids=seq.slice(from,to+1);}
+ const found=leg.mode==='rail'?data.paths.find(p=>p[0]===leg.route&&p[1]===leg.dir&&p[2].at(-1)===leg.end&&p[2].includes(leg.from)&&p[2].includes(leg.to)):data.paths.find(p=>p[0]===leg.id&&p[1]===leg.label&&p[2]===leg.toward&&serves(p,leg))||data.paths.find(p=>p[0]===leg.id&&p[1]===leg.label&&p[3].some(x=>String(x)===leg.to)),path=found?.[leg.mode==='rail'?2:3];
+ let way=null,ids=[leg.from,leg.to];
+ if(path){const seq=path.map(String),to=seq.lastIndexOf(String(leg.to)),from=seq.lastIndexOf(String(leg.from),to);if(from>=0&&to>from){ids=seq.slice(from,to+1);way={rail:leg.mode==='rail',line:data.paths.indexOf(found),from,to};}}
  const stops=ids.map(id=>({name:at(id)[0],xy:at(id).slice(1,3)}));
  const depart=Number.isFinite(start)?now.getTime()+start*60000:null;
- return {...look(leg),toward:leg.mode==='rail'?at(leg.end)[0]:leg.toward,from:stops[0],to:stops.at(-1),stops,count:leg.stopsRidden,depart,arrive:depart===null?null:depart+ride*60000,live:live&&leg.mode==='bus'};
+ return {...look(leg),toward:leg.mode==='rail'?at(leg.end)[0]:leg.toward,from:stops[0],to:stops.at(-1),stops,way,count:leg.stopsRidden,depart,arrive:depart===null?null:depart+ride*60000,live:live&&leg.mode==='bus'};
 }
 function view(g,x,now,feed=null){
  const legs=x.mode==='mixed'?[x.first,x.second]:x.mode==='rail'?x.legs:[{...x,mode:'bus'}];
