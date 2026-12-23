@@ -9,11 +9,23 @@ const index1=hay=>{const at=[];for(let i=hay.indexOf('\n');i>=0;i=hay.indexOf('\
 // Words that start like w with one letter wrong, missing, extra or swapped after the first.
 const typo=w=>{const L='[^ \\n]',o=new Set();for(let i=1;i<w.length;i++){const a=w.slice(0,i),b=w.slice(i+1);o.add(a+L+b);o.add(a+b);o.add(a+L+w.slice(i));if(i<w.length-1)o.add(a+w[i+1]+w[i]+w.slice(i+2));}return new RegExp(' (?:'+[...o].join('|')+')','g');};
 const lineAt=(at,p)=>{let a=0,b=at.length-1;while(a<b){const m=(a+b+1)>>1;at[m]<=p?a=m:b=m-1;}return a;};
+// "3150 S Paradise Rd." and "3150 Paradise Road" are the same address.
+const roadWord={street:'st',avenue:'ave',boulevard:'blvd',road:'rd',drive:'dr',lane:'ln',parkway:'pkwy',highway:'hwy',place:'pl',court:'ct',circle:'cir',south:'s',north:'n',east:'e',west:'w'};
+// The compass letter goes last and unit numbers go away: "3355 S Las Vegas Blvd # 9" is "3355 las vegas blvd s".
+const road=s=>{const w=norm(String(s).replace(/(?:#|\b(?:suite|ste|unit|apt)\b).*$/i,'')).split(' ').map(x=>roadWord[x]||x),at=w.findIndex((x,i)=>i&&/^[nsew]$/.test(x));return (at>0?[...w.slice(0,at),...w.slice(at+1),w[at]]:w).join(' ');};
+// Street addresses, from the addresses of the places there.
+function byAddress(all,raw,near){
+ const q=road(raw),no=q.split(' ')[0],out=new Map();if(!/^\d+[a-z]? \S{2}/.test(q))return [];
+ for(const p of all)if(p.street)for(let i=0;i<p.size;i++){const s=p.street[i];if(!s||!s.startsWith(no)||s[no.length]!==' ')continue;const k=road(s);if(k!==q&&!k.startsWith(q))continue;const o=out.get(k)||{label:s.replace(/\s*(?:#|\b(?:suite|ste|unit|apt)\b).*$/i,''),xs:[],full:k===q,part:k.replace(/ [nsew]$/,'')===q};o.xs.push([p.lat[i],p.lon[i]]);out.set(k,o);}
+ const half=[...out.values()].filter(o=>o.part);if(half.length===1)half[0].full=true;
+ const mid=l=>l.sort((a,b)=>a-b)[l.length>>1];
+ return [...out.values()].map(o=>{const xy=[mid(o.xs.map(x=>x[0])),mid(o.xs.map(x=>x[1]))];return {label:o.label,xy,kind:'pin',type:'address',address:o.label,match:o.full?0:1,cost:(o.full?-1:1)+Math.min(12,apart(xy,near)/1000)*.05};}).sort((a,b)=>a.cost-b.cost).slice(0,4);
+}
 const lineText=(x,i)=>x.hay.slice(x.at[i]+1,x.at[i+1]).trim();
 async function part(city,n){
  const r=await fetch(`/poi-places-${city}-${n}.bin?v=1`);if(!r.ok||!r.body)throw Error();const d=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
  const size=d.lat.length,lat=new Float64Array(size),lon=new Float64Array(size);let la=0,lo=0;for(let i=0;i<size;i++){lat[i]=(la+=d.lat[i])/1e5;lon[i]=(lo+=d.lon[i])/1e5;}
- return {size,lat,lon,names:d.names.split('\n'),english:d.english.split('\n'),kind:d.kind,kinds:d.kinds,kindKeys:d.kinds.map(norm),weak:d.weak,text:[index(d.names),index(d.english)]};
+ return {size,lat,lon,names:d.names.split('\n'),english:d.english.split('\n'),kind:d.kind,kinds:d.kinds,kindKeys:d.kinds.map(norm),weak:d.weak,street:d.street?d.street.split('\n'):null,text:[index(d.names),index(d.english)]};
 }
 // Restaurants, hotels and sights are in the first file; shops and services follow in the second.
 function files(city){if(!cache.has(city)){const x={done:[],first:null,all:null};const get=n=>part(city,n).then(p=>{x.done.push(p);return p;});x.first=get(1);x.all=Promise.all([x.first,get(2)]);x.all.catch(()=>cache.delete(city));cache.set(city,x);}return cache.get(city);}
@@ -34,23 +46,25 @@ function searchPart(p,q,parts,kinds,near,cost,loose){
   if(longest.length>4)for(const m of x.hay.matchAll(typo(longest))){const i=lineAt(x.at,m.index);if(i>=p.size||best.has(i))continue;const w=lineText(x,i).split(' ');if(parts.every(a=>w.some(b=>a.length>3?b[0]===a[0]&&near1(a,b):b.startsWith(a))))keep(i,2.8);}}
  if(!loose){const ids=new Map();p.kinds.forEach((k,i)=>{if(kinds.includes(k))ids.set(i,.35);else if(q.length>3&&(' '+p.kindKeys[i]).includes(' '+q))ids.set(i,p.kindKeys[i].startsWith(q)?.6:.9);});if(ids.size)for(let i=0;i<p.size;i++){const t=ids.get(p.kind[i]);if(t!==undefined&&!(best.get(i)<=1))keep(i,t);}}
  const out=[];for(const [i,t] of best){const xy=[p.lat[i],p.lon[i]];out.push({i,t,cost:cost(t,xy)+(p.weak[i]==='1'?1:0)});}
- return out.sort((a,b)=>a.cost-b.cost).slice(0,60).map(({i,t,cost})=>{const name=p.names[i],en=p.english[i],latin=en&&/\p{Script=Han}/u.test(name)&&!/\p{Script=Han}/u.test(q)&&!/\p{Script=Han}/u.test(en);return {label:latin?en:name,english:latin?name:en,xy:[p.lat[i],p.lon[i]],kind:'venue',type:p.kinds[p.kind[i]],match:t,cost};});
+ return out.sort((a,b)=>a.cost-b.cost).slice(0,60).map(({i,t,cost})=>{const name=p.names[i],en=p.english[i],latin=en&&/\p{Script=Han}/u.test(name)&&!/\p{Script=Han}/u.test(q)&&!/\p{Script=Han}/u.test(en);return {label:latin?en:name,english:latin?name:en,address:p.street?.[i]||'',xy:[p.lat[i],p.lon[i]],kind:'venue',type:p.kinds[p.kind[i]],match:t,cost};});
 }
 // Good name matches first, and the closest branch first when several match equally well.
+// Landmarks and airports were checked by hand, so they beat other pins with the same name.
+const sure=p=>(p.kind==='landmark'||p.kind==='airport')&&p.score===0;
 export async function findPlaces(city,raw,near,addressSearch){
  const q=norm(raw),parts=q.split(' ');if(q.length<1)return [];
  const [known,all]=await Promise.all([places(city,raw,addressSearch).catch(()=>null),files(city).first.then(()=>files(city).done,()=>null)]);if(!known&&!all)throw Error('Search unavailable');
  const cost=(t,xy)=>t*2.2+Math.min(12,apart(xy,near)/1000)*.35,out=[];
- for(const p of known||[]){const xy=[p.lat,p.lon],street=p.kind==='address'||p.kind==='intersection';out.push({label:p.label,xy,kind:'pin',type:p.kind,address:p.address||'',cross:p.cross,match:street?(p.score<1?0:2):p.score,cost:street&&p.score<1?-1:cost(p.score+(p.kind==='address'?1:0),xy)});}
- const kinds=words[q]||[];
+ for(const p of known||[]){const xy=[p.lat,p.lon],street=p.kind==='address'||p.kind==='intersection';out.push({label:p.label,xy,kind:'pin',type:p.kind==='landmark'?'':p.kind,address:p.address||'',cross:p.cross,match:street?(p.score<1?0:2):p.score,cost:street&&p.score<1?-1:sure(p)?-.6:cost(p.score+(p.kind==='address'?1:0),xy)});}
+ out.push(...byAddress(all||[],raw,near));const kinds=words[q]||[];
  for(const p of all||[])out.push(...searchPart(p,q,parts,kinds,near,cost,false));
  if(!/^\d/.test(q)&&!out.some(p=>p.match<=2))for(const p of all||[])out.push(...searchPart(p,q,parts,kinds,near,cost,true));
  // "cheese board berkeley": the last word is often an area, so try once more without it.
  if(!out.length&&parts.length>1&&!/^\d/.test(q))return (await findPlaces(city,parts.slice(0,-1).join(' '),near,addressSearch)).map(p=>({...p,match:Math.max(p.match,2)}));
- out.sort((a,b)=>a.cost-b.cost||a.label.length-b.label.length);const kept=[];
- for(const p of out){if(kept.some(k=>apart(k.xy,p.xy)<120&&(norm(k.label)===norm(p.label)||p.english&&norm(k.label)===norm(p.english)||k.english&&norm(k.english)===norm(p.label))))continue;kept.push(p);if(kept.length===20)break;}
+ out.sort((a,b)=>a.cost-b.cost||a.label.length-b.label.length);const kept=[],marks=(known||[]).filter(sure).map(p=>({name:norm(p.label),xy:[p.lat,p.lon]}));
+ for(const p of out){if(p.kind==='venue'&&marks.some(m=>(norm(p.label)===q||norm(p.label)===m.name)&&(marks.length===1||p.type==='Airport'||apart(m.xy,p.xy)<600)))continue;if(kept.some(k=>apart(k.xy,p.xy)<120&&(norm(k.label)===norm(p.label)||p.english&&norm(k.label)===norm(p.english)||k.english&&norm(k.english)===norm(p.label))))continue;kept.push(p);if(kept.length===20)break;}
  for(const p of kept){const by=p.kind==='venue'?await crossStreet(city,p.xy).catch(()=>null):p.cross;
-  p.sub=p.kind==='venue'?[p.english,p.type,by&&'near '+by].filter(Boolean).join(' · '):p.type==='intersection'?'Intersection':[p.address!==p.label&&p.address,by&&'near '+by].filter(Boolean).join(' · ')||(p.type==='address'?'Address':'');p.away=apart(p.xy,near);}
+  p.sub=p.kind==='venue'?[p.english,p.type,p.address,by&&'near '+by].filter(Boolean).join(' · '):p.type==='intersection'?'Intersection':[p.address!==p.label&&p.address,by&&'near '+by].filter(Boolean).join(' · ')||(p.type==='address'?'Address':'');p.away=apart(p.xy,near);}
  return kept;
 }
 // Turns a calendar location or a pasted address into search attempts, most exact first.
@@ -58,11 +72,11 @@ export function readLocation(text){
  const raw=String(text||'').slice(0,600).trim();if(!raw)return {tries:[]};
  const at=raw.match(/@(-?\d{1,2}\.\d{3,}),(-?\d{1,3}\.\d{3,})/)||raw.match(/[?&](?:q|ll|query|destination|daddr)=(?:loc:)?(-?\d{1,2}\.\d{3,})(?:,|%2C)\s*(-?\d{1,3}\.\d{3,})/i)||raw.match(/^\(?\s*(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})\s*\)?$/);
  const xy=at?[+at[1],+at[2]]:null;
- const city=/san francisco|\bCA\b\s*9\d{4}|舊金山/i.test(raw)?'sf':/taichung|[台臺]中/i.test(raw)?'tc':/taipei|[台臺]北|新北/i.test(raw)?'tp':null;
+ const city=/san francisco|\bCA(?:lifornia)?\b,?\s*94\d{3}|舊金山/i.test(raw)?'sf':/las vegas|\bNV\b,?\s*89[01]\d{2}|henderson,? nv/i.test(raw)?'lv':/los angeles|santa monica|santa barbara|beverly hills|anaheim|\birvine\b|long beach,? ca|pasadena,? ca|(west |north )?hollywood,? ca|costa mesa|(newport|huntington|laguna) beach|malibu|\bventura,? ca|\bCA(?:lifornia)?\b,?\s*(?:90\d|91[0-8]|92[678]|93[01])\d{2}/i.test(raw)?'la':/taichung|[台臺]中/i.test(raw)?'tc':/taipei|[台臺]北|新北/i.test(raw)?'tp':null;
  const online=/zoom\.us|teams\.microsoft|meet\.google|webex|microsoft teams|^(online|virtual|zoom|phone|call)\b/i.test(raw);
  const clean=raw.replace(/https?:\/\/\S+/g,' ').replace(/[()（）]/g,',').split(/[\n,;，、|]+/).map(s=>s.trim()).filter(Boolean);
  const tries=[],add=s=>{s=s.replace(/\s+/g,' ').trim();if(s.length>1&&!tries.includes(s))tries.push(s);};
- const junk=/^(usa|united states|us|taiwan( \d+)?|台灣|臺灣|r\.?o\.?c\.?|ca|california|san francisco|taipei( city)?|new taipei( city)?|taichung( city)?|\d{3,6}|(ca|california)\s*\d{5}(-\d{4})?|.*\bdist(rict|\.)?|.*\bcounty|(suite|ste|unit|floor|fl|room|rm|apt|#)\.?\s*\S*|\d+\s*(f|fl|floor|樓)|b\d+)$/i;
+ const junk=/^(usa|united states|us|taiwan( \d+)?|台灣|臺灣|r\.?o\.?c\.?|ca|california|san francisco|las vegas|los angeles|santa monica|santa barbara|anaheim|irvine|long beach|pasadena|beverly hills|costa mesa|newport beach|huntington beach|nv|nevada|(nv|nevada)\s*\d{5}(-\d{4})?|taipei( city)?|new taipei( city)?|taichung( city)?|\d{3,6}|(ca|california)\s*\d{5}(-\d{4})?|.*\bdist(rict|\.)?|.*\bcounty|(suite|ste|unit|floor|fl|room|rm|apt|#)\.?\s*\S*|\d+\s*(f|fl|floor|樓)|b\d+)$/i;
  const cut=clean.filter(s=>!junk.test(s)),han=cut.map(s=>s.replace(/^\d{3,6}\s*/,'').replace(/^(台灣|臺灣)/,'').replace(/^\d{3,6}/,'')).find(s=>/\p{Script=Han}.*\d+(?:[-之]\d+)?\s*號/u.test(s));
  if(han)add(han.match(/^.*?\d+(?:[-之]\d+)?\s*號/u)[0].replace(/^[台臺新][北中]市/u,''));
  cut.forEach((s,i)=>{const no=s.match(/^(?:no\.?\s*)?(\d+[a-z]?(?:-\d+)?)$/i);if(no){const next=cut.slice(i+1,i+5),road=next.find(x=>/[a-z]{3}/i.test(x)&&/\b(rd|road|st|street|ave|avenue|blvd|boulevard|dr|way)\b/i.test(x)),bits=next.slice(0,next.indexOf(road)+1).filter(x=>!/^(ln|lane|aly|alley)\b/i.test(x)||x===road);if(road)add(no[1]+' '+bits.join(' '));}

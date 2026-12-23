@@ -4,6 +4,8 @@ A personal, non-commercial transit web app. It opens on a map, finds a place, an
 
 - **Taipei:** live city buses and the MRT timetable, planned on the device.
 - **San Francisco:** Muni and BART timetables, planned on the device.
+- **Las Vegas:** city buses, the Monorail and a CES 2027 guide with shuttles, a booth finder and badge pickup.
+- **Los Angeles, Santa Barbara to Orange County:** street map, places, transit and driving routes.
 - **Walking, cycling and driving:** street routes with spoken directions, and live YouBike counts across Taiwan.
 - **Everywhere else:** trips and departures from [Transitous](https://transitous.org/), a free community-run service.
 
@@ -11,7 +13,7 @@ Live at https://next-stop-quick-6g7d.pages.dev
 
 ## Privacy
 
-There are no accounts, analytics or servers of our own. Saved places, recent places and calendar events stay on the device. For worldwide trips, driving, cycling and long walks, the start and destination (or the text of a worldwide search) are sent to Transitous. For YouBike counts, the numbers of the stations near the start and destination are sent to YouBike. Google Calendar access is optional and read-only.
+There are no accounts, analytics or servers of our own. Saved places, recent places and calendar events stay on the device. For trips in Las Vegas, Los Angeles and worldwide, and for driving, cycling and long walks, the start and destination are sent to Transitous. So is the text of a worldwide search, or of an address search in Las Vegas and Los Angeles. For YouBike counts, the numbers of the stations near the start and destination are sent to YouBike. Google Calendar access is optional and read-only.
 
 ## Running it
 
@@ -35,4 +37,7 @@ The code is under the [MIT License](LICENSE). The bundled data files (`*.bin`) a
 | Taipei transit, backup YouBike counts | [Taipei City open data](https://data.taipei/) |
 | YouBike stations (`poi-bikes.bin`) and live counts | [YouBike](https://www.youbike.com.tw/) |
 | Taiwan High Speed Rail timetable (`poi-hsr.bin`), Taipei bus and MRT paths (`poi-paths-tp.bin`) | Ministry of Transportation and Communications, Taiwan, [TDX](https://tdx.transportdata.tw/), via [tdx-gtfs-mirror](https://github.com/jcanizalez/tdx-gtfs-mirror) |
+| Las Vegas and Los Angeles maps, buildings and places (`poi-*-lv*.bin`, `poi-*-la*.bin`) | [Overture Maps Foundation](https://docs.overturemaps.org/attribution/), including © OpenStreetMap contributors, ODbL |
+| CES 2027 shuttles, halls and badge pickup (`ces.mjs`, `poi-vegas.bin`) | Facts from the show's own [transportation flyer and pages](https://www.ces.tech/attendee-guides/transportation/), flyers of September 29 and October 22, 2026. Shuttle paths and stop pins are our own estimates. This app isn't affiliated with CES |
+| Las Vegas Monorail stations, hours and ride times (`vegas.mjs`, `poi-vegas.bin`) | [Las Vegas Monorail](https://www.lvmonorail.com/) |
 | Worldwide trips, driving and cycling routes | [Transitous and its sources](https://transitous.org/sources/) |

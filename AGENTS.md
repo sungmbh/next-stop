@@ -37,6 +37,8 @@ give a change request to either one. These rules apply equally to both.
 - Never add fixed personal coordinates, including in tests, comments, commit
   messages or pull requests. Home and Office presets stay on-device only.
 - Leave the `.bin` data files alone unless the request is about them.
+- CES 2027 facts live in `ces.mjs` and hide themselves after January 9, 2027. Change
+  them only from the official pages on ces.tech.
 
 ## Publishing
 

@@ -115,8 +115,8 @@ const country=new Intl.DisplayNames(['en'],{type:'region'});
 export async function lookup(text,near){
  const list=await ask('v1/geocode',{text:text.slice(0,160),...(near?{place:point(near),placeBias:1}:{})}),out=[];
  for(const p of list){const a=(p.areas||[]).filter(x=>x.adminLevel>2),town=a.find(x=>x.default)||a.find(x=>x.unique)||a.at(0);let land='';try{land=p.country?country.of(p.country):'';}catch{}
-  const xy=[p.lat,p.lon],name=p.type==='ADDRESS'&&p.street?[p.street,p.houseNumber].filter(Boolean).join(' '):label(p.name);if(!name||out.some(o=>o.label===name&&apart(o.xy,xy)<300))continue;
-  out.push({label:name,sub:[p.type==='STOP'?'Stop or station':'',town?.name,land].filter(Boolean).join(' · '),xy,kind:p.type==='STOP'?'rail':'pin'});}
+  const xy=[p.lat,p.lon],name=p.type==='ADDRESS'&&p.street?(/^(US|CA|GB|AU|NZ|IE|FR)$/.test(p.country||'')?[p.houseNumber,p.street]:[p.street,p.houseNumber]).filter(Boolean).join(' '):label(p.name);if(!name||out.some(o=>o.label===name&&apart(o.xy,xy)<300))continue;
+  out.push({label:name,sub:[p.type==='STOP'?'Stop or station':'',town?.name,land].filter(Boolean).join(' · '),xy,kind:p.type==='STOP'?'rail':'pin',exact:p.type==='ADDRESS'&&!!p.houseNumber,number:p.houseNumber||'',street:p.street||''});}
  return out.slice(0,10);
 }
 export async function nearbyLines(xy){
