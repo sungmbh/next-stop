@@ -97,3 +97,4 @@ h2{font-size:.95rem;margin:18px 0 6px;letter-spacing:-.01em}
 .steps>li{grid-template-columns:62px 18px minmax(0,1fr)}.any,.catch{box-sizing:border-box;min-width:0}.any-row{min-width:0}.any-row .line{flex:0 1 auto;min-width:0;max-width:none;white-space:normal;overflow:visible}.any-row>span:last-child{flex:none;max-width:52%;text-align:right}
 #app,#menu{touch-action:pan-x pan-y}.any-row{flex-wrap:wrap}.any-row small{order:3;flex-basis:100%;font-weight:500}
 .search-list .event.tap{margin:0 0 9px}.search-list h2+.event.tap{margin-top:4px}
+.event.quiet{background:#eef1ea;color:#334b42}.event.tap.quiet small{color:#566b62}

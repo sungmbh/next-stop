@@ -107,9 +107,33 @@ function show(name){
  screen=name;$('app').dataset.screen=name;clearInterval(timer);timer=null;$('body').scrollTop=0;
  ({home:enterHome,search:enterSearch,routes:enterRoutes,trip:enterTrip,place:enterPlace,pick:enterPick,guide:enterGuide})[name]();
 }
-function go(name,replace=false){if(replace)history.replaceState({s:name},'');else history.pushState({s:name},'');show(name);}
+// d counts the screens above the home screen, so opening the app again can go all the way back.
+const deep=()=>history.state?.d||0;
+function go(name,replace=false){if(replace)history.replaceState({s:name,d:deep()},'');else history.pushState({s:name,d:deep()+1},'');show(name);}
 const back=()=>history.back();
-addEventListener('popstate',e=>{if($('menu').open)$('menu').close();let s=e.state?.s||'home';if((s==='routes'&&!to)||(s==='trip'&&!trip)||(s==='place'&&!place)||(s==='guide'&&!guide))s='home';show(s);});
+let unwinding=0;
+addEventListener('popstate',e=>{
+ // The step back to the start, after the home screen is already showing. A calendar link that opened meanwhile stays put.
+ if(unwinding&&e.state){const since=unwinding,linked=launchedAt>=since;unwinding=0;if(Date.now()-since<3000&&(linked||screen==='home')){if(linked){history.replaceState({s:'home',d:0},'');if(screen!=='home')history.pushState({s:screen,d:1},'');}return;}}
+ if($('menu').open)$('menu').close();let s=e.state?.s||'home';if((s==='routes'&&!to)||(s==='trip'&&!trip)||(s==='place'&&!place)||(s==='guide'&&!guide))s='home';show(s);});
+// Opening the app again always lands on the home screen. A trip you were in the middle of stays one tap away.
+let paused=null,launchedAt=0;
+function reopen(){
+ if($('menu').open)$('menu').close();if(screen==='home'||Date.now()-launchedAt<4000)return false;
+ if(to&&['routes','trip','guide'].includes(screen))paused={screen,city,to,from,when,result,trip:screen==='routes'?null:trip,planned,guide:screen==='guide'?{...guide,lock:null}:null,at:Date.now()};
+ else if(screen==='guide')paused={screen,city,to:null,guide:{...guide,lock:null},at:Date.now()};
+ const d=deep();show('home');if(d){unwinding=Date.now();history.go(-d);}return true;
+}
+const pausedTrip=()=>{if(paused&&(paused.city!==city||Date.now()>Math.max(paused.at,paused.trip?.arrive||0,paused.when||0)+36e5))paused=null;return paused;};
+function resume(){
+ const p=pausedTrip();paused=null;if(!p){drawHome();return;}
+ if(p.to){({to,from,when,result,planned}=p);go('routes');if(p.trip){trip=p.trip;go('trip');}if(p.guide){guide=p.guide;go('guide');}if(p.trip)runPlan();}
+ else{guide=p.guide;go('guide');}
+}
+function resumeCard(){
+ const p=pausedTrip();if(!p)return null;const name=p.to?.label||p.guide.name;
+ return button('event tap resume',resume,icon('back'),el('span','row-text',el('strong','',p.trip?'Back to your trip':p.to?'Back to your routes':'Back to your walk'),el('small','','To '+name+(p.trip?' · arrive about '+clock(p.trip.arrive):''))),el('span','event-go','Resume'));
+}
 function setSnap(name,instant=false){snap=name;const H=$('app').clientHeight,wide=matchMedia('(min-width:800px)').matches,top=$('top').getBoundingClientRect().bottom;
  const h=wide?0:Math.round(({peek:122,half:H*.47,tall:H*.64,full:H-top-10})[name]);$('sheet').classList.toggle('still',instant);$('sheet').style.height=wide?'':h+'px';$('map-tools').style.bottom=wide?'':(h+14)+'px';$('map-credit').style.bottom=wide?'':(h+4)+'px';
  $('grab').setAttribute('aria-expanded',String(name!=='peek'));map.setPad(wide?{top:20,bottom:20,left:430,right:0}:{top:Math.min(top,H*.4),bottom:Math.min(h,H*.66),left:0,right:0});$('crosshair').style.top=wide?'50%':((Math.min(top,H*.4)+H-Math.min(h,H*.66))/2)+'px';$('crosshair').style.left=wide?'calc(50% + 215px)':'50%';}
@@ -156,15 +180,19 @@ function eventCard(){
  if(!gcal.available()||!gcal.connected())return null;
  if(!gcal.signedIn()){events=null;return button('event tap',connectCalendar,icon('calendar'),el('span','row-text',el('strong','','Check my next event'),el('small','','Google needs a quick sign-in again')));}
  if(calendarError&&!events)return button('event tap',()=>loadCalendar(true),icon('calendar'),el('span','row-text',el('strong','','Your calendar couldn’t load'),el('small','','Tap to try again')));
- const e=gcal.nextEvent(events);return e?eventRow(e):null;
+ if(!events)return button('event tap quiet',()=>loadCalendar(true),icon('calendar'),el('span','row-text',el('strong','','Checking your calendar…')));
+ const list=gcal.upNext(events);if(list.length)return list[0].where?eventRow(list[0]):findRow(list[0],t=>{openSearch('to');const box=$('search').querySelector('input');box.value=t;box.dispatchEvent(new Event('input'));});
+ const later=events.find(e=>e.at>Date.now());
+ return button('event tap quiet',()=>{toast('Checking your calendar…');loadCalendar(true);},icon('calendar'),el('span','row-text',el('strong','',later?'Next: '+later.title:'Nothing coming up on your calendar'),el('small','',later?clock(later.at)+' · No address, so no directions':'Checked the next 12 hours')));
 }
 const eventTime=e=>{const m=Math.round((e.at-Date.now())/60000);return m>90?clock(e.at):m>0?'In '+mins(m)+', at '+clock(e.at):'Started at '+clock(e.at);};
+const findRow=(e,find)=>button('event tap',()=>find(e.title),icon('calendar'),el('span','row-text',el('strong','',e.title),el('small','',eventTime(e)+' · No address. Tap to search the name')),el('span','event-go','Find'));
 const eventRow=e=>button('event tap',()=>goToText(e.where,{title:e.title,at:e.at}),icon('calendar'),el('span','row-text',el('strong','',e.title),el('small','',eventTime(e)+' · '+e.where.replace(/\s+/g,' '))),el('span','event-go','Go'));
 // Shown first when you search for a destination: what's on your calendar next.
 function eventSuggestions(find){
- if(!gcal.available())return [];if(!gcal.connected())return [];if(!gcal.signedIn()||calendarError&&!events)return [eventCard()];if(!events)return [note('Checking your calendar…')];
- const list=gcal.upNext(events),out=list.slice(0,3).map(e=>e.where?eventRow(e):button('event tap',()=>find(e.title),icon('calendar'),el('span','row-text',el('strong','',e.title),el('small','',eventTime(e)+' · No address. Tap to search the name')),el('span','event-go','Find')));
- return out.length?[el('h2','','From your calendar'),...out]:[note('Nothing with a place on your calendar in the next 12 hours.')];
+ if(!gcal.available())return [];if(!gcal.connected())return [];if(!gcal.signedIn()||calendarError&&!events)return [eventCard()];if(!events)return [eventCard()];
+ const list=gcal.upNext(events),out=list.slice(0,3).map(e=>e.where?eventRow(e):findRow(e,find));
+ return out.length?[el('h2','','From your calendar'),...out]:[eventCard()];
 }
 function drawHome(){
  const quick=el('div','quick');
@@ -184,7 +212,7 @@ function drawHome(){
    if(near.note)list.append(note(near.note));if(city==='sf')list.append(note('Times are from the published timetable.'+endsSoon));
   }else if(nearError)list.append(note('Departures couldn’t load.'),button('text',loadNear,'Try again'));else list.append(skeleton());
  }
- const card=eventCard();fill(...(card?[card]:[]),quick,list);
+ fill(...[resumeCard(),eventCard()].filter(Boolean),quick,list);
 }
 function nearRow(r){const [first,...later]=r.times;
  const b=button('dep',()=>openStop({name:r.stop,xy:r.xy,stopId:r.stopId,kind:r.kind}),el('span','dep-main',lineChip(r),el('strong','','to '+(r.toward||'end of line')),el('small','',r.stop+' · '+Math.max(1,Math.ceil(r.distance*1.24/74))+' min walk')),el('span','dep-time'+(r.live?' is-live':''),el('strong','',until(first)),later.length?el('small','','then '+later.slice(0,2).map(t=>Math.max(1,minutesTo(t))).join(', ')):r.live?liveTag():null));return b;}
@@ -205,7 +233,7 @@ async function goToText(text,event=null){
  if(p.online){toast('That looks like an online meeting, not a place');return;}
  if(!p.xy&&!p.tries.length){toast(event?'That calendar event has no address':'Nothing to look up there');return;}
  const fits=p.xy&&Object.keys(cities).find(c=>inside(p.xy,c)),target=fits||p.city;if(p.xy&&!fits){toast('That place is outside the cities this app covers');return;}
- if(target&&target!==city){cityChosen=true;setCity(target);}else if(screen!=='home'){history.pushState({s:'home'},'');show('home');}
+ if(target&&target!==city){cityChosen=true;setCity(target);}else if(screen!=='home'){history.pushState({s:'home',d:deep()+1},'');show('home');}
  const c=city,done=x=>{directions({...x,event});};
  if(p.xy){done({label:p.name||'Shared location',sub:'From your link',xy:p.xy});return;}
  toast('Looking up the address…');
@@ -266,7 +294,7 @@ function choose(p){
  go('routes',true);
 }
 let cameFromRoutes=false;
-function directions(p){remember(p);to=p;from=null;when=null;result=null;if(!cities[city].engine){place={...p,name:p.label};go('place');}else go('routes');}
+function directions(p){paused=null;remember(p);to=p;from=null;when=null;result=null;if(!cities[city].engine){place={...p,name:p.label};go('place');}else go('routes');}
 function editEnd(which){cameFromRoutes=true;openSearch(which);}
 function enterPick(){
  map.setRoute(null);map.setPath(null);map.setFocus([]);map.setPin(null);const what=saveAs?(saveAs==='home'?'Home':'Office'):side==='from'?'starting point':'destination';
@@ -489,13 +517,13 @@ function setCity(c){
 }
 $('zoom-in').onclick=()=>map.zoom(1.6);$('zoom-out').onclick=()=>map.zoom(1/1.6);
 $('locate').onclick=async()=>{askCompass();if(guide&&here()){guide.follow=true;map.moveTo(here().xy,1.7);return;}if(here()){map.near(here().xy);return;}toast('Finding your location…');await needLocation();if(here())map.near(here().xy);else toast(geoMessage());if(screen==='home')drawHome();};
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){stopWatch();return;}if(store.get('geo'))locate();checkVersion();loadCalendar();if(screen==='home')loadNear();if(screen==='routes'||screen==='trip')runPlan();if(screen==='guide'){const g=guide;navigator.wakeLock?.request('screen').then(l=>{if(guide===g)g.lock=l;else l.release();}).catch(()=>{});}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){stopWatch();return;}const reset=reopen();if(store.get('geo'))locate();checkVersion();loadCalendar();if(screen==='home'&&!reset)loadNear();if(screen==='routes'||screen==='trip')runPlan();});
 // A phone can keep an app open for days, so check for a new version whenever it's opened and load it from the home screen.
 let newer=false,checked=0;
 async function checkVersion(){if(Date.now()-checked<60000)return;checked=Date.now();try{const mine=new URL(import.meta.url).searchParams.get('v'),v=(await (await fetch('/',{cache:'no-store'})).text()).match(/app\.js\?v=(\d+)/)?.[1];if(!v||!mine||+v<=+mine||sessionStorage.getItem('nextstop.updated')===v)return;newer=v;useNewer();}catch{}}
-function useNewer(){if(!newer||screen!=='home'||$('menu').open)return;sessionStorage.setItem('nextstop.updated',newer);location.reload();}
-history.replaceState({s:'home'},'');setCity(city);loadCalendar(true);if(!launch)checkVersion();
+function useNewer(){if(!newer||pausedTrip()||screen!=='home'||$('menu').open)return;sessionStorage.setItem('nextstop.updated',newer);location.reload();}
+history.replaceState({s:'home',d:0},'');setCity(city);loadCalendar(true);if(!launch)checkVersion();
 if(signedBack)toast({ok:'Google Calendar connected',denied:'Calendar access wasn’t allowed, so nothing changed',expired:'That sign-in timed out. Please try again.',failed:'Google sign-in didn’t work. Please try again.'}[signedBack]);
-function openLaunch(){if(!launch)return;const l=launch;launch=null;goToText(l.text,{title:l.title,at:l.at});}
-addEventListener('hashchange',()=>{readLaunch();if(location.hash)history.replaceState({s:'home'},'',location.pathname+location.search);openLaunch();});openLaunch();
+function openLaunch(){if(!launch)return;launchedAt=Date.now();const l=launch;launch=null;goToText(l.text,{title:l.title,at:l.at});}
+addEventListener('hashchange',()=>{readLaunch();if(location.hash)history.replaceState({s:'home',d:0},'',location.pathname+location.search);openLaunch();});openLaunch();
 if(store.get('geo'))locate();else navigator.permissions?.query({name:'geolocation'}).then(p=>{if(p.state==='granted')locate();}).catch(()=>{});
