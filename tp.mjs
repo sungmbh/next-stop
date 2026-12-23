@@ -93,18 +93,21 @@ function departures(graph,leg,part,earliest){
 function shownTime(parts,delta){const t=(Math.round(parts.minutes+delta)+1440)%1440;return `${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;}
 function railRide(graph,ids,i,j){let sum=0;for(let x=i;x<j;x++){const a=ids[x],b=ids[x+1],official=graph.ride?.[a+'|'+b];sum+=Number.isFinite(official)?official:Math.max(75,distance(graph.stops[a].slice(1,3),graph.stops[b].slice(1,3))*0.10+37);}return sum/60;}
 function railLeg(graph,p,i,j){return {route:p[0],dir:p[1],from:p[2][i],to:p[2][j],end:p[2].at(-1),ride:railRide(graph,p[2],i,j),mode:'rail',stopsRidden:j-i};}
-function railOptions(graph,a,b,now,far=0){
-const o=nearby(graph.stops,a,far||1150),d=nearby(graph.stops,b,far||1050),stop=graph.stops,part=tpParts(now),choices=new Map(),transfers=graph.transfer||{};
+const onFoot=m=>new Map([...m].map(([id,d])=>[id,walkMinutes(d)]));
+const railOptions=(graph,a,b,now,far=0)=>railSearch(graph,onFoot(nearby(graph.stops,a,far||1150)),onFoot(nearby(graph.stops,b,far||1050)),now);
+// o and d: how many minutes each station is from the start and from the end.
+function railSearch(graph,o,d,now){
+const stop=graph.stops,part=tpParts(now),choices=new Map(),transfers=graph.transfer||{};
 const leg=(p,i,j)=>railLeg(graph,p,i,j);
-function save(legs,approach,exit){
+function save(legs,walkIn,walkOut){
  const k=legs.map(t=>t.route.split('-')[0]+t.dir).join('/')+'|'+stop[legs[0].from][0]+'|'+stop[legs.at(-1).to][0];
- const walkIn=walkMinutes(approach),walkOut=walkMinutes(exit),access=1.5;const first=departures(graph,legs[0],part,walkIn+access), depart=first[0];
+ const access=1.5;const first=departures(graph,legs[0],part,walkIn+access), depart=first[0];
  let total=null,ride=legs.reduce((v,l)=>v+l.ride,0),change=0,transferWalk=0,wait=null,secondDeparture=null;
  if(depart!==undefined){wait=depart-walkIn;let arrive=depart+legs[0].ride;
   if(legs.length===2){const inside=(transfers[legs[1].from]||transfers[legs[0].to]||4);transferWalk=inside;const onward=departures(graph,legs[1],part,arrive+inside+0.75)[0];if(onward!==undefined){secondDeparture=onward;change=onward-arrive;arrive=onward+legs[1].ride;}else arrive=null;}
   if(arrive!==null)total=arrive+walkOut;
  }
- const x={legs,approach,exit,walkIn,walkOut,wait,ride,change,transferWalk,depart,secondDeparture,total,mode:'rail',rank:total??(1000+walkIn+ride+walkOut+(legs.length-1)*8),schedule:first.slice(0,3).map(v=>shownTime(part,v))};
+ const x={legs,walkIn,walkOut,wait,ride,change,transferWalk,depart,secondDeparture,total,mode:'rail',rank:total??(1000+walkIn+ride+walkOut+(legs.length-1)*8),schedule:first.slice(0,3).map(v=>shownTime(part,v))};
  const old=choices.get(k);if(!old||x.rank<old.rank)choices.set(k,x);
 }
 for(const p of graph.paths){const seq=p[2];for(let i=0;i<seq.length-1;i++){const approach=o.get(seq[i]);if(approach===undefined)continue;
@@ -231,6 +234,12 @@ export async function plan(from,to,modes,when=null){
  const all=[...bus,...rail,...mixed.slice(0,80),...two];
  return {now:now.getTime(),trips:all.filter(x=>Number.isFinite(x.total)).map(x=>view(g,x,now,live)),untimed:[...(live?[]:bus),...rail].filter(x=>!Number.isFinite(x.total)).slice(0,6).map(x=>view(g,x,now)),
   note:modes.has('bus')&&when?'Live bus times only cover right now, so buses can’t be timed for a later trip. MRT is from the timetable.':modes.has('bus')&&!live?'Live bus times aren’t coming through right now, so buses are listed without times.':''};
+}
+// For trips that reach or leave the MRT by bike: the stations around a point, and the trains between two sets of stations.
+export async function stationsNear(xy,max){const g=await graph();return [...nearby(g.rail.stops,xy,max)].map(([id,m])=>({id,m,name:g.rail.stops[id][0],xy:g.rail.stops[id].slice(1,3),walk:walkMinutes(m)}));}
+export async function trains(into,out,now){
+ const g=await graph(),part=tpParts(now);return railSearch(g.rail,into,out,now).filter(x=>Number.isFinite(x.total)).map(x=>({from:x.legs[0].from,to:x.legs.at(-1).to,total:x.total,changes:x.legs.length-1,lines:x.legs.map(l=>lineKey(l.route)).join(),
+  view(){const v=view(g,x,now);v.legs.forEach((l,i)=>{const from=(i?x.secondDeparture:x.depart)-.01;l.lines=[{name:l.name,toward:l.toward,times:departures(g.rail,x.legs[i],part,from).slice(0,5).map(t=>({at:now.getTime()+t*60000,est:false}))}];});return v;}}));
 }
 export async function findStops(raw){
  await graph();const phrase=simplify(raw),words=tokens(raw);if(phrase.length<2)return [];

@@ -93,6 +93,11 @@ refreshes, and don't search it while someone is still typing outside Worldwide m
 
 `street.mjs` gets walking, cycling and driving routes from Transitous too. Ask for
 one only when the owner opens that tab or leaves the route, never in a timer.
+`mix.mjs` plans YouBike plus MRT trips in and around Taipei. A ride is a normal leg
+with `kind:'bike'`, and the trip has `bike:true`. It does a rough pass first, then
+asks for live counts only where they matter, and looks up at most three trips'
+street routes online (kept per pair of racks), so keep it light.
+
 `bikes.mjs` asks YouBike's own service for live counts, at most 20 stations per
 request and only when they're on screen. The service isn't documented, so it can
 change; Taipei City's feed is the backup. `poi-bikes.bin` is the station list,

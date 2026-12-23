@@ -23,12 +23,14 @@ export async function refresh(ids,max=OLD){
 }
 export const isOld=(ids,max=OLD)=>ids.some(id=>stale(id,max));
 export const current=id=>{const s=known.get(id),c=counts.get(id);return s&&c?{...s,...c}:null;};
-// The open stations nearest to each of these spots, with live counts.
+// The stations nearest to each of these spots, without counts.
+export async function nearest(spots,reach,each=10){known=await load();const all=[...known.values()];return spots.map(xy=>all.map(s=>({...s,m:apart(s.xy,xy)})).filter(s=>s.m<=reach).sort((a,b)=>a.m-b.m).slice(0,each));}
+// The same, only open ones, with live counts.
 export async function around(spots,reach,each=10){
- known=await load();const near=spots.map(xy=>[...known.values()].map(s=>({...s,m:apart(s.xy,xy)})).filter(s=>s.m<=reach).sort((a,b)=>a.m-b.m).slice(0,each));
+ const near=await nearest(spots,reach,each);
  await refresh(near.flat().map(s=>s.id));return near.map(l=>l.map(s=>({...s,...counts.get(s.id)})).filter(s=>s.open));
 }
-const FOOT=1.24/74,RIDE=1.25/230;
+export const FOOT=1.24/74,RIDE=1.25/230;
 // Each area has its own fleet. Taipei and New Taipei work as one.
 export const area=id=>id.slice(0,4).replace('5002','5001');
 // The quickest pair of stations: one with a bike near the start, one with an empty dock near the end.
