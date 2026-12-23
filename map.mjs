@@ -11,13 +11,13 @@ const areaCache=new Map();
 function loadAreas(city){if(!areaCache.has(city))areaCache.set(city,fetch('/poi-areas-'+city+'.bin?v=1').then(r=>{if(!r.ok)throw Error();return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(d=>d.areas.map(([k,rings])=>{let a=Infinity,b=Infinity,c=-Infinity,e=-Infinity;const o=rings[0];for(let i=0;i<o.length;i+=2){a=Math.min(a,o[i]);c=Math.max(c,o[i]);b=Math.min(b,o[i+1]);e=Math.max(e,o[i+1]);}return {k,rings,a,b,c,d:e};})).catch(()=>{areaCache.delete(city);return [];}));return areaCache.get(city);}
 const fills=['#fbe7b2','#ffffff','#ffffff','#ffffff','#a9d6e8','#c3cac9'],edges=['#e3cc8f','#d3d9d4','#dde2dd','#e4e8e4'],widths=[4.5,3.5,2.5,1.3,3,1.4];
 export function createMap(canvas,{onTap,onMove}){
- let center=[25.04,121.534],scale=.09,data=null,failed=false,city='tp',stops=[],me=null,pin=null,route=null,lines=[],focus=[],path=null,areas=[],frame=0,pad={top:90,bottom:200,left:0,right:0},glide=0;
+ let center=[25.04,121.534],scale=.09,data=null,failed=false,city='tp',stops=[],me=null,pin=null,route=null,lines=[],focus=[],path=null,guide=null,heading=null,areas=[],frame=0,pad={top:90,bottom:200,left:0,right:0},glide=0;
  const cos=()=>Math.cos(center[0]*deg);
  // The point that counts as the middle is the middle of the part not covered by panels.
  const middle=()=>[(pad.left+canvas.clientWidth-pad.right)/2,(pad.top+canvas.clientHeight-pad.bottom)/2];
  const toScreen=(la,lo)=>{const [mx,my]=middle();return [(lo-center[1])*E*scale*cos()+mx,(center[0]-la)*E*scale+my];};
  const toPoint=(x,y)=>{const [mx,my]=middle();return [center[0]-(y-my)/(E*scale),center[1]+(x-mx)/(E*scale*cos())];};
- const clampScale=v=>Math.min(2.5,Math.max(.012,v));
+ const clampScale=v=>Math.min(4,Math.max(.012,v));
  function clamp(){if(!data)return;const [w,s,e,n]=data.bounds;center=[Math.max(s,Math.min(n,center[0])),Math.max(w,Math.min(e,center[1]))];}
  function soon(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
  function dot(c,xy,r,fill,ring,w=2){const [x,y]=toScreen(...xy);c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=fill;c.fill();if(ring){c.strokeStyle=ring;c.lineWidth=w;c.stroke();}return [x,y];}
@@ -29,7 +29,7 @@ export function createMap(canvas,{onTap,onMove}){
  // Names are placed most important first; any that would overlap are skipped.
  function tag(c,taken,text,x,y0,bold,sub,must){c.font=(bold?'700 13px':'600 11.5px')+' system-ui';const w=Math.max(c.measureText(text).width,sub?c.measureText(sub).width:0),h=sub?30:16,W=canvas.clientWidth;for(const strict of must?[true,false]:[true])for(const [sx,sy] of [[1,0],[-1,0],...(must?[[0,-1],[0,1]]:[])]){const lx=sx?sx>0?x+13:x-13-w:x-w/2,y=y0+sy*(h/2+13);if(lx<4||lx+w>W-4||y-h/2<pad.top||y+h/2>canvas.clientHeight-pad.bottom)continue;if(taken.some(b=>(strict||b[4])&&lx<b[2]&&lx+w>b[0]&&y-h/2<b[3]&&y+h/2>b[1]))continue;taken.push([lx-4,y-h/2-2,lx+w+4,y+h/2+2,true]);c.textAlign='left';c.textBaseline='middle';c.lineJoin='round';c.strokeStyle='#fffffff2';c.lineWidth=4;const ty=sub?y-7:y;c.strokeText(text,lx,ty);c.fillStyle=bold?'#0b2e25':'#35564a';c.fillText(text,lx,ty);if(sub){c.font='600 11.5px system-ui';c.strokeText(sub,lx,y+8);c.fillStyle='#0b6b4f';c.fillText(sub,lx,y+8);}return true;}return false;}
  function drawStops(c,taken){
-  const shown=visible(),near=new Set(focus.map(f=>f.key));
+  const shown=guide?visible().filter(s=>s.rail):visible(),near=new Set(focus.map(f=>f.key));
   for(const f of focus){const [x,y]=toScreen(...f.xy);taken.push([x-12,y-12,x+12,y+12]);}
   for(const s of shown){if(s.rail||near.has(s.key))continue;const [x,y]=toScreen(...s.xy);if(scale<.3)dot(c,s.xy,2.6,'#7fa396','#fff',1);else busSign(c,x,y,scale<.5?6.5:8,false);}
   for(const s of shown){if(!s.rail||near.has(s.key))continue;const [x,y]=toScreen(...s.xy);station(c,x,y,scale<.09?4:scale<.2?5.5:7.5,s.colors);}
@@ -50,10 +50,10 @@ export function createMap(canvas,{onTap,onMove}){
     const width=widths[k]*(scale<.05?.5:scale<.085?.72:scale>.3?1.6:1);c.beginPath();
     for(const p of ways){if(p.c<w0*E||p.a>e0*E||p.d<s0*E||p.b>n0*E)continue;const q=p.coords;for(let i=0;i<q.length;i+=2){const [x,y]=toScreen(q[i+1]/E,q[i]/E);i?c.lineTo(x,y):c.moveTo(x,y);}if(p.label&&(k<2&&scale>.05||scale>.2))labels.push(p);}
     if(k<=3){c.strokeStyle=edges[k];c.lineWidth=width+1.4;c.stroke();}c.strokeStyle=fills[k];c.lineWidth=width;c.stroke();}
-   if(!route){drawLines(c);drawPath(c);const taken=[];
+   if(!route){drawLines(c);drawPath(c);const taken=[];if(guide){drawGuide(c);for(let i=1;i<guide.points.length;i++){const [x,y]=toScreen(...guide.points[i]);taken.push([x-7,y-7,x+7,y+7]);}}
     if(me){const [x,y]=toScreen(...me.xy);taken.push([x-12,y-12,x+12,y+12]);}
     if(path)for(let i=1;i<path.length;i++){const [ax,ay]=toScreen(...path[i-1]),[bx,by]=toScreen(...path[i]),n=Math.min(60,Math.ceil(Math.hypot(bx-ax,by-ay)/12)||1);for(let k=0;k<=n;k++){const x=ax+(bx-ax)*k/n,y=ay+(by-ay)*k/n;taken.push([x-5,y-5,x+5,y+5]);}}
-    drawStops(c,taken);const used=new Set();c.font='10.5px system-ui';c.textAlign='center';c.textBaseline='middle';
+    if(guide)drawExits(c,taken);drawStops(c,taken);if(guide)drawExits(c,taken);const used=new Set();c.font='10.5px system-ui';c.textAlign='center';c.textBaseline='middle';
     for(const p of labels.sort((a,b)=>a.k-b.k)){if(used.has(p.label))continue;const i=Math.floor(p.coords.length/4)*2,[x,y]=toScreen(p.coords[i+1]/E,p.coords[i]/E),w=Math.min(130,c.measureText(p.label).width)+6;if(x-w/2<3||x+w/2>W-3||y<pad.top||y>H-pad.bottom||taken.some(b=>x-w/2<b[2]&&x+w/2>b[0]&&y-9<b[3]&&y+9>b[1]))continue;used.add(p.label);taken.push([x-w/2-6,y-13,x+w/2+6,y+13]);c.strokeStyle='#ffffffe6';c.lineWidth=3;c.strokeText(p.label,x,y,w-5);c.fillStyle='#7b8982';c.fillText(p.label,x,y,w-5);if(used.size>9)break;}}
   }else{c.fillStyle='#4a6156';c.font='14px system-ui';c.textAlign='center';const [x,y]=middle();c.fillText(failed?'The map couldn’t load. Search still works.':'Loading map…',x,y);}
   if(route){
@@ -62,10 +62,14 @@ export function createMap(canvas,{onTap,onMove}){
     else{c.strokeStyle='#fff';c.lineWidth=9;c.stroke();c.strokeStyle=seg.color;c.lineWidth=6;c.stroke();if(scale>.06)for(const p of seg.points)dot(c,p,2.2,'#fff');}}
    for(const seg of route)if(!seg.walk){dot(c,seg.points[0],6,'#fff',seg.color,3);dot(c,seg.points.at(-1),6,'#fff',seg.color,3);}
   }
-  if(me){if(me.acc>40){const [x,y]=toScreen(...me.xy);c.beginPath();c.arc(x,y,Math.min(400,me.acc/111195*E*scale),0,7);c.fillStyle='#2f7bf61f';c.fill();}dot(c,me.xy,8,'#2f7bf6','#fff',3);}
+  drawFacing(c);if(me){if(me.acc>40){const [x,y]=toScreen(...me.xy);c.beginPath();c.arc(x,y,Math.min(400,me.acc/111195*E*scale),0,7);c.fillStyle='#2f7bf61f';c.fill();}dot(c,me.xy,8,'#2f7bf6','#fff',3);}
   if(pin){const [x,y]=toScreen(...pin);c.beginPath();c.moveTo(x,y);c.bezierCurveTo(x-4,y-9,x-12,y-14,x-12,y-23);c.arc(x,y-23,12,Math.PI,0);c.bezierCurveTo(x+12,y-14,x+4,y-9,x,y);c.fillStyle='#d4472a';c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.stroke();c.beginPath();c.arc(x,y-23,4.5,0,7);c.fillStyle='#fff';c.fill();}
  }
  function drawPath(c){if(path){c.beginPath();path.forEach((p,i)=>{const [x,y]=toScreen(...p);i?c.lineTo(x,y):c.moveTo(x,y);});c.strokeStyle='#fff';c.lineWidth=9;c.stroke();c.setLineDash([1,10]);c.strokeStyle='#2f7bf6';c.lineWidth=6;c.stroke();c.setLineDash([]);}}
+ // Walking guide: a solid line with the part already walked in grey, turns marked, and station exits numbered.
+ function drawGuide(c){const line=(pts,color,w)=>{c.beginPath();pts.forEach((p,i)=>{const [x,y]=toScreen(...p);i?c.lineTo(x,y):c.moveTo(x,y);});c.strokeStyle=color;c.lineWidth=w;c.stroke();};line(guide.points,'#fff',13);line(guide.points,'#2f7bf6',8);if(guide.walked?.length>1)line(guide.walked,'#9db4c9',8);for(const t of guide.turns)dot(c,t,3.6,'#fff');}
+ function drawExits(c,taken){if(scale<.35)return;for(const x of guide.exits){const [a,b]=toScreen(...x.xy),t=x.number,r=x.use?14:10;if(!t&&!x.use)continue;c.font='800 '+(x.use?14:11)+'px system-ui';const w=Math.max(r,c.measureText(t||'Exit').width/2+6);box(c,a-w,b-r,w*2,r*2,5);c.fillStyle=x.use?'#ffd21f':'#fff3b8';c.fill();c.strokeStyle=x.use?'#0b2e25':'#8a7a2a';c.lineWidth=x.use?2.5:1;c.stroke();c.fillStyle='#0b2e25';c.textAlign='center';c.textBaseline='middle';c.fillText(t||'Exit',a,b+.5);taken.push([a-w,b-r,a+w,b+r]);}}
+ function drawFacing(c){if(!me||heading===null)return;const [x,y]=toScreen(...me.xy),a=heading*deg-Math.PI/2,g=c.createRadialGradient(x,y,6,x,y,52);g.addColorStop(0,'#2f7bf6b0');g.addColorStop(1,'#2f7bf600');c.beginPath();c.moveTo(x,y);c.arc(x,y,52,a-.5,a+.5);c.closePath();c.fillStyle=g;c.fill();}
  function visible(){const [n,w]=toPoint(-8,-8),[s,e]=toPoint(canvas.clientWidth+8,canvas.clientHeight+8);if(scale<.03)return [];return stops.filter(p=>(p.rail||scale>=.2)&&(p.rail||(scale>=.6?!p.group:!p.single))&&p.xy[0]<n&&p.xy[0]>s&&p.xy[1]>w&&p.xy[1]<e);}
  function moveTo(xy,to=scale,animate=true){cancelAnimationFrame(glide);const a=center.slice(),z=scale;to=clampScale(to);if(!animate||matchMedia('(prefers-reduced-motion: reduce)').matches){center=xy.slice();scale=to;clamp();soon();return;}const t0=performance.now();const tick=t=>{const f=Math.min(1,(t-t0)/280),k=1-(1-f)**3;center=[a[0]+(xy[0]-a[0])*k,a[1]+(xy[1]-a[1])*k];scale=z*(to/z)**k;draw();if(f<1)glide=requestAnimationFrame(tick);};glide=requestAnimationFrame(tick);}
  const pointers=new Map();let old={},moved=false;const at=e=>{const r=canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];};
@@ -81,10 +85,10 @@ export function createMap(canvas,{onTap,onMove}){
  canvas.onkeydown=e=>{const a={ArrowUp:[1,0],ArrowDown:[-1,0],ArrowRight:[0,1],ArrowLeft:[0,-1]}[e.key];if(a){e.preventDefault();center=[center[0]+a[0]*50/(scale*E),center[1]+a[1]*50/(scale*E*cos())];clamp();soon();onMove?.();}if(e.key==='+'||e.key==='=')moveTo(center,scale*1.5);if(e.key==='-')moveTo(center,scale/1.5);if(e.key==='Enter'){e.preventDefault();onTap?.(null,center.slice());}};
  new ResizeObserver(soon).observe(canvas);
  return {
-  async setCity(next,start){city=next;data=null;failed=false;stops=[];lines=[];focus=[];areas=[];pin=route=me=path=null;center=start.slice();scale=.14;soon();loadAreas(next).then(a=>{if(city===next){areas=a;soon();}});try{const got=await loadMap(next);if(city===next){data=got;soon();}}catch{if(city===next){failed=true;soon();}}},
-  setStops(list){stops=list;soon();},setLines(list){lines=list;soon();},setFocus(list){focus=list;soon();},setPath(p){path=p;soon();},setMe(xy,acc){me=xy?{xy,acc}:null;soon();},setPin(xy){pin=xy;soon();},setRoute(r){route=r;soon();},setPad(p){pad={...pad,...p};soon();},
+  async setCity(next,start){city=next;data=null;failed=false;stops=[];lines=[];focus=[];areas=[];pin=route=me=path=guide=heading=null;center=start.slice();scale=.14;soon();loadAreas(next).then(a=>{if(city===next){areas=a;soon();}});try{const got=await loadMap(next);if(city===next){data=got;soon();}}catch{if(city===next){failed=true;soon();}}},
+  setStops(list){stops=list;soon();},setLines(list){lines=list;soon();},setFocus(list){focus=list;soon();},setPath(p){path=p;soon();},setMe(xy,acc){me=xy?{xy,acc}:null;soon();},setPin(xy){pin=xy;soon();},setRoute(r){route=r;soon();},setGuide(g){guide=g;if(!g)heading=null;soon();},setHeading(h){heading=h;soon();},setPad(p){pad={...pad,...p};soon();},
   center:()=>center.slice(),moveTo,near:xy=>moveTo(xy,Math.max(scale,.33)),zoom:f=>moveTo(center,scale*f),
   covers:xy=>!data||(xy[0]>=data.bounds[1]&&xy[0]<=data.bounds[3]&&xy[1]>=data.bounds[0]&&xy[1]<=data.bounds[2]),
-  fit(points){const la=points.map(p=>p[0]),lo=points.map(p=>p[1]),a=[Math.min(...la),Math.max(...la)],b=[Math.min(...lo),Math.max(...lo)],mid=[(a[0]+a[1])/2,(b[0]+b[1])/2],w=Math.max(80,canvas.clientWidth-pad.left-pad.right-60),h=Math.max(60,canvas.clientHeight-pad.top-pad.bottom-60);moveTo(mid,Math.min(.8,w/Math.max(1,(b[1]-b[0])*E*Math.cos(mid[0]*deg)),h/Math.max(1,(a[1]-a[0])*E)));}
+  fit(points,max=.8){const la=points.map(p=>p[0]),lo=points.map(p=>p[1]),a=[Math.min(...la),Math.max(...la)],b=[Math.min(...lo),Math.max(...lo)],mid=[(a[0]+a[1])/2,(b[0]+b[1])/2],edge=guide?116:60,w=Math.max(80,canvas.clientWidth-pad.left-pad.right-edge),h=Math.max(60,canvas.clientHeight-pad.top-pad.bottom-(guide?84:60));moveTo(mid,Math.min(max,w/Math.max(1,(b[1]-b[0])*E*Math.cos(mid[0]*deg)),h/Math.max(1,(a[1]-a[0])*E)));}
  };
 }
