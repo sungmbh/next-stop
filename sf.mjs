@@ -1,12 +1,12 @@
 // San Francisco engine: Muni and BART timetables, routing and departures. No screen code here.
-import {optionsForSF} from './rank.mjs?v=12';
+import {optionsForSF} from './rank.mjs?v=13';
 import {sfRouteMode,sfLegType} from './entry.mjs?v=12';
 import {timetableFeed,serviceDays,runs} from './sf-schedule.mjs';
 let indexesJob,worker,serial=0;
 const pending=new Map();
 function planSF(indexes,when,origin,destination,modes){
  if(!globalThis.Worker)return Promise.resolve(optionsForSF(indexes.map(x=>({...x,feed:timetableFeed(x.index,when)})),origin,destination,when,x=>modes.includes(sfRouteMode(x))));
- if(!worker){worker=new Worker(new URL('./sf-router-worker.mjs?v=12',import.meta.url),{type:'module'});worker.onmessage=e=>{const mark=pending.get(e.data.id);if(mark){pending.delete(e.data.id);clearTimeout(mark.timer);if(e.data.error)mark.error(Error('Route calculation failed'));else mark.done(e.data.trips);}};worker.onerror=()=>{for(const x of pending.values()){clearTimeout(x.timer);x.error(Error('Route calculation failed'));}pending.clear();worker.terminate();worker=null;};worker.postMessage({type:'init',indexes});}
+ if(!worker){worker=new Worker(new URL('./sf-router-worker.mjs?v=13',import.meta.url),{type:'module'});worker.onmessage=e=>{const mark=pending.get(e.data.id);if(mark){pending.delete(e.data.id);clearTimeout(mark.timer);if(e.data.error)mark.error(Error('Route calculation failed'));else mark.done(e.data.trips);}};worker.onerror=()=>{for(const x of pending.values()){clearTimeout(x.timer);x.error(Error('Route calculation failed'));}pending.clear();worker.terminate();worker=null;};worker.postMessage({type:'init',indexes});}
  return new Promise((done,error)=>{const id=++serial,timer=setTimeout(()=>{pending.delete(id);error(Error('Routing timed out'));},18000);pending.set(id,{done,error,timer});worker.postMessage({type:'plan',id,when,origin,destination,modes});});
 }
 async function indexes(){if(indexesJob)return indexesJob; indexesJob=Promise.all([['SF','sf-muni.bin'],['BA','sf-ba.bin']].map(async ([provider,url])=>{const r=await fetch('/'+url);if(!r.ok||!r.body)throw Error('Schedule unavailable');const i=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();return {provider,index:i};})).catch(e=>{indexesJob=null;throw e;});return indexesJob;}

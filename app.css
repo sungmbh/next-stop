@@ -84,3 +84,4 @@ h2{font-size:.95rem;margin:18px 0 6px;letter-spacing:-.01em}
 .early,.tardy{margin-left:auto;font-size:.82rem;padding:3px 9px;border-radius:7px;background:#e4eefc;color:#173f78}.tardy{background:#fbe4d8;color:#8a3410}
 .time{display:block;width:100%;margin:14px 0;min-height:52px;border:1px solid #b6c9bc;border-radius:12px;background:#fff;font-size:1.3rem;padding:0 14px}
 .help{margin:0 0 12px;padding-left:20px;font-size:.88rem;line-height:1.5;color:var(--muted)}.help li{margin:6px 0}#menu{overflow-y:auto}
+.missing{padding:12px 4px 24px}

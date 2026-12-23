@@ -1,21 +1,54 @@
 // Restaurants, cafés, shops and other named venues, searched on the device.
 import {places,crossStreet} from './entry.mjs?v=12';
 const cache=new Map();
-const norm=s=>String(s).normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/['’.]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-export function loadVenues(city){if(!cache.has(city))cache.set(city,fetch(`/poi-venues-${city}.bin?v=1`).then(r=>{if(!r.ok||!r.body)throw Error();return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(d=>{const names=d.names.split('\n'),english=d.english.split('\n');let la=0,lo=0;return names.map((name,i)=>{la+=d.lat[i];lo+=d.lon[i];const a=norm(name),b=english[i]?norm(english[i]):'';return {name,english:english[i],keys:b?[a,b]:[a],lat:la/1e5,lon:lo/1e5,kind:d.kinds[d.kind[i]]};});}).catch(e=>{cache.delete(city);throw e;}));return cache.get(city);}
-const words={coffee:['Café'],cafe:['Café'],cafes:['Café'],restaurants:['Restaurant'],food:['Restaurant','Fast food','Food court'],drinks:['Bar','Pub'],bars:['Bar','Pub'],drugstore:['Drugstore','Pharmacy'],pharmacy:['Pharmacy','Drugstore'],grocery:['Supermarket'],groceries:['Supermarket'],gym:['Gym'],hotels:['Hotel'],church:['Church'],doctor:['Doctor','Clinic'],bakery:['Bakery'],movies:['Cinema'],'餐廳':['Restaurant'],'咖啡':['Café'],'咖啡廳':['Café'],'藥局':['Pharmacy'],'便利商店':['Convenience store'],'超市':['Supermarket'],'飯店':['Hotel']};
+const fold=s=>s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/臺/g,'台').replace(/['’.]/g,'');
+const norm=s=>fold(String(s)).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+// Hundreds of thousands of names stay as one long text per file, which is quick to search and light on memory.
+const index=text=>{const hay='\n '+fold(text).replace(/[^\p{L}\p{N}\n]+/gu,' ').replace(/ ?\n ?/g,' \n ')+' \n';return index1(hay);};
+const index1=hay=>{const at=[];for(let i=hay.indexOf('\n');i>=0;i=hay.indexOf('\n',i+1))at.push(i);return {hay,at:Int32Array.from(at)};};
+// Words that start like w with one letter wrong, missing, extra or swapped after the first.
+const typo=w=>{const L='[^ \\n]',o=new Set();for(let i=1;i<w.length;i++){const a=w.slice(0,i),b=w.slice(i+1);o.add(a+L+b);o.add(a+b);o.add(a+L+w.slice(i));if(i<w.length-1)o.add(a+w[i+1]+w[i]+w.slice(i+2));}return new RegExp(' (?:'+[...o].join('|')+')','g');};
+const lineAt=(at,p)=>{let a=0,b=at.length-1;while(a<b){const m=(a+b+1)>>1;at[m]<=p?a=m:b=m-1;}return a;};
+const lineText=(x,i)=>x.hay.slice(x.at[i]+1,x.at[i+1]).trim();
+async function part(city,n){
+ const r=await fetch(`/poi-places-${city}-${n}.bin?v=1`);if(!r.ok||!r.body)throw Error();const d=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
+ const size=d.lat.length,lat=new Float64Array(size),lon=new Float64Array(size);let la=0,lo=0;for(let i=0;i<size;i++){lat[i]=(la+=d.lat[i])/1e5;lon[i]=(lo+=d.lon[i])/1e5;}
+ return {size,lat,lon,names:d.names.split('\n'),english:d.english.split('\n'),kind:d.kind,kinds:d.kinds,kindKeys:d.kinds.map(norm),weak:d.weak,text:[index(d.names),index(d.english)]};
+}
+// Restaurants, hotels and sights are in the first file; shops and services follow in the second.
+function files(city){if(!cache.has(city)){const x={done:[],first:null,all:null};const get=n=>part(city,n).then(p=>{x.done.push(p);return p;});x.first=get(1);x.all=Promise.all([x.first,get(2)]);x.all.catch(()=>cache.delete(city));cache.set(city,x);}return cache.get(city);}
+export const loadVenues=city=>files(city).all;
+const words={coffee:['Café','Coffee roastery'],cafe:['Café'],cafes:['Café'],restaurants:['Restaurant'],food:['Restaurant','Fast food','Food court'],drinks:['Bar','Pub'],bars:['Bar','Pub'],drugstore:['Drugstore','Pharmacy'],pharmacy:['Pharmacy','Drugstore'],grocery:['Supermarket'],groceries:['Supermarket'],gym:['Gym'],hotels:['Hotel'],church:['Church'],doctor:['Doctor','Clinic'],bakery:['Bakery'],movies:['Cinema'],'餐廳':['Restaurant'],'咖啡':['Café'],'咖啡廳':['Café'],'藥局':['Pharmacy'],'便利商店':['Convenience store'],'超市':['Supermarket'],'飯店':['Hotel']};
 const tier=(key,q,parts)=>key===q?0:key.startsWith(q)?(key[q.length]===' '?.4:1):(' '+key).includes(' '+q)?1.4:/\p{Script=Han}/u.test(q)&&key.includes(q)?1.6:parts.every(w=>(' '+key).includes(' '+w))?2:q.length>3&&key.includes(q)?3:Infinity;
 export const apart=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180));
+// One wrong, missing, extra or swapped letter, for a word that may still be half typed.
+function near1(a,b){
+ if(b.startsWith(a))return true;let i=0;while(i<a.length&&a[i]===b[i])i++;const x=a.slice(i),y=b.slice(i);
+ return y.slice(1).startsWith(x.slice(1))||y.startsWith(x.slice(1))||y.slice(1).startsWith(x)||x.length>1&&y.length>1&&x[0]===y[1]&&x[1]===y[0]&&y.slice(2).startsWith(x.slice(2));
+}
+function searchPart(p,q,parts,kinds,near,cost,loose){
+ const best=new Map(),keep=(i,t)=>{if(t<(best.get(i)??Infinity))best.set(i,t);},longest=parts.reduce((a,b)=>b.length>a.length?b:a,'');
+ for(const x of p.text){if(!loose){let last=-1;for(let at=x.hay.indexOf(longest);at>=0;at=x.hay.indexOf(longest,at+1)){const i=lineAt(x.at,at);if(i===last||i>=p.size)continue;last=i;const t=tier(lineText(x,i),q,parts);if(t<Infinity)keep(i,t);}continue;}
+  // Second try: ignore spaces ("dintaifung"), then forgive one typo in each longer word.
+  const tight=parts.join('');if(tight.length>3){x.tight??=index1(x.hay.replace(/ /g,''));for(let at=x.tight.hay.indexOf(tight);at>=0;at=x.tight.hay.indexOf(tight,at+1)){const i=lineAt(x.tight.at,at);if(i<p.size)keep(i,2.4);}}
+  if(longest.length>4)for(const m of x.hay.matchAll(typo(longest))){const i=lineAt(x.at,m.index);if(i>=p.size||best.has(i))continue;const w=lineText(x,i).split(' ');if(parts.every(a=>w.some(b=>a.length>3?b[0]===a[0]&&near1(a,b):b.startsWith(a))))keep(i,2.8);}}
+ if(!loose){const ids=new Map();p.kinds.forEach((k,i)=>{if(kinds.includes(k))ids.set(i,.35);else if(q.length>3&&(' '+p.kindKeys[i]).includes(' '+q))ids.set(i,p.kindKeys[i].startsWith(q)?.6:.9);});if(ids.size)for(let i=0;i<p.size;i++){const t=ids.get(p.kind[i]);if(t!==undefined&&!(best.get(i)<=1))keep(i,t);}}
+ const out=[];for(const [i,t] of best){const xy=[p.lat[i],p.lon[i]];out.push({i,t,cost:cost(t,xy)+(p.weak[i]==='1'?1:0)});}
+ return out.sort((a,b)=>a.cost-b.cost).slice(0,60).map(({i,t,cost})=>{const name=p.names[i],en=p.english[i],latin=en&&/\p{Script=Han}/u.test(name)&&!/\p{Script=Han}/u.test(q)&&!/\p{Script=Han}/u.test(en);return {label:latin?en:name,english:latin?name:en,xy:[p.lat[i],p.lon[i]],kind:'venue',type:p.kinds[p.kind[i]],match:t,cost};});
+}
 // Good name matches first, and the closest branch first when several match equally well.
 export async function findPlaces(city,raw,near,addressSearch){
  const q=norm(raw),parts=q.split(' ');if(q.length<1)return [];
- const [known,all]=await Promise.all([places(city,raw,addressSearch).catch(()=>null),loadVenues(city).catch(()=>null)]);if(!known&&!all)throw Error('Search unavailable');
+ const [known,all]=await Promise.all([places(city,raw,addressSearch).catch(()=>null),files(city).first.then(()=>files(city).done,()=>null)]);if(!known&&!all)throw Error('Search unavailable');
  const cost=(t,xy)=>t*2.2+Math.min(12,apart(xy,near)/1000)*.35,out=[];
  for(const p of known||[]){const xy=[p.lat,p.lon],street=p.kind==='address'||p.kind==='intersection';out.push({label:p.label,xy,kind:'pin',type:p.kind,address:p.address||'',cross:p.cross,match:street?(p.score<1?0:2):p.score,cost:street&&p.score<1?-1:cost(p.score+(p.kind==='address'?1:0),xy)});}
  const kinds=words[q]||[];
- for(const v of all||[]){let t=Infinity;for(const k of v.keys)t=Math.min(t,tier(k,q,parts));if(t>1&&(kinds.includes(v.kind)||q.length>3&&norm(v.kind).startsWith(q)))t=Math.min(t,kinds.includes(v.kind)?.35:.9);if(t===Infinity)continue;const xy=[v.lat,v.lon];const latin=v.english&&/\p{Script=Han}/u.test(v.name)&&!/\p{Script=Han}/u.test(q);out.push({label:latin?v.english:v.name,english:latin?v.name:v.english,xy,kind:'venue',type:v.kind,match:t,cost:cost(t,xy)});}
+ for(const p of all||[])out.push(...searchPart(p,q,parts,kinds,near,cost,false));
+ if(!/^\d/.test(q)&&!out.some(p=>p.match<=2))for(const p of all||[])out.push(...searchPart(p,q,parts,kinds,near,cost,true));
+ // "cheese board berkeley": the last word is often an area, so try once more without it.
+ if(!out.length&&parts.length>1&&!/^\d/.test(q))return (await findPlaces(city,parts.slice(0,-1).join(' '),near,addressSearch)).map(p=>({...p,match:Math.max(p.match,2)}));
  out.sort((a,b)=>a.cost-b.cost||a.label.length-b.label.length);const kept=[];
- for(const p of out){if(kept.some(k=>apart(k.xy,p.xy)<120&&(norm(k.label)===norm(p.label)||p.english&&norm(k.label)===norm(p.english)||k.english&&norm(k.english)===norm(p.label))))continue;kept.push(p);if(kept.length===14)break;}
+ for(const p of out){if(kept.some(k=>apart(k.xy,p.xy)<120&&(norm(k.label)===norm(p.label)||p.english&&norm(k.label)===norm(p.english)||k.english&&norm(k.english)===norm(p.label))))continue;kept.push(p);if(kept.length===20)break;}
  for(const p of kept){const by=p.kind==='venue'?await crossStreet(city,p.xy).catch(()=>null):p.cross;
   p.sub=p.kind==='venue'?[p.english,p.type,by&&'near '+by].filter(Boolean).join(' · '):p.type==='intersection'?'Intersection':[p.address!==p.label&&p.address,by&&'near '+by].filter(Boolean).join(' · ')||(p.type==='address'?'Address':'');p.away=apart(p.xy,near);}
  return kept;
