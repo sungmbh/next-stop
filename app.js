@@ -4,9 +4,9 @@ import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=13'
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=21';
 import {bindMic,stopDictation} from './entry.mjs?v=12';
-import {createMap} from './map.mjs?v=21';
-import * as tp from './tp.mjs?v=22';
-import * as globe from './globe.mjs?v=22';
+import {createMap} from './map.mjs?v=23';
+import * as tp from './tp.mjs?v=23';
+import * as globe from './globe.mjs?v=23';
 import * as sf from './sf.mjs?v=13';
 
 const $=id=>document.getElementById(id);
@@ -364,7 +364,7 @@ function ranked(){
 }
 function shape(t){const end=to.xy,a=result.a;if(t.walkOnly)return [{walk:true,points:[a,end]}];
  const w=(i,points,x)=>{const k=t.walks?.[i];return {walk:true,points:k?.points||points,...(k?.way?{way:k.way,streets:k.way.streets}:{}),taxi:!!k?.taxi,...x};};
- const s=[w(0,[a,t.legs[0].from.xy],{on:t.legs[0]})];t.legs.forEach((l,i)=>{if(i)s.push(w(i,[t.legs[i-1].to.xy,l.from.xy],{off:t.legs[i-1],on:l}));s.push({color:l.color,points:l.line||l.stops.map(x=>x.xy),traced:!!l.line,ends:[l.from.name,l.to.name]});});s.push(w(t.legs.length,[t.legs.at(-1).to.xy,end],{off:t.legs.at(-1)}));return s;}
+ const s=[w(0,[a,t.legs[0].from.xy],{on:t.legs[0]})];t.legs.forEach((l,i)=>{if(i)s.push(w(i,[t.legs[i-1].to.xy,l.from.xy],{off:t.legs[i-1],on:l}));s.push({color:l.color,points:l.line||l.stops.map(x=>x.xy),leg:l.way?l:null,dots:l.stops.map(x=>x.xy),ends:[l.from.name,l.to.name]});});s.push(w(t.legs.length,[t.legs.at(-1).to.xy,end],{off:t.legs.at(-1)}));return s;}
 const underground=l=>l?.kind==='rail'&&(city==='tp'||/station/i.test((l.from?.name||'')+(l.to?.name||''))||/^BART/.test(l.name));
 // Walks to and from stations use the street exit that makes the shortest walk.
 async function realWalk(c,x){
@@ -379,7 +379,7 @@ async function realWalk(c,x){
 let previewed='';
 // Straight walking lines are swapped for street-following ones as soon as they're worked out.
 const walks=new Map();
-async function streetWalks(t){const c=city,s=shape(t),k=signature(t);await Promise.all(s.filter(x=>x.walk&&!x.way).map(async x=>{const key=c+JSON.stringify([x.points[0],x.points.at(-1)].map(p=>p.map(v=>v.toFixed(5))));if(!walks.has(key)){if(walks.size>60)walks.clear();walks.set(key,await realWalk(c,x).catch(()=>null));}const w=walks.get(key);if(w){x.points=w.points;x.streets=w.streets;x.way=w;}}));if(c!==city||previewed!==k||!['routes','trip'].includes(screen))return;map.setRoute(s);if(screen==='trip'&&trip&&signature(trip)===k){trip.drawn=s;drawTrip();}}
+async function streetWalks(t){const c=city,s=shape(t),k=signature(t);await Promise.all([...s.filter(x=>x.leg).map(async x=>{x.points=await tp.traced(x.leg).catch(()=>null)||x.points;}),...s.filter(x=>x.walk&&!x.way).map(async x=>{const key=c+JSON.stringify([x.points[0],x.points.at(-1)].map(p=>p.map(v=>v.toFixed(5))));if(!walks.has(key)){if(walks.size>60)walks.clear();walks.set(key,await realWalk(c,x).catch(()=>null));}const w=walks.get(key);if(w){x.points=w.points;x.streets=w.streets;x.way=w;}})]);if(c!==city||previewed!==k||!['routes','trip'].includes(screen))return;map.setRoute(s);if(screen==='trip'&&trip&&signature(trip)===k){trip.drawn=s;drawTrip();}}
 function preview(t){previewed=t?signature(t):'';if(t)streetWalks(t);if(!t){map.setRoute(null);return;}const s=t.drawn||shape(t);map.setRoute(s);map.fit(s.flatMap(x=>x.points));}
 const onTime=t=>{const at=to.event?.at;if(!at)return null;const m=Math.floor((at-t.arrive)/60000);return el('span',m<0?'tardy':'early',m<0?mins(-m)+' late':m<1?'Just on time':mins(m)+' early');};
 function pickTime(){

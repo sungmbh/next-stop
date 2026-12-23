@@ -32,5 +32,5 @@ The code is under the [MIT License](LICENSE). The bundled data files (`*.bin`) a
 | Muni and BART timetables | [511.org](https://www.511.org/) |
 | San Francisco addresses and streets | [DataSF](https://data.sf.gov/) |
 | Taipei transit | [Taipei City open data](https://data.taipei/) |
-| Taiwan High Speed Rail timetable (`poi-hsr.bin`) | Ministry of Transportation and Communications, Taiwan, [TDX](https://tdx.transportdata.tw/), via [tdx-gtfs-mirror](https://github.com/jcanizalez/tdx-gtfs-mirror) |
+| Taiwan High Speed Rail timetable (`poi-hsr.bin`), Taipei bus and MRT paths (`poi-paths-tp.bin`) | Ministry of Transportation and Communications, Taiwan, [TDX](https://tdx.transportdata.tw/), via [tdx-gtfs-mirror](https://github.com/jcanizalez/tdx-gtfs-mirror) |
 | Worldwide trips | [Transitous and its sources](https://transitous.org/sources/) |
