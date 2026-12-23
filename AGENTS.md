@@ -90,3 +90,7 @@ comment for anyone to read. No personal details, keys or places.
 require that the app stays open source and non-commercial, shows its sources link
 and a contact link, and makes few requests. Keep those links, don't add automatic
 refreshes, and don't search it while someone is still typing outside Worldwide mode.
+
+`poi-hsr.bin` holds the high-speed rail timetable by weekday (read from the week
+of Dec 7-13, 2026). It doesn't update itself. Refresh it when THSR changes its
+timetable, then raise the `v=` on that file in `globe.mjs`.

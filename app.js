@@ -5,8 +5,8 @@ import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=21';
 import {bindMic,stopDictation} from './entry.mjs?v=12';
 import {createMap} from './map.mjs?v=21';
-import * as tp from './tp.mjs?v=16';
-import * as globe from './globe.mjs?v=21';
+import * as tp from './tp.mjs?v=22';
+import * as globe from './globe.mjs?v=22';
 import * as sf from './sf.mjs?v=13';
 
 const $=id=>document.getElementById(id);
@@ -158,7 +158,7 @@ function fill(...nodes){const b=$('body'),pos=b.scrollTop,side=b.querySelector('
 const lineChip=l=>{const c=el('span','line '+l.kind+(l.dark?' dark':''),icon(l.kind),l.name);c.style.background=l.color;return c;};
 // Several lines often do the same ride; whichever comes first is fine.
 const others=l=>(l.lines||[]).filter(x=>x.name!==l.name);
-function rideChip(l,max=3){const more=others(l);if(!more.length)return lineChip(l);const c=lineChip(l),show=more.slice(0,max);for(const x of show)c.append(el('i','or','/'),x.name);if(more.length>max)c.append(el('i','or','+'+(more.length-max)));c.classList.add('many');return c;}
+function rideChip(l,max=city==='w'?1:3){const more=others(l);if(!more.length)return lineChip(l);const c=lineChip(l),show=more.slice(0,max);for(const x of show)c.append(el('i','or','/'),x.name);if(more.length>max)c.append(el('i','or','+'+(more.length-max)));c.classList.add('many');return c;}
 const upcoming=l=>(l.lines||[]).flatMap(x=>x.times.map(t=>({...t,name:x.name}))).filter(x=>x.at>Date.now()-20000).sort((a,b)=>a.at-b.at);
 const note=t=>el('p','note',t);
 const liveTag=()=>el('span','live','Live');
@@ -410,7 +410,7 @@ function drawRoutes(){
   if(list.length===8&&!moreRoutes)out.push(button('second wide',()=>{moreRoutes=true;drawRoutes();},'Show more routes'));
   if(!list.length&&!/already there/.test(result.note))out.push(note(result.untimed.length?'No route has a time right now. These lines go there:':city==='w'?'No transit route found. This area may not be covered yet.':'No transit route found in the next hour or two. This app covers trips with up to one transfer.'));
   if(!list.some(t=>!t.walkOnly))for(const t of result.untimed)out.push(el('div','option plain',el('span','option-head',strip(t),el('small','',t.tooSoon?'Leaving too soon to catch':'No time available')),el('span','option-sub',el('span','','From '+t.legs[0].from.name+' to '+t.legs.at(-1).to.name))));
-  if(city==='w'){out.push(credit());if(taiwanTrip())out.push(link('High-speed rail timetable','https://en.thsrc.com.tw/','second wide'));out.push(link('Compare in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+to.xy.map(v=>v.toFixed(6)).join('%2C')+(from?'&origin='+from.xy.map(v=>v.toFixed(6)).join('%2C'):''),'second wide'));}
+  if(city==='w'){out.push(credit());if(taiwanTrip())out.push(link('HSR timetable and tickets','https://en.thsrc.com.tw/','second wide'));out.push(link('Compare in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+to.xy.map(v=>v.toFixed(6)).join('%2C')+(from?'&origin='+from.xy.map(v=>v.toFixed(6)).join('%2C'):''),'second wide'));}
   else out.push(note(city==='sf'?'Muni and BART times are from the published timetable, from 511.org. Walking times are estimates.':'“Live” uses Taipei’s bus predictions; MRT times are from the timetable. Ride and walking times are estimates.'));
  }
  fill(...out);
@@ -429,7 +429,7 @@ function drawTrip(gone=false){
  const late=!t.walkOnly&&minutesTo(t.leaveBy)<-1,banner=el('div','go'+(late||gone?' late':''),el('strong','',gone||late?'This one may have left':leaveText(t)),el('span','',gone||late?'Go back for the latest options.':t.walkOnly?'Head to '+to.label:'to catch the '+clock(t.legs[0].depart)+' '+(t.legs[0].kind==='bus'?'bus ':'')+t.legs[0].name));
  const steps=el('ol','steps'),step=(kind,time,title,...more)=>{const li=el('li',kind,el('span','when',time?clock(time):''),el('i','node'),el('div','what',el('strong','',title),...more));steps.append(li);return li;};
  const legs=(t.drawn||shape(t)).filter(s=>s.walk);
- const walk=(m,where,n=0)=>{const w=legs[n],via=w?.streets?.slice(0,3);if(w?.taxi)return step('walk',null,'Taxi, about '+Math.max(1,Math.round(m))+' min',el('small','','to '+where+'. Too far to walk, and no transit was found for this part.'));return step('walk',null,'Walk '+Math.max(1,Math.round(m))+' min',el('small','','to '+where+(via?.length?', along '+via.join(', then '):'')),w?.way?.into?.number?el('span','exit-tag','Enter at Exit '+w.way.into.number):w?.way?.out?.number?el('span','exit-tag','Leave by Exit '+w.way.out.number):null,w?button('second find',()=>openGuide(n),icon('map'),n<t.legs.length?(t.legs[n].kind==='rail'?'Find the station':'Find the stop'):'Show the way'):null);};
+ const walk=(m,where,n=0)=>{const w=legs[n],via=w?.streets?.slice(0,3);if(w?.taxi)return step('walk',null,'Taxi, about '+Math.max(1,Math.round(m))+' min',el('small','','to '+where+'. Too far to walk.'));return step('walk',null,'Walk '+Math.max(1,Math.round(m))+' min',el('small','','to '+where+(via?.length?', along '+via.join(', then '):'')),w?.way?.into?.number?el('span','exit-tag','Enter at Exit '+w.way.into.number):w?.way?.out?.number?el('span','exit-tag','Leave by Exit '+w.way.out.number):null,w?button('second find',()=>openGuide(n),icon('map'),n<t.legs.length?(t.legs[n].kind==='rail'?'Find the station':'Find the stop'):'Show the way'):null);};
  step('point',Math.max(t.leaveBy,result?.now||0,Date.now()),from?from.label:hereLabel());
  if(t.walkOnly)walk(t.walkIn,to.label);
  t.legs.forEach((l,i)=>{
@@ -540,7 +540,7 @@ function openMenu(){
  const list=el('div','cities');for(const [k,c] of Object.entries(cities)){const b=button('row',()=>{shut();cityChosen=true;worldwide=k==='w';if(k!==city)setCity(k);},el('span','row-text',el('strong','',c.name),el('small','',k==='w'?'Trips anywhere, from Transitous':k==='tc'?'Map only':k==='tp'?'Live buses and MRT timetable':'Muni and BART timetable')));b.setAttribute('aria-pressed',String(k===city));list.append(b);}
  const train=city==='sf'?[link('Caltrain','https://www.caltrain.com/')]:[link('Taiwan Railway (TRA)','https://www.railway.gov.tw/tra-tip-web/tip?lang=EN_US'),link('High Speed Rail','https://en.thsrc.com.tw/')];
  const src=city==='sf'?[link('511.org','https://www.511.org/'),link('DataSF addresses','https://data.sf.gov/Geographic-Locations-and-Boundaries/San-Francisco-Addresses-Enterprise-Addressing-Syst/3mea-di5p'),link('DataSF streets','https://data.sf.gov/Geographic-Locations-and-Boundaries/Streets-Active-and-Retired/3psu-pn9h')]:city==='w'?[]:city==='tp'?[link('Taipei open data','https://data.taipei/'),link('Taipei city buses','https://data.taipei/dataset/detail?id=62bc76da-6e6b-46ee-8976-c1945092d504'),link('Taipei district boundaries','https://uptilev.gov.taipei/arcgis/rest/services/UrbanPlan2/UrbanPlan2/MapServer/3')]:[link('Taichung buses','https://citybus.taichung.gov.tw/cms/en/')];
- m.replaceChildren(el('div','bar',el('div','bar-text',el('strong','','City')),x),list,el('h2','','Trains this app doesn’t plan'),el('div','links',...train),el('h2','','Data sources'),el('div','links',...src,link('Transitous (worldwide trips)','https://transitous.org/sources/'),link('City names: GeoNames (CC BY 4.0)','https://www.geonames.org/'),link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'),link('OpenMapTiles','https://www.openmaptiles.org/'),link('OpenFreeMap','https://openfreemap.org/'),link('Overture Maps places','https://overturemaps.org/'),link('ODbL license','https://opendatacommons.org/licenses/odbl/1-0/')),el('h2','','About'),el('div','links',link('Source code and contact','https://github.com/sungmbh/next-stop'),link('Support Transitous','https://transitous.org/donate/')),note('Your saved places and recent places stay on this phone. For worldwide trips, your start and destination are sent to Transitous.'),note('App version '+(new URL(import.meta.url).searchParams.get('v')||'')+'.'));
+ m.replaceChildren(el('div','bar',el('div','bar-text',el('strong','','City')),x),list,el('h2','','Trains this app doesn’t plan'),el('div','links',...train),el('h2','','Data sources'),el('div','links',...src,link('Transitous (worldwide trips)','https://transitous.org/sources/'),link('High-speed rail times: MOTC TDX','https://tdx.transportdata.tw/'),link('City names: GeoNames (CC BY 4.0)','https://www.geonames.org/'),link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'),link('OpenMapTiles','https://www.openmaptiles.org/'),link('OpenFreeMap','https://openfreemap.org/'),link('Overture Maps places','https://overturemaps.org/'),link('ODbL license','https://opendatacommons.org/licenses/odbl/1-0/')),el('h2','','About'),el('div','links',link('Source code and contact','https://github.com/sungmbh/next-stop'),link('Support Transitous','https://transitous.org/donate/')),note('Your saved places and recent places stay on this phone. For worldwide trips, your start and destination are sent to Transitous.'),note('App version '+(new URL(import.meta.url).searchParams.get('v')||'')+'.'));
  m.onclick=e=>{if(e.target===m)shut();};m.showModal();
 }
 function setCity(c){
