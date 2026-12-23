@@ -60,7 +60,7 @@ async function intoTaipei(from,to,modes,now){
 }
 // ---------- Taiwan High Speed Rail, from its own timetable on this device ----------
 let hsr=null;
-const loadHsr=()=>hsr||=fetch('/poi-hsr.bin?v=1').then(r=>{if(!r.ok)throw Error('Timetable unavailable');return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).catch(e=>{hsr=null;throw e;});
+const loadHsr=()=>hsr||=fetch('/poi-hsr.bin?v=2').then(r=>{if(!r.ok)throw Error('Timetable unavailable');return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).catch(e=>{hsr=null;throw e;});
 const DAY=864e5,TW=288e5,place=s=>({name:s[0]+' HSR '+s[1],xy:[s[2],s[3]]});
 // Trains between two stations after a time. Anything another train overtakes is left out.
 function fastTrains(d,a,b,after,n){
