@@ -1,4 +1,4 @@
-import {optionsForSF} from './rank.mjs?v=12';
+import {optionsForSF} from './rank.mjs?v=13';
 import {timetableFeed} from './sf-schedule.mjs';
 import {sfRouteMode} from './entry.mjs?v=12';
 let indexes=[];

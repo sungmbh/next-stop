@@ -3,14 +3,14 @@ const radians=x=>x*Math.PI/180;
 const distance=(a,b)=>{const y=radians(b[0]-a[0]),x=radians(b[1]-a[1]);return 12742000*Math.asin(Math.sqrt(Math.sin(y/2)**2+Math.cos(radians(a[0]))*Math.cos(radians(b[0]))*Math.sin(x/2)**2));};
 const walk=m=>Math.ceil(m*1.22/1.28);
 const nearby=(stops,xy,max)=>new Map(Object.entries(stops).map(([id,s])=>[id,distance(xy,s.slice(1,3))]).filter(([,m])=>m<=max).map(([id,m])=>[id,walk(m)]));
-export function optionsForSF(sources,origin,destination,now,accept=()=>true){
+export function optionsForSF(sources,origin,destination,now,accept=()=>true,maxWalk=850){
  const best=new Map(),arrivals=[],departures=[],byMode=new Set();
  // Keep only the best version of each distinct route.
  const names=new Map(),nameOf=l=>{let k=names.get(l);if(!k)names.set(l,k=[l.provider,l.label,l.board[0],l.alight[0]].join('|'));return k;};
  function keep(r){const k=r.legs.map(nameOf).join(';'),old=best.get(k);if(old&&(old.seconds-r.seconds||old.walk-r.walk||old.changes-r.changes)<=0)return;if(accept(r))best.set(k,r);}
  for(const {provider,index,feed} of sources){
   if(!provider||!index||!feed||feed.snapshot<now-180||feed.snapshot>now+30)continue;
-  const start=nearby(index.stops,origin,850),finish=nearby(index.stops,destination,850);
+  const start=nearby(index.stops,origin,maxWalk),finish=nearby(index.stops,destination,maxWalk);
   for(const trip of feed.entries){const live=runningTrip(index,trip);if(!live)continue;
    const [label,mode]=index.routes[live.route];byMode.add(`${provider}:${mode}`);
    const leg=(i,j,s,e)=>({provider,trip:trip.id,i,j,from:live.stops[i][0],to:live.stops[j][0],label,mode,headsign:live.headsign,stopsRidden:j-i,start:s,end:e,board:index.stops[live.stops[i][0]],alight:index.stops[live.stops[j][0]]});
@@ -41,5 +41,7 @@ export function optionsForSF(sources,origin,destination,now,accept=()=>true){
  const recommended=fastest?unique.filter(x=>x.seconds-fastest.seconds<=180).sort((a,b)=>(a.seconds+.75*a.walk+60*a.changes)-(b.seconds+.75*b.walk+60*b.changes))[0]:null;
  const leastWalking=fastest?[...unique].sort((a,b)=>a.walk-b.walk||a.seconds-b.seconds)[0]:null;
  const fewestStops=fastest?[...unique].sort((a,b)=>a.legs.reduce((n,l)=>n+l.stopsRidden,0)-b.legs.reduce((n,l)=>n+l.stopsRidden,0)||a.seconds-b.seconds)[0]:null;
+ // Nothing within an easy walk: accept a longer one rather than show no route at all.
+ if(!fastest&&maxWalk===850)return optionsForSF(sources,origin,destination,now,accept,1800);
  return {fastest,recommended,leastWalking,fewestStops,alternatives:unique.slice(0,12),seenModes:[...byMode]};
 }
