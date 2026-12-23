@@ -41,18 +41,20 @@ give a change request to either one. These rules apply equally to both.
 ## Publishing
 
 The live site is the Cloudflare Pages project `next-stop-quick-6g7d`, production
-branch `main`. It uses direct upload, so merging alone does not publish.
+branch `main`. GitHub publishes it: every merge to `main` runs
+`.github/workflows/publish.yml`, which uploads the app and then compares every
+live file with `main`. Neither assistant uploads by hand.
 
-1. Before merging, check that the live files match `main`. If they differ,
-   someone published work that is not in the repo. Bring it into the repo or ask
-   the owner; do not overwrite it.
-2. After merging, fetch `main` again and export a clean copy of it. Never
-   publish from a working folder or an unmerged branch.
-3. Remove `AGENTS.md` and `CLAUDE.md` from the copy. Keep `_headers`.
-4. Publish the whole copy to production and record the commit hash with it.
-5. Check that the live files match `main`. If the site is broken, roll back to
-   the previous deployment and tell the owner.
+1. Merge the pull request. That starts the publish.
+2. Wait for the "Publish live site" run on the merge commit to pass. Only then
+   say the change is live.
+3. If it fails, read the run, fix the cause and tell the owner. If the site is
+   broken, revert the change on `main` with a new pull request.
+
+The run needs the repository secret `CLOUDFLARE_API_TOKEN`, which only the owner
+creates and saves. Never ask for its value, print it or put it in a file. Do not
+change the workflow or its scripts unless the owner asks.
 
 Publish only to that project. Do not change its settings or touch any other
 project in the account. Every published change must be in `main` first, or the
-other assistant's next publish will erase it.
+next publish will erase it.
