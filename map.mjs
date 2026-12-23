@@ -3,12 +3,12 @@ import {tidy} from './places.mjs?v=12';
 const deg=Math.PI/180,E=100000;
 const files={sf:'sf-map.bin',tp:'tpe-map.bin',tc:'tc-map.bin'};
 const cached=new Map();
-export function loadMap(city){if(!cached.has(city))cached.set(city,fetch('/'+files[city]+'?v=1').then(r=>{if(!r.ok)throw Error('Map unavailable');return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(map=>{
+export function loadMap(city){if(city==='w')return Promise.resolve({bounds:[-180,-85,180,85],layers:[]});if(!cached.has(city))cached.set(city,fetch('/'+files[city]+'?v=1').then(r=>{if(!r.ok)throw Error('Map unavailable');return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(map=>{
  const ways=map.ways.map(([k,label,coords])=>{let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;for(let i=0;i<coords.length;i+=2){a=Math.min(a,coords[i]);b=Math.min(b,coords[i+1]);c=Math.max(c,coords[i]);d=Math.max(d,coords[i+1]);}return {k,label:label&&tidy(label),coords,a,b,c,d};});
  return {bounds:map.bounds,layers:[4,5,3,2,1,0].map(k=>[k,ways.filter(w=>w.k===k)])};
 }).catch(e=>{cached.delete(city);throw e;}));return cached.get(city);}
 const areaCache=new Map();
-function loadAreas(city){if(!areaCache.has(city))areaCache.set(city,fetch('/poi-areas-'+city+'.bin?v=1').then(r=>{if(!r.ok)throw Error();return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(d=>d.areas.map(([k,rings])=>{let a=Infinity,b=Infinity,c=-Infinity,e=-Infinity;const o=rings[0];for(let i=0;i<o.length;i+=2){a=Math.min(a,o[i]);c=Math.max(c,o[i]);b=Math.min(b,o[i+1]);e=Math.max(e,o[i+1]);}return {k,rings,a,b,c,d:e};})).catch(()=>{areaCache.delete(city);return [];}));return areaCache.get(city);}
+function loadAreas(city){if(city==='w')return Promise.resolve([]);if(!areaCache.has(city))areaCache.set(city,fetch('/poi-areas-'+city+'.bin?v=1').then(r=>{if(!r.ok)throw Error();return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(d=>d.areas.map(([k,rings])=>{let a=Infinity,b=Infinity,c=-Infinity,e=-Infinity;const o=rings[0];for(let i=0;i<o.length;i+=2){a=Math.min(a,o[i]);c=Math.max(c,o[i]);b=Math.min(b,o[i+1]);e=Math.max(e,o[i+1]);}return {k,rings,a,b,c,d:e};})).catch(()=>{areaCache.delete(city);return [];}));return areaCache.get(city);}
 const fills=['#fbe7b2','#ffffff','#ffffff','#ffffff','#a9d6e8','#c3cac9'],edges=['#e3cc8f','#d3d9d4','#dde2dd','#e4e8e4'],widths=[4.5,3.5,2.5,1.3,3,1.4];
 export function createMap(canvas,{onTap,onMove}){
  let center=[25.04,121.534],scale=.09,data=null,failed=false,city='tp',stops=[],me=null,pin=null,route=null,lines=[],focus=[],path=null,guide=null,heading=null,areas=[],frame=0,pad={top:90,bottom:200,left:0,right:0},glide=0;
@@ -17,7 +17,7 @@ export function createMap(canvas,{onTap,onMove}){
  const middle=()=>[(pad.left+canvas.clientWidth-pad.right)/2,(pad.top+canvas.clientHeight-pad.bottom)/2];
  const toScreen=(la,lo)=>{const [mx,my]=middle();return [(lo-center[1])*E*scale*cos()+mx,(center[0]-la)*E*scale+my];};
  const toPoint=(x,y)=>{const [mx,my]=middle();return [center[0]-(y-my)/(E*scale),center[1]+(x-mx)/(E*scale*cos())];};
- const clampScale=v=>Math.min(4,Math.max(.012,v));
+ const clampScale=v=>Math.min(4,Math.max(city==='w'?.00002:.012,v));
  function clamp(){if(!data)return;const [w,s,e,n]=data.bounds;center=[Math.max(s,Math.min(n,center[0])),Math.max(w,Math.min(e,center[1]))];}
  function soon(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
  function dot(c,xy,r,fill,ring,w=2){const [x,y]=toScreen(...xy);c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=fill;c.fill();if(ring){c.strokeStyle=ring;c.lineWidth=w;c.stroke();}return [x,y];}
@@ -59,8 +59,9 @@ export function createMap(canvas,{onTap,onMove}){
   if(route){
    for(const seg of route){c.beginPath();seg.points.forEach((p,i)=>{const [x,y]=toScreen(...p);i?c.lineTo(x,y):c.moveTo(x,y);});
     if(seg.walk){c.setLineDash([1,9]);c.strokeStyle='#2f7bf6';c.lineWidth=5.5;c.stroke();c.setLineDash([]);}
-    else{c.strokeStyle='#fff';c.lineWidth=9;c.stroke();c.strokeStyle=seg.color;c.lineWidth=6;c.stroke();if(scale>.06)for(const p of seg.points)dot(c,p,2.2,'#fff');}}
+    else{c.strokeStyle='#fff';c.lineWidth=9;c.stroke();c.strokeStyle=seg.color;c.lineWidth=6;c.stroke();if(scale>.06&&!seg.traced)for(const p of seg.points)dot(c,p,2.2,'#fff');}}
    for(const seg of route)if(!seg.walk){dot(c,seg.points[0],6,'#fff',seg.color,3);dot(c,seg.points.at(-1),6,'#fff',seg.color,3);}
+   if(city==='w'){const taken=[];for(const seg of route)if(seg.ends)for(const [i,xy] of [seg.points[0],seg.points.at(-1)].entries()){const [x,y]=toScreen(...xy);tag(c,taken,seg.ends[i],x,y,true,null,true);}}
   }
   drawFacing(c);if(me){if(me.acc>40){const [x,y]=toScreen(...me.xy);c.beginPath();c.arc(x,y,Math.min(400,me.acc/111195*E*scale),0,7);c.fillStyle='#2f7bf61f';c.fill();}heading===null?dot(c,me.xy,8,'#2f7bf6','#fff',3):drawArrow(c);}
   if(pin){const [x,y]=toScreen(...pin);c.beginPath();c.moveTo(x,y);c.bezierCurveTo(x-4,y-9,x-12,y-14,x-12,y-23);c.arc(x,y-23,12,Math.PI,0);c.bezierCurveTo(x+12,y-14,x+4,y-9,x,y);c.fillStyle='#d4472a';c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.stroke();c.beginPath();c.arc(x,y-23,4.5,0,7);c.fillStyle='#fff';c.fill();}

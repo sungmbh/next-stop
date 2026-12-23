@@ -53,7 +53,7 @@ publishing. That way it never drops the other assistant's latest work.
    the owner; do not overwrite it.
 2. After merging, fetch `main` again and export a clean copy of it. Never
    publish from a working folder or an unmerged branch.
-3. Remove `AGENTS.md` and `CLAUDE.md` from the copy. Keep `_headers`.
+3. Remove `AGENTS.md`, `CLAUDE.md`, `README.md` and `LICENSE` from the copy. Keep `_headers`.
 4. Publish the whole copy to production and record the commit hash with it.
 5. Check that the live files match `main`. If the site is broken, roll back to
    the previous deployment and tell the owner.
@@ -80,3 +80,13 @@ Cloudflare token that replaces the upload token, so uploads there are refused.
    security rules.
 5. Download every live file and compare it with `main`. If the site is broken,
    roll back to the previous deployment.
+
+## Open source and worldwide trips
+
+This repository is meant to be public: write every commit, pull request and
+comment for anyone to read. No personal details, keys or places.
+
+`globe.mjs` plans trips through Transitous. Its rules (https://transitous.org/api/)
+require that the app stays open source and non-commercial, shows its sources link
+and a contact link, and makes few requests. Keep those links, don't add automatic
+refreshes, and don't search it while someone is still typing outside Worldwide mode.

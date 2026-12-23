@@ -1,0 +1,35 @@
+# Next Stop
+
+A personal, non-commercial transit web app. It opens on a map, finds a place, and shows how to get there by public transport, including how to walk to the right stop or station exit.
+
+- **Taipei:** live city buses and the MRT timetable, planned on the device.
+- **San Francisco:** Muni and BART timetables, planned on the device.
+- **Everywhere else:** trips and departures from [Transitous](https://transitous.org/), a free community-run service.
+
+Live at https://next-stop-quick-6g7d.pages.dev
+
+## Privacy
+
+There are no accounts, analytics or servers of our own. Saved places, recent places and calendar events stay on the device. For worldwide trips, the start and destination (or the text of a worldwide search) are sent to Transitous. Google Calendar access is optional and read-only.
+
+## Running it
+
+It's plain static files with no build step. Serve the folder with any web server and open `index.html`.
+
+## Contact
+
+Questions or problems: open an [issue](https://github.com/sungmbh/next-stop/issues).
+
+## License
+
+The code is under the [MIT License](LICENSE). The bundled data files (`*.bin`) are **not** covered by it and keep their own terms:
+
+| Data | Source and terms |
+|---|---|
+| Street maps, walking paths, station exits, some places | © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright); [OpenMapTiles](https://www.openmaptiles.org/), [OpenFreeMap](https://openfreemap.org/) |
+| Places | [Overture Maps Foundation](https://docs.overturemaps.org/attribution/) |
+| City names | [GeoNames](https://www.geonames.org/), CC BY 4.0 |
+| Muni and BART timetables | [511.org](https://www.511.org/) |
+| San Francisco addresses and streets | [DataSF](https://data.sf.gov/) |
+| Taipei transit | [Taipei City open data](https://data.taipei/) |
+| Worldwide trips | [Transitous and its sources](https://transitous.org/sources/) |

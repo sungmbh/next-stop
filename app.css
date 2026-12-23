@@ -98,3 +98,4 @@ h2{font-size:.95rem;margin:18px 0 6px;letter-spacing:-.01em}
 #app,#menu{touch-action:pan-x pan-y}.any-row{flex-wrap:wrap}.any-row small{order:3;flex-basis:100%;font-weight:500}
 .search-list .event.tap{margin:0 0 9px}.search-list h2+.event.tap{margin-top:4px}
 .event.quiet{background:#eef1ea;color:#334b42}.event.tap.quiet small{color:#566b62}
+.missing{display:flex;flex-direction:column;align-items:flex-start;gap:12px}

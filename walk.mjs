@@ -75,6 +75,11 @@ function build(a,b,path){
  const last=clean.at(-2),prev=clean[Math.max(0,clean.length-4)],off=flat(last,b),t=turnOf(bearing(prev,last),bearing(last,b));
  return {points:clean,cum,meters:Math.round(cum.at(-1)),streets,steps:instruct(path,clean,cum),side:off>3&&off<40&&Math.abs(t)>40&&Math.abs(t)<140?(t<0?'left':'right'):''};
 }
+// Turns a walk worked out elsewhere (street name and points per piece) into the same kind of guide.
+export function wayFrom(pieces){
+ const path=pieces.filter(p=>p.points.length>1).map(p=>{let len=0;for(let i=1;i<p.points.length;i++)len+=flat(p.points[i-1],p.points[i]);return {k:p.stairs?3:1,name:p.name,len,p:p.points.map(([la,lo])=>[lo*E,la*E])};}).filter(p=>p.len>0);if(!path.length)return null;
+ return {...build(pieces[0].points[0],pieces.at(-1).points.at(-1),path),out:null,into:null,exits:[]};
+}
 // ends: one place, or several (such as station exits); the easiest one to reach wins.
 export async function walkPath(city,a,ends){
  const list=(Array.isArray(ends[0])?ends:[ends]).slice(0,8),direct=Math.min(...list.map(b=>flat(a,b)));if(direct<12||direct>4000)return null;
