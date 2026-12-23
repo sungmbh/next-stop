@@ -32,7 +32,7 @@ The code is under the [MIT License](LICENSE). The bundled data files (`*.bin`) a
 | Street maps, walking paths, station exits, some places | © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright); [OpenMapTiles](https://www.openmaptiles.org/), [OpenFreeMap](https://openfreemap.org/) |
 | Places | [Overture Maps Foundation](https://docs.overturemaps.org/attribution/) |
 | City names | [GeoNames](https://www.geonames.org/), CC BY 4.0 |
-| Muni and BART timetables | [511.org](https://www.511.org/) |
+| Muni and BART timetables (`sf-muni.bin`, `sf-ba.bin`) | [511.org](https://www.511.org/), BART via the copy kept by [Transitous](https://transitous.org/) |
 | San Francisco addresses and streets | [DataSF](https://data.sf.gov/) |
 | Taipei transit, backup YouBike counts | [Taipei City open data](https://data.taipei/) |
 | YouBike stations (`poi-bikes.bin`) and live counts | [YouBike](https://www.youbike.com.tw/) |
