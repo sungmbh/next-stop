@@ -22,9 +22,9 @@ export function finishSignIn(hash){
 }
 export const signOut=()=>{write(KEY,null);write(WAIT,null);};
 const HOURS=12;
-export async function loadEvents(now=Date.now()){
+export async function loadEvents(now=Date.now(),until=now+HOURS*36e5){
  const s=read(KEY);if(!signedIn())return null;
- const q=new URLSearchParams({timeMin:new Date(now).toISOString(),timeMax:new Date(now+HOURS*36e5).toISOString(),singleEvents:'true',orderBy:'startTime',maxResults:'50',fields:'summary,items(id,status,summary,location,start,end,attendees(self,responseStatus))'});
+ const q=new URLSearchParams({timeMin:new Date(now).toISOString(),timeMax:new Date(until).toISOString(),singleEvents:'true',orderBy:'startTime',maxResults:'100',fields:'summary,items(id,status,summary,location,start,end,attendees(self,responseStatus))'});
  const r=await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events?'+q,{headers:{Authorization:'Bearer '+s.token},cache:'no-store',referrerPolicy:'no-referrer'});
  if(r.status===401){write(KEY,{hint:s.hint});return null;}if(!r.ok)throw Error('Calendar '+r.status);
  const d=await r.json();if(/^\S+@\S+$/.test(d.summary||'')&&d.summary!==s.hint&&connected())write(KEY,{...s,hint:d.summary});

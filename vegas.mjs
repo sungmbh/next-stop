@@ -3,7 +3,7 @@
 import * as globe from './globe.mjs?v=29';
 import {street} from './street.mjs?v=29';
 import {metersApart as apart} from './walk.mjs?v=26';
-import * as ces from './ces.mjs?v=29';
+import * as ces from './ces.mjs?v=31';
 const FOOT=1.3/74,MONO='#c2185b',SLOW=1.5;
 let job=null,shuttles=true;
 export const useShuttles=v=>{shuttles=v;};
@@ -44,8 +44,8 @@ const board=(e,t)=>{const s=e.at(t);if(!s||!s.open&&s.from-t>30*60000)return nul
 const leg=(e,b)=>({kind:e.kind,name:e.name,color:e.color,dark:false,toward:e.toward,from:e.from,to:e.to,stops:e.stops||[e.from,e.to],count:(e.stops?.length||2)-1,line:e.line,depart:b.on,arrive:b.on+e.min*60000,live:false,every:b.every,until:b.until,opens:b.open?0:b.from,minutes:e.min,ces:!!e.ces,often:e.kind==='rail'?'4 to 8':String(b.every),where:e.ces?e.from.where:'',fare:e.fare||(e.kind==='rail'?'$6.25 a ride at the station':'')});
 const paths=new Map();
 const walk=(a,b)=>{if(apart(a,b)<30)return Promise.resolve(null);const k=JSON.stringify([a,b].map(p=>p.map(v=>v.toFixed(4))));if(!paths.has(k)){if(paths.size>80)paths.clear();paths.set(k,street('WALK',a,b).catch(()=>{paths.delete(k);return null;}));}return paths.get(k);};
-async function local(a,b,modes,t0){
- const d=await load(),all=edges(d,modes),near=(xy,s)=>{const m=apart(xy,s.xy)*FOOT;return m<=22?m:null;},found=[];
+function options(d,a,b,modes,t0){
+ const all=edges(d,modes),near=(xy,s)=>{const m=apart(xy,s.xy)*FOOT;return m<=22?m:null;},found=[];
  const direct=apart(a,b)*FOOT;
  for(const e of all){const wi=near(a,e.from);if(wi===null)continue;const p=board(e,t0+wi*60000);if(!p)continue;const at=p.on+e.min*60000,wo=near(b,e.to);
   if(wo!==null)found.push({es:[e],walks:[wi,wo],arrive:at+wo*60000});
@@ -54,8 +54,22 @@ async function local(a,b,modes,t0){
  // One of each combination of lines, and only if it beats walking.
  const cost=x=>(x.arrive-t0)/60000+.75*x.walks.reduce((p,q)=>p+q,0)+4*(x.es.length-1),kept=[],seen=new Set();
  for(const x of found.sort((p,q)=>cost(p)-cost(q))){const k=x.es.map(e=>e.name).join('>');if(seen.has(k)||(x.arrive-t0)/60000>direct+(x.es.some(e=>e.ces)?8:-3))continue;if(kept.some(y=>y.es.length<x.es.length&&y.arrive<=x.arrive+180000&&y.es.every(e=>x.es.some(g=>g.name===e.name))))continue;seen.add(k);kept.push(x);if(kept.length===3)break;}
- const best=kept[0]?cost(kept[0]):0;
- return (await Promise.all(kept.filter(x=>cost(x)<best+25).map(async x=>{
+ const best=kept[0]?cost(kept[0]):0;return kept.filter(x=>cost(x)<best+25);
+}
+// A rough time between two places for planning a day, worked out on the phone: walking, Monorail and shuttles, or a taxi.
+export async function quick(a,b,t){
+ const m=apart(a,b),walk=Math.max(1,Math.ceil(m*FOOT));if(walk<=15)return {min:walk,by:'walk'};
+ const d=await load().catch(()=>null),x=d&&options(d,a,b,new Set(['bus','metro']),t)[0],ride=x?{min:Math.ceil((x.arrive-t)/60000),by:'ride',name:x.es.map(e=>e.name).join(' + ')}:null,car={min:Math.round(m*1.4/420)+10,by:'taxi'};
+ if(ride&&ride.min<=walk&&ride.min<=car.min+20)return ride;return walk<=30&&walk<=car.min+12?{min:walk,by:'walk'}:car;
+}
+// The closest places to get on a CES shuttle or the Monorail.
+export async function boarding(xy){
+ const d=await load(),far=s=>Math.ceil(apart(xy,s.xy)*FOOT);
+ return {shuttles:hotelStops.map(([id,route])=>({...d.stops.get(id),route,walk:far(d.stops.get(id))})).sort((p,q)=>p.walk-q.walk),mono:d.mono.map(s=>({...s,walk:far(s)})).sort((p,q)=>p.walk-q.walk)[0]};
+}
+async function local(a,b,modes,t0){
+ const d=await load();
+ return (await Promise.all(options(d,a,b,modes,t0).map(async x=>{
   // Real walking paths, then the times again with those.
   const ends=[a,...x.es.flatMap(e=>[e.from.xy,e.to.xy]),b],real=await Promise.all(x.walks.map((_,i)=>walk(ends[2*i],ends[2*i+1]))),mins=x.walks.map((m,i)=>real[i]?.minutes??Math.max(m,.5));
   let t=t0;const legs=[];for(const [i,e] of x.es.entries()){const p=board(e,t+mins[i]*60000);if(!p)return null;legs.push(leg(e,p));t=legs.at(-1).arrive;}
