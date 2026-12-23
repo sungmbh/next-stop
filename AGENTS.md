@@ -43,6 +43,11 @@ give a change request to either one. These rules apply equally to both.
 The live site is the Cloudflare Pages project `next-stop-quick-6g7d`, production
 branch `main`. It uses direct upload, so merging alone does not publish.
 
+Whoever makes a change publishes it: Claude Code publishes its own updates and
+Instinct AI publishes its own. The owner does not have to ask for it separately.
+A publish always contains the whole of `main`, so fetch `main` again right before
+publishing. That way it never drops the other assistant's latest work.
+
 1. Before merging, check that the live files match `main`. If they differ,
    someone published work that is not in the repo. Bring it into the repo or ask
    the owner; do not overwrite it.
@@ -56,3 +61,23 @@ branch `main`. It uses direct upload, so merging alone does not publish.
 Publish only to that project. Do not change its settings or touch any other
 project in the account. Every published change must be in `main` first, or the
 other assistant's next publish will erase it.
+
+### How Claude Code publishes
+
+`wrangler pages deploy` is refused in Claude Code's cloud sessions. Use the
+Cloudflare connector's `execute` tool instead:
+
+1. Read the live deployment's `files` map. It is the starting manifest.
+2. For each changed file, the key is the first 32 hex characters of
+   `blake3(base64(content) + extension without the dot)`. Drop deleted files.
+3. Get the project's `upload-token`. Send it as the `Authorization` bearer to
+   `/pages/assets/check-missing`, `/upload` and `/upsert-hashes`. Upload only the
+   missing files, and check each file's SHA-256 before uploading.
+4. Create the deployment with `manifest`, `branch=main`, `commit_hash` and the
+   unchanged `_headers` file. Leaving `_headers` out removes the site's security
+   rules.
+5. Wait for it to succeed, then compare its `files` map with `main`.
+
+File contents pass through the tool call as text, so this suits code changes.
+Large new `.bin` files are not practical this way: tell the owner before merging
+a change that needs them.
