@@ -1,11 +1,11 @@
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=12';
-import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=12';
 import * as gcal from './calendar.mjs?v=13';
+import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=13';
 import {walkPath} from './walk.mjs?v=12';
 import {bindMic,stopDictation} from './entry.mjs?v=12';
 import {createMap} from './map.mjs?v=12';
-import * as tp from './tp.mjs?v=12';
-import * as sf from './sf.mjs?v=12';
+import * as tp from './tp.mjs?v=13';
+import * as sf from './sf.mjs?v=13';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -197,7 +197,7 @@ function enterSearch(){
  const S=$('search'),c=city,input=el('input');input.type='search';input.autocomplete='off';input.maxLength=160;input.enterKeyHint='search';input.dataset.voiceLabel=side==='from'?'starting point':'destination';
  const title=saveAs?'Set '+(saveAs==='home'?'Home':'Office'):side==='from'?'Starting point':'Where to?';input.placeholder=title;input.setAttribute('aria-label',title);
  const bar=el('div','search-bar map-search-bar',button('round',back,icon('back')),input),list=el('div','search-list');bar.firstChild.setAttribute('aria-label','Back');list.setAttribute('aria-live','polite');
- S.replaceChildren(bar);bindMic(input,bar,c);S.append(list);S.hidden=false;loadVenues(c).catch(()=>{});const around=()=>here()?.xy||(from||cities[c].start).xy||cities[c].start;
+ S.replaceChildren(bar);bindMic(input,bar,c);S.append(list);S.hidden=false;loadVenues(c).then(()=>{if(screen==='search'&&city===c&&input.value.trim().length>1)input.dispatchEvent(new Event('input'));}).catch(()=>{});const around=()=>here()?.xy||(from||cities[c].start).xy||cities[c].start;
  const start=()=>{const n=[];
   if(side==='from'&&!saveAs)n.push(row('me','Current location',here()?null:'Uses your phone’s location',()=>choose(null)));
   if(!saveAs)for(const key of ['home','office']){const p=saved(key);n.push(p?row(key,p.label,p.sub,()=>choose(p)):row(key,'Set '+(key==='home'?'Home':'Office'),'Saved only on this phone',()=>{saveAs=key;enterSearch();}));}
@@ -210,7 +210,9 @@ function enterSearch(){
    const rail=stops.filter(s=>s.kind==='rail'),bus=stops.filter(s=>s.kind==='bus'),same=(a,b)=>a.label.toLowerCase()===b.label.toLowerCase()&&meters(a.xy,b.xy)<200;
    const all=[...rail.filter(s=>s.score<=2),...(spots||[]),...rail.filter(s=>s.score>2),...bus].filter((p,i,a)=>inside(p.xy,c)&&a.findIndex(q=>same(p,q))===i);
    list.replaceChildren(...all.map(p=>{const m=meters(p.xy,mid);return row(p.kind,p.label,p.sub,()=>choose({label:p.label,sub:p.sub,xy:p.xy}),here()?el('span','away',m<950?Math.round(m/10)*10+' m':(m/1000).toFixed(1)+' km'):null);}));
-   if(!all.length)list.append(note(spots===null?'Search couldn’t load. Check your connection and try again.':'No match in '+cities[c].name+'. Try part of the name, a street address or a cross street, or choose it on the map.'));},160);};
+   if(!all.length)list.append(note(spots===null?'Search couldn’t load. Check your connection and try again.':'No match in '+cities[c].name+'. Try part of the name, or look in another city.'));
+   if(!all.length&&!saveAs&&side==='to'){const acts=el('div','acts');for(const [k,x] of Object.entries(cities))if(k!==c)acts.append(button('second',()=>{const event=pendingEvent;cityChosen=true;setCity(k);pendingEvent=event;openSearch('to');const box=$('search').querySelector('input');box.value=q;box.dispatchEvent(new Event('input'));},'Search '+x.name));list.append(acts);}
+   list.append(el('div','missing',note('Not the place you want? Find it in Google Maps, copy its address, then tap Paste address on the home screen.'),link('Search in Google Maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q+' '+cities[c].name))));},160);};
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();list.querySelector('.row')&&input.value.trim().length>1&&list.querySelector('.row').click();}if(e.key==='ArrowDown'){e.preventDefault();list.querySelector('.row')?.focus();}if(e.key==='Escape')back();};
  start();input.focus();
 }
@@ -359,7 +361,7 @@ function openMenu(){
  const list=el('div','cities');for(const [k,c] of Object.entries(cities)){const b=button('row',()=>{shut();cityChosen=true;if(k!==city)setCity(k);},el('span','row-text',el('strong','',c.name),el('small','',k==='tc'?'Map only':k==='tp'?'Live buses and MRT timetable':'Muni and BART timetable')));b.setAttribute('aria-pressed',String(k===city));list.append(b);}
  const train=city==='sf'?[link('Caltrain','https://www.caltrain.com/')]:[link('Taiwan Railway (TRA)','https://www.railway.gov.tw/tra-tip-web/tip?lang=EN_US'),link('High Speed Rail','https://en.thsrc.com.tw/')];
  const src=city==='sf'?[link('511.org','https://www.511.org/'),link('DataSF addresses','https://data.sf.gov/Geographic-Locations-and-Boundaries/San-Francisco-Addresses-Enterprise-Addressing-Syst/3mea-di5p'),link('DataSF streets','https://data.sf.gov/Geographic-Locations-and-Boundaries/Streets-Active-and-Retired/3psu-pn9h')]:city==='tp'?[link('Taipei open data','https://data.taipei/'),link('Taipei city buses','https://data.taipei/dataset/detail?id=62bc76da-6e6b-46ee-8976-c1945092d504'),link('Taipei district boundaries','https://uptilev.gov.taipei/arcgis/rest/services/UrbanPlan2/UrbanPlan2/MapServer/3')]:[link('Taichung buses','https://citybus.taichung.gov.tw/cms/en/')];
- m.replaceChildren(el('div','bar',el('div','bar-text',el('strong','','City')),x),list,el('h2','','Trains this app doesn’t plan'),el('div','links',...train),el('h2','','Data sources'),el('div','links',...src,link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'),link('OpenMapTiles','https://www.openmaptiles.org/'),link('OpenFreeMap','https://openfreemap.org/'),link('ODbL license','https://opendatacommons.org/licenses/odbl/1-0/')),note('Your location, saved places and recent places stay on this phone.'));
+ m.replaceChildren(el('div','bar',el('div','bar-text',el('strong','','City')),x),list,el('h2','','Trains this app doesn’t plan'),el('div','links',...train),el('h2','','Data sources'),el('div','links',...src,link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'),link('OpenMapTiles','https://www.openmaptiles.org/'),link('OpenFreeMap','https://openfreemap.org/'),link('Overture Maps places','https://overturemaps.org/'),link('ODbL license','https://opendatacommons.org/licenses/odbl/1-0/')),note('Your location, saved places and recent places stay on this phone.'));
  m.onclick=e=>{if(e.target===m)shut();};m.showModal();
 }
 function setCity(c){

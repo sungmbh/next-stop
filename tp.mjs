@@ -74,8 +74,8 @@ function departures(graph,leg,part,earliest){
 function shownTime(parts,delta){const t=(Math.round(parts.minutes+delta)+1440)%1440;return `${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;}
 function railRide(graph,ids,i,j){let sum=0;for(let x=i;x<j;x++){const a=ids[x],b=ids[x+1],official=graph.ride?.[a+'|'+b];sum+=Number.isFinite(official)?official:Math.max(75,distance(graph.stops[a].slice(1,3),graph.stops[b].slice(1,3))*0.10+37);}return sum/60;}
 function railLeg(graph,p,i,j){return {route:p[0],dir:p[1],from:p[2][i],to:p[2][j],end:p[2].at(-1),ride:railRide(graph,p[2],i,j),mode:'rail',stopsRidden:j-i};}
-function railOptions(graph,a,b,now){
-const o=nearby(graph.stops,a,1150),d=nearby(graph.stops,b,1050),stop=graph.stops,part=tpParts(now),choices=new Map(),transfers=graph.transfer||{};
+function railOptions(graph,a,b,now,far=0){
+const o=nearby(graph.stops,a,far||1150),d=nearby(graph.stops,b,far||1050),stop=graph.stops,part=tpParts(now),choices=new Map(),transfers=graph.transfer||{};
 const leg=(p,i,j)=>railLeg(graph,p,i,j);
 function save(legs,approach,exit){
  const k=legs.map(t=>t.route.split('-')[0]+t.dir).join('/')+'|'+stop[legs[0].from][0]+'|'+stop[legs.at(-1).to][0];
@@ -160,6 +160,8 @@ function view(g,x,now){
 export async function plan(from,to,modes,when=null){
  const [g,live]=await Promise.all([graph(),modes.has('bus')&&!when?busLive().catch(()=>null):null]),now=when?new Date(when):new Date();
  const bus=modes.has('bus')?busOptions(g.bus,from,to,live):[],rail=modes.has('metro')?railOptions(g.rail,from,to,now):[],mixed=modes.has('bus')&&modes.has('metro')?mixedOptions(g,from,to,now,live):[];
+ // Nothing within an easy walk: accept a longer walk to the MRT rather than show no route at all.
+ if(modes.has('metro')&&!bus.length&&!rail.length&&!mixed.length)rail.push(...railOptions(g.rail,from,to,now,1800));
  const all=[...bus,...rail,...mixed];
  return {now:now.getTime(),trips:all.filter(x=>Number.isFinite(x.total)).map(x=>view(g,x,now)),untimed:[...bus,...rail].filter(x=>!Number.isFinite(x.total)).slice(0,6).map(x=>view(g,x,now)),
   note:modes.has('bus')&&when?'Live bus times only cover right now, so buses can’t be timed for a later trip. MRT is from the timetable.':modes.has('bus')&&!live?'Live bus times aren’t coming through right now, so buses are listed without times.':''};
