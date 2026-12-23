@@ -28,10 +28,14 @@ export async function loadEvents(now=Date.now()){
  const r=await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events?'+q,{headers:{Authorization:'Bearer '+s.token},cache:'no-store',referrerPolicy:'no-referrer'});
  if(r.status===401){write(KEY,{hint:s.hint});return null;}if(!r.ok)throw Error('Calendar '+r.status);
  const d=await r.json();if(/^\S+@\S+$/.test(d.summary||'')&&d.summary!==s.hint&&connected())write(KEY,{...s,hint:d.summary});
- return (d.items||[]).filter(e=>e.status!=='cancelled'&&e.location?.trim()&&e.start?.dateTime&&!(e.attendees||[]).some(a=>a.self&&a.responseStatus==='declined')).map(e=>({title:(e.summary||'Calendar event').slice(0,80),where:e.location.trim(),at:Date.parse(e.start.dateTime),end:Date.parse(e.end?.dateTime||e.start.dateTime)}));
+ return (d.items||[]).filter(e=>e.status!=='cancelled'&&e.start?.dateTime&&!(e.attendees||[]).some(a=>a.self&&a.responseStatus==='declined')).map(e=>({title:(e.summary||'Calendar event').slice(0,80),where:(e.location||'').trim(),at:Date.parse(e.start.dateTime),end:Date.parse(e.end?.dateTime||e.start.dateTime)}));
 }
-// Starting within 30 minutes comes first, then one that's on now, then the next one later on.
+// Starting within the hour comes first, then one that's on now, then the next one later on.
 export function nextEvent(events,now=Date.now()){
- const open=(events||[]).filter(e=>e.end>now||e.at>now),up=open.filter(e=>e.at>now).sort((a,b)=>a.at-b.at),on=open.filter(e=>e.at<=now).sort((a,b)=>b.at-a.at);
- return up[0]&&up[0].at-now<=18e5?up[0]:on[0]||up[0]||null;
+ const open=(events||[]).filter(e=>e.where&&(e.end>now||e.at>now)),up=open.filter(e=>e.at>now).sort((a,b)=>a.at-b.at),on=open.filter(e=>e.at<=now).sort((a,b)=>b.at-a.at);
+ return up[0]&&up[0].at-now<=36e5?up[0]:on[0]||up[0]||null;
+}
+// For the search screen: the best suggestion first, then what follows. Events without an address only count when they're close.
+export function upNext(events,now=Date.now()){
+ const first=nextEvent(events,now),rest=(events||[]).filter(e=>e!==first&&(e.where?e.at>now:e.at>now-6e5&&e.at-now<=54e5)).sort((a,b)=>a.at-b.at);return first?[first,...rest]:rest;
 }
