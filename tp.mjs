@@ -251,14 +251,19 @@ export async function findStops(raw){
 export async function nearbyLines(xy){
  const [g,live]=await Promise.all([graph(),busLive().catch(()=>null)]),now=new Date(),part=tpParts(now),rows=new Map();
  const near=nearby(g.bus.stops,xy,500),stations=nearby(g.rail.stops,xy,1100);
- for(const p of g.rail.paths){let best=null;for(let i=0;i<p[2].length-1;i++){const d=stations.get(p[2][i]);if(d!==undefined&&(!best||d<best.d))best={d,i};}if(!best)continue;
+ for(const [n,p] of g.rail.paths.entries()){let best=null;for(let i=0;i<p[2].length-1;i++){const d=stations.get(p[2][i]);if(d!==undefined&&(!best||d<best.d))best={d,i};}if(!best)continue;
   const leg=railLeg(g.rail,p,best.i,best.i+1),s=g.rail.stops[leg.from],times=departures(g.rail,leg,part,0).slice(0,3);if(!times.length)continue;
   const key=lineKey(p[0])+'|'+leg.end;const old=rows.get(key);if(old&&old.distance<=best.d)continue;
-  rows.set(key,{...look(leg),toward:g.rail.stops[leg.end][0],stop:s[0],xy:s.slice(1,3),stopId:leg.from,distance:best.d,times:times.map(x=>now.getTime()+x*60000),live:false});}
- if(live)for(const path of g.bus.paths){const [id,label,toward,seq]=path;for(const [at,raw] of seq.slice(0,-1).entries()){const sid=String(raw),d=near.get(sid);if(d===undefined)continue;const eta=live.stops[id+':'+sid];if(!Number.isFinite(eta)||eta>3600)continue;
+  rows.set(key,{...look(leg),toward:g.rail.stops[leg.end][0],stop:s[0],xy:s.slice(1,3),stopId:leg.from,distance:best.d,ref:{rail:true,line:n,from:best.i},times:times.map(x=>now.getTime()+x*60000),live:false});}
+ if(live)for(const [n,path] of g.bus.paths.entries()){const [id,label,toward,seq]=path;for(const [at,raw] of seq.slice(0,-1).entries()){const sid=String(raw),d=near.get(sid);if(d===undefined)continue;const eta=live.stops[id+':'+sid];if(!Number.isFinite(eta)||eta>3600)continue;
   const key=label+'|'+toward,old=rows.get(key),s=g.bus.stops[sid];if(old&&old.distance<=d)continue;
-  rows.set(key,{kind:'bus',name:label,color:'#22443a',dark:false,toward,stop:s[0],xy:s.slice(1,3),distance:d,times:busesAt(g.bus,live,path,at).slice(0,3).map(b=>now.getTime()+b.s*1000),live:true});}}
+  rows.set(key,{kind:'bus',name:label,color:'#22443a',dark:false,toward,stop:s[0],xy:s.slice(1,3),distance:d,ref:{rail:false,line:n,from:at},times:busesAt(g.bus,live,path,at).slice(0,3).map(b=>now.getTime()+b.s*1000),live:true});}}
  return {rows:[...rows.values()].sort((a,b)=>a.distance-b.distance||a.times[0]-b.times[0]),note:live?'':'Live bus times aren’t coming through right now. MRT times are from the timetable.'};
+}
+// Where a line near you goes: the stops still ahead, and the road or track in between.
+export async function onward(r){
+ const g=await graph(),{rail,line,from}=r.ref,data=rail?g.rail:g.bus,seq=data.paths[line][rail?2:3].map(String),stops=seq.slice(from).map((id,k)=>({name:data.stops[id][0],xy:data.stops[id].slice(1,3),at:rail?r.times[0]+railRide(g.rail,seq,from,from+k)*60000:null}));
+ return {stops,line:await traced({way:{rail,line,from,to:seq.length-1},stops}).catch(()=>null)};
 }
 export async function board(st){
  const g=await graph(),now=new Date(),out=[];

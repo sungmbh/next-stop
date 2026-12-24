@@ -45,11 +45,17 @@ function upcoming(index,wanted,now,horizon){
 export async function nearbyLines(xy){
  const all=await indexes(),now=Math.floor(Date.now()/1000),rows=new Map();
  for(const {provider,index} of all){const max=provider==='BA'?1200:500,wanted=new Map(),info=new Map();
-  index.patterns.forEach(([route,,to,stops],pi)=>{let best=null;for(let i=0;i<stops.length-1;i++){if(!stops[i][1])continue;const s=index.stops[stops[i][0]];if(!s)continue;const d=meters(xy,s.slice(1,3));if(d<=max&&(!best||d<best.d))best={d,i,s};}if(best){wanted.set(pi,best.i);info.set(pi,{...best,route,to,id:stops[best.i][0]});}});
+  index.patterns.forEach(([route,,to,stops],pi)=>{let best=null;for(let i=0;i<stops.length-1;i++){if(!stops[i][1])continue;const s=index.stops[stops[i][0]];if(!s)continue;const d=meters(xy,s.slice(1,3));if(d<=max&&(!best||d<best.d))best={d,i,s};}if(best){wanted.set(pi,best.i);info.set(pi,{...best,route,to,pi,id:stops[best.i][0]});}});
   for(const [pi,times] of upcoming(index,wanted,now,5400)){const x=info.get(pi),[label,mode]=index.routes[x.route]||[x.route,3],key=provider+'|'+label.replace(/-[NSEW]$/,'')+'|'+x.to,old=rows.get(key),d=Math.round(x.d);
    if(old&&old.distance<d-1)continue;const merged=old&&Math.abs(old.distance-d)<=1?new Set([...old.all,...times]):times;
-   rows.set(key,{...look(provider,label,mode),toward:x.to||'',stop:x.s[0],xy:x.s.slice(1,3),stopId:x.id,distance:d,all:merged,live:false});}}
+   rows.set(key,{...look(provider,label,mode),toward:x.to||'',stop:x.s[0],xy:x.s.slice(1,3),stopId:x.id,distance:d,ref:{provider,pattern:x.pi,from:x.i},all:merged,live:false});}}
  return {rows:[...rows.values()].map(({all,...x})=>({...x,times:[...all].sort((a,b)=>a-b).slice(0,3).map(t=>t*1000)})).sort((a,b)=>a.distance-b.distance||a.times[0]-b.times[0]),note:''};
+}
+// Where a line near you goes, with the times of the next one.
+export async function onward(r){
+ const {provider,pattern,from}=r.ref,{index}=(await indexes()).find(x=>x.provider===provider),seq=index.patterns[pattern][3],first=Math.round(r.times[0]/1000);let run=null;
+ for(const [pi,service,,begin,off] of Object.values(index.tripIndex)){if(pi!==pattern||!Number.isFinite(off?.[2*from+1]))continue;for(const day of serviceDays(first)){const base=day.base+begin;if(base+off[2*from+1]===first&&runs(index,service,day)){run=k=>base+off[2*k];break;}}if(run)break;}
+ return {stops:seq.slice(from).map(([id],k)=>{const s=index.stops[id],t=k?run?.(from+k):first;return {name:s[0],xy:s.slice(1,3),at:Number.isFinite(t)?t*1000:null};}),line:null};
 }
 export async function board(st){
  const all=await indexes(),now=Math.floor(Date.now()/1000),holder=all.find(x=>x.provider===(st.mode==='BART'?'BA':'SF')),out=[];if(!holder)return out;const {index,provider}=holder,wanted=new Map();

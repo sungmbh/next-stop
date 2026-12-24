@@ -1,6 +1,6 @@
 // The CES 2027 guide: one search for companies, booths, events and hotels, a day planner, hotel shuttles, badge pickup and getting around.
 import * as data from './cesdata.mjs?v=31';
-import {quick,boarding} from './vegas.mjs?v=31';
+import {quick,boarding} from './vegas.mjs?v=32';
 let typed='';
 export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,here,go,show,hotels,locate,home,calendar}){
  const fmt=o=>t=>new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',...o}).format(new Date(t)).replace(':00',''),clock=fmt({hour:'numeric',minute:'2-digit'}),dayOf=fmt({weekday:'short',month:'short',day:'numeric'});
