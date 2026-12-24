@@ -120,3 +120,7 @@ week. Put newly downloaded dates in `exact`, at most seven days, and replace
 `poi-paths-tp.bin` holds the road or track between each pair of stops. It is
 lined up with the order of the lists in `taipei.bin`, so if the paths or stops in
 `taipei.bin` change, rebuild it or routes will be drawn wrongly.
+
+## Languages
+
+Write all screen text in English in the code. `i18n.mjs` swaps in the translation as text appears. When you add or change a sentence, add the same English text, with `{0}` for the parts that change, to `lang-zh-tw.mjs`, `lang-zh-cn.mjs`, `lang-de.mjs` and `lang-ko.mjs`. Text without a translation stays in English. Bump the `?v=` numbers of the language files in `i18n.mjs`, and of `i18n.mjs` in every file that imports it.

@@ -1,18 +1,19 @@
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=35';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=12';
 import * as gcal from './calendar.mjs?v=31';
-import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=29';
+import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=35';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=26';
-import {bindMic,stopDictation} from './entry.mjs?v=12';
-import {createMap} from './map.mjs?v=33';
+import {bindMic,stopDictation} from './entry.mjs?v=35';
+import {createMap} from './map.mjs?v=35';
 import * as tp from './tp.mjs?v=34';
 import * as globe from './globe.mjs?v=34';
 import {street} from './street.mjs?v=34';
 import * as bikes from './bikes.mjs?v=28';
 import {mixed,worthIt} from './mix.mjs?v=34';
 import * as rides from './ride.mjs?v=33';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=26';
-import * as sf from './sf.mjs?v=32';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=35';
+import * as sf from './sf.mjs?v=35';
 import * as vegas from './vegas.mjs?v=34';
 import * as ces from './ces.mjs?v=31';
 import * as cesData from './cesdata.mjs?v=31';
@@ -193,6 +194,8 @@ function setSnap(name,instant=false){snap=name;const H=$('app').clientHeight,wid
 addEventListener('resize',()=>setSnap(snap,true));
 
 // ---------- shared pieces ----------
+// Your own words, such as a meeting's title, are never translated.
+const asIs=n=>{n.dataset.raw='';return n;};
 // Timed refreshes wait while a finger is down, so a redraw never swallows a tap.
 let touching=false;$('body').addEventListener('pointerdown',()=>{touching=true;});for(const e of ['pointerup','pointercancel'])addEventListener(e,()=>setTimeout(()=>{touching=false;},60));
 const idle=()=>document.visibilityState==='visible'&&!touching;
@@ -241,8 +244,8 @@ function eventCard(){
 }
 const eventDay=t=>new Intl.DateTimeFormat('en-US',{timeZone:cities[city].tz,weekday:'short',month:'short',day:'numeric'}).format(new Date(t));
 const eventTime=e=>{const m=Math.round((e.at-Date.now())/60000);return m>90?clock(e.at):m>0?'In '+mins(m)+', at '+clock(e.at):'Started at '+clock(e.at);};
-const findRow=(e,find)=>button('event tap',()=>find(e.title),icon('calendar'),el('span','row-text',el('strong','',e.title),el('small','',eventTime(e)+' · No address. Tap to search the name')),el('span','event-go','Find'));
-const eventRow=e=>button('event tap',()=>goToText(e.where,{title:e.title,at:e.at}),icon('calendar'),el('span','row-text',el('strong','',e.title),el('small','',eventTime(e)+' · '+e.where.replace(/\s+/g,' '))),el('span','event-go','Go'));
+const findRow=(e,find)=>button('event tap',()=>find(e.title),icon('calendar'),el('span','row-text',asIs(el('strong','',e.title)),el('small','',eventTime(e)+' · No address. Tap to search the name')),el('span','event-go','Find'));
+const eventRow=e=>button('event tap',()=>goToText(e.where,{title:e.title,at:e.at}),icon('calendar'),el('span','row-text',asIs(el('strong','',e.title)),el('small','',eventTime(e)+' · '+e.where.replace(/\s+/g,' '))),el('span','event-go','Go'));
 // Shown first when you search for a destination: what's on your calendar next.
 function eventSuggestions(find){
  if(!gcal.available())return [];if(!gcal.connected())return [];if(!gcal.signedIn()||calendarError&&!events)return [eventCard()];if(!events)return [eventCard()];
@@ -785,7 +788,7 @@ function drawRide(){
    r.stray>3&&!r.missed?el('p','note tardy-note','You’re away from this line’s usual route. Check that you’re on '+l.name+'.'):null,
    el('h2','',r.on?'Your stops':'Stops on this ride'),list,
    el('div','then',el('strong','',(trip.legs[r.n+1]?'Then '+trip.legs[r.n+1].name+'. ':'')+'You’ll reach '+to.label+' about '+clock((r.on?r.eta:l.arrive)+r.rest)),
-    navigator.share?button('second',()=>navigator.share({text:'I’m on '+(l.kind==='bus'&&/^\w{1,6}$/.test(l.name)?'bus ':'the ')+l.name+' and should reach '+to.label+' about '+clock((r.on?r.eta:l.arrive)+r.rest)+'.'}).catch(()=>{}),icon('share'),'Share my arrival time'):null),
+    navigator.share?button('second',()=>navigator.share({text:tr('I’m on '+(l.kind==='bus'&&/^\w{1,6}$/.test(l.name)?'bus ':'the ')+l.name+' and should reach '+to.label+' about '+clock((r.on?r.eta:l.arrive)+r.rest)+'.')}).catch(()=>{}),icon('share'),'Share my arrival time'):null),
    note(!r.on?'Tap “I’m on board” when you get on. Above ground the app notices by itself.':r.gps?'Following your GPS.':'No GPS here, so this is an estimate from the timetable. Tap a stop to correct it.'));
  }
  const {lis,dot,list}=r.ui;lis.forEach((li,i)=>{li.className=!r.on?'':i<b.i||i===b.i&&b.part>.12?'done':i===b.i?'now':i===lis.length-1?'goal':'';});
@@ -919,7 +922,8 @@ function openMenu(){
  const list=el('div','cities');for(const [k,c] of Object.entries(cities)){const b=button('row',()=>{shut();cityChosen=true;worldwide=k==='w';if(k!==city){pauseFollow(true);setCity(k);}},el('span','row-text',el('strong','',c.name),el('small','',k==='w'?'Trips anywhere, from Transitous':k==='lv'?'Buses, Monorail'+(ces.on(Date.now())?' and CES shuttles':''):k==='la'?'Santa Barbara to Orange County':k==='tc'?'Map only':k==='tp'?'Live buses and MRT timetable':'Muni and BART timetable')));b.setAttribute('aria-pressed',String(k===city));list.append(b);}
  const train=city==='sf'?[link('Caltrain','https://www.caltrain.com/')]:[link('Taiwan Railway (TRA)','https://www.railway.gov.tw/tra-tip-web/tip?lang=EN_US'),link('High Speed Rail','https://en.thsrc.com.tw/')];
  const src=city==='sf'?[link('511.org','https://www.511.org/'),link('DataSF addresses','https://data.sf.gov/Geographic-Locations-and-Boundaries/San-Francisco-Addresses-Enterprise-Addressing-Syst/3mea-di5p'),link('DataSF streets','https://data.sf.gov/Geographic-Locations-and-Boundaries/Streets-Active-and-Retired/3psu-pn9h')]:city==='lv'?[link('CES transportation',ces.TRANSPORT),link('Las Vegas Monorail','https://www.lvmonorail.com/')]:net()?[]:city==='tp'?[link('Taipei open data','https://data.taipei/'),link('Taipei city buses','https://data.taipei/dataset/detail?id=62bc76da-6e6b-46ee-8976-c1945092d504'),link('Taipei district boundaries','https://uptilev.gov.taipei/arcgis/rest/services/UrbanPlan2/UrbanPlan2/MapServer/3')]:[link('Taichung buses','https://citybus.taichung.gov.tw/cms/en/')];
- m.replaceChildren(...[el('div','bar',el('div','bar-text',el('strong','','City')),x),list,ces.on(Date.now())?button('second wide',openCes,icon('flag'),'CES® 2027 guide'):null,...(net()?[]:[el('h2','','Trains this app doesn’t plan'),el('div','links',...train)]),el('h2','','Data sources'),el('div','links',...src,link('Transitous (worldwide trips)','https://transitous.org/sources/'),link('High-speed rail times: MOTC TDX','https://tdx.transportdata.tw/'),link('City names: GeoNames (CC BY 4.0)','https://www.geonames.org/'),link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'),link('OpenMapTiles','https://www.openmaptiles.org/'),link('OpenFreeMap','https://openfreemap.org/'),link('Overture Maps places','https://overturemaps.org/'),link('ODbL license','https://opendatacommons.org/licenses/odbl/1-0/')),el('h2','','About'),el('div','links',link('Source code and contact','https://github.com/sungmbh/next-stop'),link('Support Transitous','https://transitous.org/donate/')),note('Your saved places and recent places stay on this phone. For trips in Las Vegas, Los Angeles and worldwide, your start and destination are sent to Transitous, and so are address searches there. The list of lines near you uses it too, except in Taipei and San Francisco.'),note('App version '+(new URL(import.meta.url).searchParams.get('v')||'')+'.')].filter(Boolean));
+ const tongues=el('div','tongues');for(const [k,name] of Object.entries(languages)){const b=asIs(button('chip',()=>{if(k!==lang)setLanguage(k);},name));b.lang=k;b.setAttribute('aria-pressed',String(k===lang));tongues.append(b);}
+ m.replaceChildren(...[el('div','bar',el('div','bar-text',el('strong','','City')),x),list,el('h2','','Language'),tongues,...(lang==='en'?[]:[note('Company, booth, event, dish and most street names stay in their original language.')]),ces.on(Date.now())?button('second wide',openCes,icon('flag'),'CES® 2027 guide'):null,...(net()?[]:[el('h2','','Trains this app doesn’t plan'),el('div','links',...train)]),el('h2','','Data sources'),el('div','links',...src,link('Transitous (worldwide trips)','https://transitous.org/sources/'),link('High-speed rail times: MOTC TDX','https://tdx.transportdata.tw/'),link('City names: GeoNames (CC BY 4.0)','https://www.geonames.org/'),link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'),link('OpenMapTiles','https://www.openmaptiles.org/'),link('OpenFreeMap','https://openfreemap.org/'),link('Overture Maps places','https://overturemaps.org/'),link('ODbL license','https://opendatacommons.org/licenses/odbl/1-0/')),el('h2','','About'),el('div','links',link('Source code and contact','https://github.com/sungmbh/next-stop'),link('Support Transitous','https://transitous.org/donate/')),note('Your saved places and recent places stay on this phone. For trips in Las Vegas, Los Angeles and worldwide, your start and destination are sent to Transitous, and so are address searches there. The list of lines near you uses it too, except in Taipei and San Francisco.'),note('App version '+(new URL(import.meta.url).searchParams.get('v')||'')+'.')].filter(Boolean));
  m.onclick=e=>{if(e.target===m)shut();};if(!m.open)m.showModal();
 }
 function setCity(c){
