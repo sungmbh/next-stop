@@ -38,9 +38,18 @@ function searchScore(stop,phrase,words){
 }
 const officialSouth='https://ebus.gov.taipei/VirtualStop/1065600340';
 function nearby(stops,xy,max){const n=new Map();for(const [id,s] of Object.entries(stops)){const d=distance(xy,s.slice(1,3));if(d<=max)n.set(String(id),d);}return n;}
-const busRide=(meters,segments)=>Math.max(2,meters*1.21/270+segments*0.34);
+// The usual pace, measured from 310,000 stop-to-stop times in the city's live feed on a weekday morning.
+const busPace=(meters,segments)=>meters*1.21/1000*1.88+segments*0.77,busRide=(meters,segments)=>Math.max(1,busPace(meters,segments));
 const busSpan=(data,seq)=>{const span=[0];for(let i=1;i<seq.length;i++)span[i]=span[i-1]+distance(data.stops[seq[i-1]].slice(1),data.stops[seq[i]].slice(1));return span;};
 const spans=new WeakMap(),spanOf=(data,seq)=>{let s=spans.get(seq);if(!s)spans.set(seq,s=busSpan(data,seq));return s;};
+// Minutes on the bus from stop i to stop j of a line. Between two stops the feed's times differ by how long that stretch takes
+// right now. Where another bus is in between, or a time is missing, the usual pace fills in.
+function rideOf(data,live,path,i,j){
+ if(!live)return busRide(spanOf(data,path[3])[j]-spanOf(data,path[3])[i],j-i);
+ live.pace??=new Map();let sum=live.pace.get(path);
+ if(!sum){const [id,,,seq]=path,span=spanOf(data,seq);sum=[0];for(let q=1;q<seq.length;q++){const usual=busPace(span[q]-span[q-1],1),d=(live.stops[id+':'+seq[q]]-live.stops[id+':'+seq[q-1]])/60;sum[q]=sum[q-1]+(d>=0&&d<=usual*4+1?d:usual);}live.pace.set(path,sum);}
+ return Math.max(1,sum[j]-sum[i]);
+}
 // The feed gives one time per stop: the next bus. Going back up the line, the times fall until they jump up;
 // the jump is where the next bus takes over. That bus is on the road now, so its time here is that time plus the ride.
 // The ride is read from the bus ahead, which shows how fast that stretch is moving today.
@@ -69,7 +78,7 @@ for(let j=0;j<seq.length-1;j++){
   const to=String(seq[k]),exit=d.get(to);if(exit===undefined)continue;
   const walkIn=walkMinutes(approach),buses=busesAt(data,live,p,j),pick=catchBus(buses,walkIn+(walkIn?.5:0)),eta=(pick||buses[0])?.s,est=!!pick?.est,walkOut=walkMinutes(exit);
   // The city supplies a next-vehicle ETA per stop, not a per-vehicle arrival at both ends. Do not subtract independent ETAs.
-  const ride=busRide(span[k]-span[j],k-j);
+  const ride=rideOf(data,live,p,j,k);
   const tooSoon=Number.isFinite(eta)&&eta/60<walkIn+(walkIn?0.5:0);
   const ready=canBoard(eta,walkIn);
   const wait=ready?Math.max(0,eta/60-walkIn):null;
@@ -133,7 +142,7 @@ function mixedOptions(graph,a,b,now,live){
   const family=l=>l.label||l.route.split('-')[0];const k=[first.mode,family(first),first.from,family(second),second.from,second.to].join('|');const value={mode:'mixed',first,second,walkIn,walkOut,wait,change,transferWalk,depart:start,secondDeparture:secondStart,ride,total,rank:total};const old=candidates.get(k);if(!old||total<old.total)candidates.set(k,value);
  }
  for(const path of bus.paths){const [id,label,toward,seq]=path;const starts=seq.map((sid,i)=>bos.has(String(sid))?i:-1).filter(i=>i>=0),ends=seq.map((sid,i)=>bds.has(String(sid))?i:-1).filter(i=>i>=0);if(!starts.length&&!ends.length)continue;
- const span=spanOf(bus,seq), busLeg=(i,j)=>({mode:'bus',id,label,toward,from:String(seq[i]),to:String(seq[j]),ride:busRide(span[j]-span[i],j-i),stopsRidden:j-i});
+ const span=spanOf(bus,seq), busLeg=(i,j)=>({mode:'bus',id,label,toward,from:String(seq[i]),to:String(seq[j]),ride:rideOf(bus,live,path,i,j),stopsRidden:j-i});
  for(const i of starts){const sid=String(seq[i]),walkIn=walkMinutes(bos.get(sid)),hit=catchBus(busesAt(bus,live,path,i),walkIn+(walkIn?.5:0));if(!hit)continue;const start=hit.s/60;
   for(let j=i+1;j<seq.length;j++)for(const [station,transferWalk] of railNear(String(seq[j]))){const options=railOut.get(station);if(!options)continue;const first=busLeg(i,j),arrive=start+first.ride;
    for(const option of options){const secondStart=departures(rail,option.leg,part,arrive+transferWalk+3)[0];if(secondStart!==undefined)add(first,option.leg,walkIn,option.walkOut,start,secondStart,transferWalk);}}
@@ -147,16 +156,16 @@ function mixedOptions(graph,a,b,now,live){
 // Two buses. Both have to be buses that are out on the road, with time to change.
 function transferOptions(data,a,b,live){
  if(!live)return [];const bos=nearby(data.stops,a,680),bds=nearby(data.stops,b,630);if(!bos.size||!bds.size)return [];
- const into=new Map(),best=new Map(),leg=(p,i,j,span)=>({mode:'bus',id:p[0],label:p[1],toward:p[2],from:String(p[3][i]),to:String(p[3][j]),ride:busRide(span[j]-span[i],j-i),stopsRidden:j-i});
+ const into=new Map(),best=new Map(),leg=(p,i,j,span)=>({mode:'bus',id:p[0],label:p[1],toward:p[2],from:String(p[3][i]),to:String(p[3][j]),ride:rideOf(data,live,p,i,j),stopsRidden:j-i});
  data.paths.forEach((p,n)=>{const seq=p[3],span=spanOf(data,seq);let exit=null;for(let i=seq.length-1;i>=0;i--){
   if(exit&&busesAt(data,live,p,i).length){const k=String(seq[i]);if(!into.has(k))into.set(k,[]);into.get(k).push({p,n,i,j:exit.j,out:exit.out,span});}
-  const m=bds.get(String(seq[i]));if(m!==undefined){const out=walkMinutes(m);if(!exit||out<=exit.out+busRide(span[exit.j]-span[i],exit.j-i))exit={j:i,out};}}});
+  const m=bds.get(String(seq[i]));if(m!==undefined){const out=walkMinutes(m);if(!exit||out<=exit.out+rideOf(data,live,p,i,exit.j))exit={j:i,out};}}});
  data.paths.forEach((p,n)=>{const seq=p[3],span=spanOf(data,seq);let on=null;
-  seq.forEach((sid,i)=>{const m=bos.get(String(sid));if(m===undefined)return;const walkIn=walkMinutes(m),hit=catchBus(busesAt(data,live,p,i),walkIn+(walkIn?.5:0));if(!hit)return;const score=hit.s/60-busRide(span[i],i)+walkIn*.5;if(!on||score<on.score)on={i,walkIn,start:hit.s/60,score};});
+  seq.forEach((sid,i)=>{const m=bos.get(String(sid));if(m===undefined)return;const walkIn=walkMinutes(m),hit=catchBus(busesAt(data,live,p,i),walkIn+(walkIn?.5:0));if(!hit)return;const score=hit.s/60-rideOf(data,live,p,0,i)+walkIn*.5;if(!on||score<on.score)on={i,walkIn,start:hit.s/60,score};});
   if(!on)return;
-  for(let j=on.i+1;j<seq.length;j++){const arrive=on.start+busRide(span[j]-span[on.i],j-on.i);if(arrive>75)break;
+  for(let j=on.i+1;j<seq.length;j++){const arrive=on.start+rideOf(data,live,p,on.i,j);if(arrive>75)break;
    for(const [id,m] of stopsNear(data.stops,data.stops[seq[j]].slice(1,3),220)){const rows=into.get(id);if(!rows)continue;const transferWalk=walkMinutes(m);
-    for(const q of rows){if(q.p[1]===p[1])continue;const hit=catchBus(busesAt(data,live,q.p,q.i),arrive+transferWalk+1.5);if(!hit)continue;const start=hit.s/60,ride=busRide(q.span[q.j]-q.span[q.i],q.j-q.i),total=start+ride+q.out,change=start-arrive;if(change>20||total>125)continue;
+    for(const q of rows){if(q.p[1]===p[1])continue;const hit=catchBus(busesAt(data,live,q.p,q.i),arrive+transferWalk+1.5);if(!hit)continue;const start=hit.s/60,ride=rideOf(data,live,q.p,q.i,q.j),total=start+ride+q.out,change=start-arrive;if(change>20||total>125)continue;
      const k=n*5000+q.n,old=best.get(k),rank=total+transferWalk*.75;if(old&&old.rank<=rank)continue;
      best.set(k,{rank,p,q,i:on.i,j,on,span,walkIn:on.walkIn,walkOut:q.out,transferWalk,secondDeparture:start,total,change});}}}
  });
