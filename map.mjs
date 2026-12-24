@@ -69,7 +69,9 @@ export function createMap(canvas,{onTap,onMove}){
     if(seg.walk){c.setLineDash([1,9]);c.strokeStyle='#2f7bf6';c.lineWidth=5.5;c.stroke();c.setLineDash([]);}
     else{c.strokeStyle='#fff';c.lineWidth=9;c.stroke();c.strokeStyle=seg.color;c.lineWidth=6;c.stroke();if(scale>.06)for(const p of seg.dots||seg.points)dot(c,p,2.2,'#fff');}}
    for(const seg of route)if(!seg.walk){dot(c,seg.points[0],6,'#fff',seg.color,3);dot(c,seg.points.at(-1),6,'#fff',seg.color,3);}
-   {const taken=[];if(city==='w'||city==='lv'||city==='la')for(const seg of route)if(seg.ends?.[0])for(const [i,xy] of [seg.points[0],seg.points.at(-1)].entries()){const [x,y]=toScreen(...xy);tag(c,taken,seg.ends[i],x,y,true,null,true);}drawNames(c,taken);}
+   {const taken=[];if(city==='w'||city==='lv'||city==='la')for(const seg of route)if(seg.ends?.[0])for(const [i,xy] of [seg.points[0],seg.points.at(-1)].entries()){const [x,y]=toScreen(...xy);tag(c,taken,seg.ends[i],x,y,true,null,true);}drawNames(c,taken);
+    // Stops worth naming while you ride: the next one and the one where you get off.
+    for(const seg of route)for(const m of seg.marks||[]){const [x,y]=toScreen(...m.xy);dot(c,m.xy,m.last?9:6,'#fff',seg.color,m.last?5:3);taken.push([x-9,y-9,x+9,y+9]);tag(c,taken,m.name,x,y,true,m.sub,true);}}
   }
   drawFacing(c);if(me){if(me.acc>40){const [x,y]=toScreen(...me.xy);c.beginPath();c.arc(x,y,Math.min(400,me.acc/111195*E*scale),0,7);c.fillStyle='#2f7bf61f';c.fill();}heading===null?dot(c,me.xy,8,'#2f7bf6','#fff',3):drawArrow(c);}
   if(pin){const [x,y]=toScreen(...pin);c.beginPath();c.moveTo(x,y);c.bezierCurveTo(x-4,y-9,x-12,y-14,x-12,y-23);c.arc(x,y-23,12,Math.PI,0);c.bezierCurveTo(x+12,y-14,x+4,y-9,x,y);c.fillStyle='#d4472a';c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.stroke();c.beginPath();c.arc(x,y-23,4.5,0,7);c.fillStyle='#fff';c.fill();}
@@ -100,7 +102,7 @@ export function createMap(canvas,{onTap,onMove}){
  return {
   async setCity(next,start){city=next;data=null;failed=false;stops=[];lines=[];focus=[];areas=[];pin=route=me=path=guide=null;center=start.slice();scale=.14;soon();loadAreas(next).then(a=>{if(city===next){areas=a;soon();}});try{const got=await loadMap(next);if(city===next){data=got;soon();}}catch{if(city===next){failed=true;soon();}}},
   setStops(list){stops=list;soon();},setLines(list){lines=list;soon();},setFocus(list){focus=list;soon();},setPath(p){path=p;soon();},setMe(xy,acc){me=xy?{xy,acc}:null;soon();},setPin(xy){pin=xy;soon();},setRoute(r){route=r;soon();},setGuide(g){guide=g;soon();},setHeading(h){heading=h;soon();},setPad(p){pad={...pad,...p};soon();},
-  center:()=>center.slice(),moveTo,near:xy=>moveTo(xy,Math.max(scale,.33)),zoom:f=>moveTo(center,scale*f),
+  center:()=>center.slice(),scale:()=>scale,moveTo,near:xy=>moveTo(xy,Math.max(scale,.33)),zoom:f=>moveTo(center,scale*f),
   covers:xy=>!data||(xy[0]>=data.bounds[1]&&xy[0]<=data.bounds[3]&&xy[1]>=data.bounds[0]&&xy[1]<=data.bounds[2]),
   fit(points,max=.8){const la=points.map(p=>p[0]),lo=points.map(p=>p[1]),a=[Math.min(...la),Math.max(...la)],b=[Math.min(...lo),Math.max(...lo)],mid=[(a[0]+a[1])/2,(b[0]+b[1])/2],edge=guide?116:60,w=Math.max(80,canvas.clientWidth-pad.left-pad.right-edge),h=Math.max(60,canvas.clientHeight-pad.top-pad.bottom-(guide?84:60));moveTo(mid,Math.min(max,w/Math.max(1,(b[1]-b[0])*E*Math.cos(mid[0]*deg)),h/Math.max(1,(a[1]-a[0])*E)));}
  };

@@ -8,6 +8,7 @@ A personal, non-commercial transit web app. It opens on a map, finds a place, an
 - **Los Angeles, Santa Barbara to Orange County:** street map, places, transit and driving routes.
 - **Lines near you, anywhere:** tap the blue dot to see every line nearby with its next departures and where it goes.
 - **Walking, cycling and driving:** street routes with spoken directions, and live YouBike counts across Taiwan.
+- **On board:** the stops tick past as you ride, with an alert one stop before yours. It follows your GPS, or the timetable underground.
 - **Everywhere else:** trips and departures from [Transitous](https://transitous.org/), a free community-run service.
 
 Live at https://next-stop-quick-6g7d.pages.dev
