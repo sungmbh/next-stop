@@ -1,0 +1,43 @@
+// Named places all over the world, searched on the phone. They come in thousands of small files, one per area,
+// so only the ones around you, or around the city you name, are loaded. What you type stays on the phone.
+import {openPlaces,searchPlaces,apart} from './venues.mjs?v=43';
+import {findCities} from './world.mjs?v=20';
+import {rankWaypoints,nameMatch,key} from './waypoints.mjs?v=43';
+const unzip=async u=>{const r=await fetch(u);if(!r.ok||!r.body)throw Error('Places '+r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();};
+let index=null;
+// Where each file is. "first" has places people travel to. "more" has shops, services and offices.
+const areas=()=>index||=unzip('/poi-w.bin?v=1').then(d=>{for(const t of [d.first,d.more]){let n=0;t.south=t.south.map(v=>n+=v);n=0;t.west=t.west.map(v=>n+=v);}return d;}).catch(e=>{index=null;throw e;});
+// Meters from a point to the closest edge of an area. 0 inside it.
+const gap=(t,i,[la,lo])=>{const s=t.south[i]/1e3,w=t.west[i]/1e3,n=s+t.tall[i]/1e3,e=w+t.wide[i]/1e3,x=Math.min(...[lo-360,lo,lo+360].map(v=>Math.max(w-v,0,v-e)));return Math.hypot(Math.max(s-la,0,la-n)*111195,x*111195*Math.cos(la*Math.PI/180));};
+function closest(t,at,kb,reach){const all=[];for(let i=0;i<t.kb.length;i++){const d=gap(t,i,at);if(d<=reach)all.push([d,i]);}all.sort((a,b)=>a[0]-b[0]);const out=[];let sum=0;for(const [,i] of all){if(out.length&&sum+t.kb[i]>kb)break;sum+=t.kb[i];out.push(t.from+i);}return out;}
+const files=new Map(),KEEP=60;
+function file(n,v){
+ let f=files.get(n);if(f)files.delete(n);else{f={};f.job=unzip(`/poi-w-${n}.bin?v=${v}`).then(d=>f.places=openPlaces(d)).catch(e=>{files.delete(n);throw e;});}
+ files.set(n,f);while(files.size>KEEP)files.delete(files.keys().next().value);return f;
+}
+// Everything around one spot: the closest files first, shops and offices after that.
+let spots=[];
+export function around(at,kb=2400){
+ const old=spots.find(s=>s.kb>=kb&&apart(s.at,at)<1500);if(old)return old;
+ const s={at,kb,list:[],failed:false};spots=[s,...spots].slice(0,3);
+ const load=async(t,kb,reach,v)=>{const l=closest(t,at,kb,reach).map(n=>file(n,v));s.list.push(...l);const got=await Promise.allSettled(l.map(f=>f.job));if(got.some(g=>g.status==='rejected'))s.failed=true;};
+ s.first=areas().then(d=>load(d.first,kb,80000,d.v));s.all=s.first.then(()=>areas()).then(d=>load(d.more,kb*.6,40000,d.v)).then(()=>{if(s.failed)throw Error('Some places are missing');});
+ s.all.then(()=>s.done=true,()=>{spots=spots.filter(x=>x!==s);});return s;
+}
+export const searchAround=(s,q)=>searchPlaces(s.list.map(f=>f.places).filter(Boolean),q,s.at);
+// "Hotel Adlon Berlin" or "Berlin, Hotel Adlon": which city, and what's left to look for there?
+export async function inCity(text){
+ const w=text.replace(/[,，、]+/g,' ').trim().split(/\s+/);if(w.length<2||w.length>12)return null;const tries=[];
+ for(let n=Math.min(3,w.length-1);n;n--)tries.push([w.slice(-n),w.slice(0,-n)],[w.slice(0,n),w.slice(n)]);
+ const found=await Promise.all(tries.map(async([c,rest])=>{const name=c.join(' '),t=name.length>1?(await findCities(name)).find(t=>t.exact):null;return t&&{town:t,rest:rest.join(' '),words:c.length};}));
+ return found.filter(f=>f&&f.rest.length>1&&f.town.people>=15).sort((a,b)=>b.words-a.words||b.town.people-a.town.people)[0]||null;
+}
+// What was found in the city someone named. The whole text can be the name ("Taipei 101") or have the city added to it.
+// "others" are matches from the map service. They only confirm a place that has exactly the name.
+export function cityHits(named,spot,text,others=[]){
+ const {town,rest}=named,near=p=>apart(p.xy,town.xy)<25000,fits=(p,q)=>Math.min(nameMatch(p.label,q),nameMatch(p.english,q)),rank=(q,more)=>rankWaypoints(q,[...more,...searchAround(spot,q)].filter(near),town.xy);
+ // If the map service knows this exact name around that city, that's the one: Disneyland Paris is 32 km from Paris.
+ const known=others.filter(p=>key(p.label)===key(text)&&apart(p.xy,town.xy)<100000),whole=known.length?known.slice(0,4):rank(text,others).filter(p=>!p.loose&&fits(p,text)<=.9).slice(0,4),part=rank(rest,others.filter(p=>key(p.label)===key(rest))),strong=!!whole.length||!!part[0]&&fits(part[0],rest)<=1.3;
+ const list=[...whole,...part.filter(p=>!whole.some(o=>apart(o.xy,p.xy)<200&&key(o.label)===key(p.label)))].slice(0,7).map(p=>({...p,sub:[p.sub,p.sub?.includes(town.label)?'':town.label].filter(Boolean).join(' · ')}));
+ return {list,strong,whole:!!whole.length&&fits(whole[0],text)===0};
+}

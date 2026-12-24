@@ -1,26 +1,27 @@
-import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=42';
+import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=43';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=42';
-import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=42';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=43';
+import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=43';
 import * as gcal from './calendar.mjs?v=31';
-import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=42';
+import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=43';
+import * as area from './area.mjs?v=43';
 import {findCities,loadWorld} from './world.mjs?v=20';
-import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=42';
+import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=43';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=42';
-import * as tp from './tp.mjs?v=42';
-import * as globe from './globe.mjs?v=42';
-import {street} from './street.mjs?v=42';
-import * as bikes from './bikes.mjs?v=42';
-import {mixed,worthIt} from './mix.mjs?v=42';
+import {createMap} from './map.mjs?v=43';
+import * as tp from './tp.mjs?v=43';
+import * as globe from './globe.mjs?v=43';
+import {street} from './street.mjs?v=43';
+import * as bikes from './bikes.mjs?v=43';
+import {mixed,worthIt} from './mix.mjs?v=43';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=36';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=42';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=43';
 import * as sf from './sf.mjs?v=35';
-import * as vegas from './vegas.mjs?v=42';
+import * as vegas from './vegas.mjs?v=43';
 import * as ces from './ces.mjs?v=31';
 import * as cesData from './cesdata.mjs?v=35';
-import {cesGuide,mark} from './cesguide.mjs?v=42';
+import {cesGuide,mark} from './cesguide.mjs?v=43';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -430,7 +431,7 @@ function calendarHelp(){
 // ---------- search ----------
 // Las Vegas and Los Angeles have no full address list on the phone, so street addresses and rare names are also looked up online.
 async function placesIn(c,q,mid){
- const mine=await findPlaces(c,q,mid,{tp:addresses,sf:addresses}[c]||null).catch(e=>{if(!cities[c].net)throw e;return null;});if(!cities[c].net)return mine;
+ const spot=c==='w'&&here()?area.around(mid):null,mine=c==='w'?spot&&await spot.all.then(()=>true,()=>spot.list.some(f=>f.places)).then(ok=>ok?area.searchAround(spot,q):null):await findPlaces(c,q,mid,{tp:addresses,sf:addresses}[c]||null).catch(e=>{if(!cities[c].net)throw e;return null;});if(!cities[c].net)return mine;
  const list=mine||[],no=q.match(/^\s*(\d+)\s+\S/)?.[1];if(no?list.some(p=>p.type==='address'&&p.match===0):list.filter(p=>p.match<=2).length>=3||q.length<4)return list;
  const got=await globe.lookup(q,mid).catch(()=>null);if(!got&&!mine)throw Error('Search unavailable');const words=q.toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>3);
  const more=(got||[]).filter(p=>inside(p.xy,c)&&!list.some(o=>o.label.toLowerCase()===p.label.toLowerCase()&&meters(o.xy,p.xy)<200)).map(p=>{const hit=p.exact&&p.number===no&&words.some(w=>p.street.toLowerCase().includes(w));return {...p,type:hit?'address':'',match:hit?0:2.2};});
@@ -452,7 +453,7 @@ function enterSearch(){
  const S=$('search'),c=city,input=el('input');input.type='search';input.autocomplete='off';input.maxLength=160;input.enterKeyHint='search';input.dataset.voiceLabel=side==='from'?'starting point':'destination';
  const title=saveAs?'Set '+slotName(saveAs):side==='from'?'Starting point':'Where to?';input.placeholder=title;input.setAttribute('aria-label',title);
  const bar=el('div','search-bar map-search-bar',button('round',back,icon('back')),input),list=el('div','search-list');bar.firstChild.setAttribute('aria-label','Back');list.setAttribute('aria-live','polite');
- S.replaceChildren(bar);bindMic(input,bar,c);S.append(list);S.hidden=false;loadWorld().catch(()=>{});loadVenues(c).then(()=>{if(screen==='search'&&city===c&&input.value.trim().length>1)input.dispatchEvent(new Event('input'));}).catch(()=>{});const around=()=>here()?.xy||(looking?.city===c?looking.xy:null)||from?.xy||cities[c].start;
+ S.replaceChildren(bar);bindMic(input,bar,c);S.append(list);S.hidden=false;loadWorld().catch(()=>{});if(c!=='w')loadVenues(c).then(()=>{if(screen==='search'&&city===c&&input.value.trim().length>1)input.dispatchEvent(new Event('input'));}).catch(()=>{});else if(here()||from)area.around(here()?.xy||from.xy);const around=()=>here()?.xy||(looking?.city===c?looking.xy:null)||from?.xy||cities[c].start;
  const find=t=>{input.value=t;input.dispatchEvent(new Event('input'));input.focus();};
  // Something you picked before may carry the right name in the wrong spot. Then you get to pick again.
  const again=async p=>{const id=++job,same=x=>nameKey(x.label)===nameKey(p.label),look=c==='w'?misplaced(p):Promise.all([misplaced(p),findPlaces(c,p.label,p.xy,null).then(l=>{const s=l.filter(same);return s.length>0&&s.every(x=>meters(x.xy,p.xy)>1200);})]).then(l=>l.some(Boolean));
@@ -474,16 +475,30 @@ function enterSearch(){
    // Big cities go first, others after the closest local matches. The city you're already in is left out.
    const away=towns.filter(t=>!(t.label===cities[c].name&&inside(t.xy,c))),cityRow=t=>row('world',t.label,'City · '+t.sub,()=>openCity(t),here()?el('span','away',distance(meters(t.xy,here().xy))):null),big=away.filter(t=>t.exact&&(t.people>=50||t.code==='TW')),rest=away.filter(t=>!big.includes(t)).slice(0,2);
    const top=airportLeads(all[0],big)||halls.length||show.length;if(top)list.append(...big.map(cityRow));else list.prepend(...big.map(cityRow));const lines=list.querySelectorAll('.row'),spot=lines[(top?0:big.length)+2];if(spot)spot.after(...rest.map(cityRow));else list.append(...rest.map(cityRow));
+   // "Noma Copenhagen", typed in Taipei: look in the list for that city. The text itself stays on the phone.
+   if(far)area.inCity(q).then(async named=>{if(!named||named.town.people<100||named.rest.length<3||inside(named.town.xy,c))return;const spot=area.around(named.town.xy,1600);await spot.all.catch(()=>{});if(id!==job||screen!=='search')return;
+    const hits=area.cityHits(named,spot,q);if(!hits.strong)return;const rows=hits.list.slice(0,5).map(p=>row(p.kind,p.label,p.sub,()=>pickPlace(p,true),here()?el('span','away',distance(meters(p.xy,here().xy))):null));
+    if(all.some(p=>Math.min(nameMatch(p.label,q),nameMatch(p.english,q))<=1.3))list.append(...rows);else list.prepend(...rows);}).catch(()=>{});
    if(!all.length&&!away.length)list.append(note(spots===null?'Search couldn’t load. Check your connection and try again.':'No match in '+cities[c].name+'. Try part of the name, or look in another city.'));
    if(!all.length&&!away.length&&far){const acts=el('div','acts');for(const [k,x] of Object.entries(cities))if(k!==c&&k!=='w')acts.append(button('second',()=>{const event=pendingEvent;cityChosen=true;setCity(k);pendingEvent=event;openSearch('to');const box=$('search').querySelector('input');box.value=q;box.dispatchEvent(new Event('input'));},'Search '+x.name));list.append(acts);}
    if(far)list.append(el('div','missing',note('Going somewhere else? This sends what you typed to Transitous, a free worldwide trip planner.'),button('primary',()=>worldSearch(q,job),icon('world'),'Search worldwide'),link('Look near '+cities[c].name+' in Google Maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q+' '+cities[c].name))));
    else list.append(el('div','missing',note('Not the place you want? Find it in Google Maps, copy its address, then tap Paste address on the home screen.'),link('Search in Google Maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q+' '+cities[c].name))));},cities[c].net?450:160);};
- const worldSearch=async(q,id)=>{list.replaceChildren(note('Searching worldwide…'));const mid=here()?.xy||from?.xy,[towns,airports]=await Promise.all([findCities(q).catch(()=>[]),findAirports(q,mid,x=>c==='w'?!!mid&&meters(x,mid)<120000:inside(x,c)).catch(()=>[])]);if(id!==job||screen!=='search')return;
+ // Three places to look: the list of places around you, the list for a city you named, and Transitous for the rest of the world.
+ const worldSearch=async(q,id)=>{
+  list.replaceChildren(note('Searching worldwide…'));const mid=here()?.xy||from?.xy,live=()=>id===job&&screen==='search',pause=ms=>new Promise(r=>setTimeout(r,ms));
+  const near=mid&&(c==='w'||!inside(mid,c))?area.around(mid):null,[towns,airports,named]=await Promise.all([findCities(q).catch(()=>[]),findAirports(q,mid,x=>c==='w'?!!mid&&meters(x,mid)<120000:inside(x,c)).catch(()=>[]),area.inCity(q).catch(()=>null)]);if(!live())return;
   // An exact airport code/name does not need a network request or a possibly unrelated city/station.
-  const spots=airports.some(p=>p.asked&&p.match<=1.3)?[]:await globe.lookup(q,mid).catch(()=>null);if(id!==job||screen!=='search')return;
-  const pick=p=>pickPlace(p,side==='to'&&!saveAs&&!cameFromRoutes),n=p=>el('span','away',distance(meters(p.xy,here().xy))),all=rankWaypoints(q,[...airports,...nearestTwin(spots||[],mid)],mid),places=all.map(p=>row(p.kind,p.label,p.sub,()=>pick(p),here()?n(p):null)),townRows=towns.filter(t=>t.exact).slice(0,2).map(t=>row('world',t.label,'City · '+t.sub,()=>pick(t),here()?n(t):null));
-  rankedJob=id;chooseTerminal=wantsAirport(q)&&!all[0]?.waypoint||!!all[0]?.terminal&&all.some((p,i)=>i>0&&p.terminal&&p.group===all[0].group);const named=towns.filter(t=>t.exact).slice(0,2);list.replaceChildren(...(airportLeads(all[0],named)||placeLeads(all[0],q,named)?[...places,...townRows]:[...townRows,...places]));
-  if(!list.querySelector('.row'))list.append(note(spots?'Nothing found. Try adding the city, or check the spelling.':'Worldwide search couldn’t load. Check your connection and try again.'));list.append(el('div','missing',credit(),link('Find it in Google Maps',mapsTo(q))));};
+  const known=airports.some(p=>p.asked&&p.match<=1.3),there=!named||known?null:near&&meters(named.town.xy,mid)<30000?near:area.around(named.town.xy,1600),lists=known?[]:[near,there].filter(Boolean);
+  const [spots]=await Promise.all([known?[]:globe.lookup(q,mid).catch(()=>null),Promise.race([Promise.allSettled(lists.map(l=>l.first)),pause(2500)])]);if(!live())return;
+  const pick=p=>pickPlace(p,side==='to'&&!saveAs&&!cameFromRoutes),n=p=>el('span','away',distance(meters(p.xy,here().xy))),line=p=>row(p.kind,p.label,p.sub,()=>pick(p),here()?n(p):null);
+  let shown;const full=()=>lists.every(l=>l.done),draw=done=>{
+   const all=rankWaypoints(q,[...airports,...nearestTwin(spots||[],mid),...(near&&!known?area.searchAround(near,q):[])],mid).slice(0,14),city=there?area.cityHits(named,there,q,spots||[]):null,found=city?.list||[];
+   // "Hotel Adlon Berlin": the match in Berlin comes first, unless a place near you carries the whole name.
+   const hit=!!all[0]&&nameMatch(all[0].label,q)<=.9,lead=!!city?.strong&&!(hit&&mid&&meters(all[0].xy,mid)<50000)&&(city.whole||!hit),join=(a,b)=>[...a,...b.filter(p=>!a.some(o=>meters(o.xy,p.xy)<200&&nameKey(o.label)===nameKey(p.label)))],order=lead?join(found,all):join(all,found),now=order.map(p=>p.label+p.xy).join('|')||String(done);if(now===shown)return;shown=now;const places=order.map(line);
+   const same=towns.filter(t=>t.exact).slice(0,2),townRows=same.map(t=>row('world',t.label,'City · '+t.sub,()=>pick(t),here()?n(t):null));
+   rankedJob=id;chooseTerminal=wantsAirport(q)&&!all[0]?.waypoint||!!all[0]?.terminal&&all.some((p,i)=>i>0&&p.terminal&&p.group===all[0].group);list.replaceChildren(...(lead||airportLeads(all[0],same)||placeLeads(all[0],q,same)?[...places,...townRows]:[...townRows,...places]));
+   if(!list.querySelector('.row'))list.append(note(!done?'Searching worldwide…':spots?'Nothing found. Try adding the city, or check the spelling.':'Worldwide search couldn’t load. Check your connection and try again.'));list.append(el('div','missing',credit(),link('Find it in Google Maps',mapsTo(q))));};
+  draw(full());if(!full())Promise.allSettled(lists.map(l=>l.all)).then(()=>{if(live())draw(true);});};
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(rankedJob===job&&input.value.trim().length>1){const first=list.querySelector('.row');if(chooseTerminal)first?.focus();else first?.click();}}if(e.key==='ArrowDown'){e.preventDefault();list.querySelector('.row')?.focus();}if(e.key==='Escape')back();};
  start();input.focus();suggest=()=>{if(input.isConnected&&input.value.trim().length<2)start();};loadCalendar();
 }
@@ -1007,7 +1022,7 @@ function openMenu(){
  const train=city==='sf'?[link('Caltrain','https://www.caltrain.com/')]:[link('Taiwan Railway (TRA)','https://www.railway.gov.tw/tra-tip-web/tip?lang=EN_US'),link('High Speed Rail','https://en.thsrc.com.tw/')];
  const src=city==='sf'?[link('511.org','https://www.511.org/'),link('DataSF addresses','https://data.sf.gov/Geographic-Locations-and-Boundaries/San-Francisco-Addresses-Enterprise-Addressing-Syst/3mea-di5p'),link('DataSF streets','https://data.sf.gov/Geographic-Locations-and-Boundaries/Streets-Active-and-Retired/3psu-pn9h')]:city==='lv'?[link('CES transportation',ces.TRANSPORT),link('Las Vegas Monorail','https://www.lvmonorail.com/')]:net()?[]:city==='tp'?[link('Taipei open data','https://data.taipei/'),link('Taipei city buses','https://data.taipei/dataset/detail?id=62bc76da-6e6b-46ee-8976-c1945092d504'),link('Taipei district boundaries','https://uptilev.gov.taipei/arcgis/rest/services/UrbanPlan2/UrbanPlan2/MapServer/3')]:[link('Taichung buses','https://citybus.taichung.gov.tw/cms/en/')];
  const tongues=el('div','tongues');for(const [k,name] of Object.entries(languages)){const b=asIs(button('chip',()=>{if(k!==lang)setLanguage(k);},name));b.lang=k;b.setAttribute('aria-pressed',String(k===lang));tongues.append(b);}
- m.replaceChildren(...[el('div','bar',el('div','bar-text',el('strong','','City')),x),list,el('h2','','Language'),tongues,...(lang==='en'?[]:[note('Company, booth, event, dish and most street names stay in their original language.')]),ces.on(Date.now())?button('second wide',openCes,icon('ces'),'CES® 2027 guide'):null,...(net()?[]:[el('h2','','Trains this app doesn’t plan'),el('div','links',...train)]),el('h2','','Data sources'),el('div','links',...src,link('Transitous (worldwide trips)','https://transitous.org/sources/'),link('High-speed rail times: MOTC TDX','https://tdx.transportdata.tw/'),link('City names: GeoNames (CC BY 4.0)','https://www.geonames.org/'),link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'),link('OpenMapTiles','https://www.openmaptiles.org/'),link('OpenFreeMap','https://openfreemap.org/'),link('Overture Maps places','https://overturemaps.org/'),link('ODbL license','https://opendatacommons.org/licenses/odbl/1-0/')),el('h2','','About'),el('div','links',link('Source code and contact','https://github.com/sungmbh/next-stop'),link('Support Transitous','https://transitous.org/donate/')),note('Your saved places and recent places stay on this phone. For trips in Las Vegas, Los Angeles and worldwide, your start and destination are sent to Transitous, and so are address searches there. In Taipei and San Francisco, that only happens for driving, cycling, long walks and when the built-in timetables have no route. The list of lines near you uses it too, except in Taipei and San Francisco.'),note('App version '+(new URL(import.meta.url).searchParams.get('v')||'')+'.')].filter(Boolean));
+ m.replaceChildren(...[el('div','bar',el('div','bar-text',el('strong','','City')),x),list,el('h2','','Language'),tongues,...(lang==='en'?[]:[note('Company, booth, event, dish and most street names stay in their original language.')]),ces.on(Date.now())?button('second wide',openCes,icon('ces'),'CES® 2027 guide'):null,...(net()?[]:[el('h2','','Trains this app doesn’t plan'),el('div','links',...train)]),el('h2','','Data sources'),el('div','links',...src,link('Transitous (worldwide trips)','https://transitous.org/sources/'),link('High-speed rail times: MOTC TDX','https://tdx.transportdata.tw/'),link('City names: GeoNames (CC BY 4.0)','https://www.geonames.org/'),link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'),link('OpenMapTiles','https://www.openmaptiles.org/'),link('OpenFreeMap','https://openfreemap.org/'),link('Overture Maps places','https://overturemaps.org/'),link('ODbL license','https://opendatacommons.org/licenses/odbl/1-0/')),el('h2','','About'),el('div','links',link('Source code and contact','https://github.com/sungmbh/next-stop'),link('Support Transitous','https://transitous.org/donate/')),note('Your saved places and recent places stay on this phone. For trips in Las Vegas, Los Angeles and worldwide, your start and destination are sent to Transitous, and so are address searches there. In Taipei and San Francisco, that only happens for driving, cycling, long walks and when the built-in timetables have no route. The list of lines near you uses it too, except in Taipei and San Francisco.'),note('For places outside the five cities, the app downloads the lists for the area you’re in or search in from its own site.'),note('App version '+(new URL(import.meta.url).searchParams.get('v')||'')+'.')].filter(Boolean));
  m.onclick=e=>{if(e.target===m)shut();};if(!m.open)m.showModal();
 }
 function setCity(c){

@@ -1,0 +1,20 @@
+# Worldwide place files
+
+These scripts turn a release of Overture Maps into the `/poi-w-<number>.bin` files that `area.mjs` reads. They aren't
+part of the site, so leave `tools/` out of a publish. They need Python with `duckdb`, `numpy` and `pyarrow`, about 60 GB
+of disk and 8 GB of memory. Run them from the same working folder, in this order:
+
+1. `sh 1-download.sh <release>`
+2. `2-filter.py 0` to `2-filter.py 3` (can run side by side): keeps open, named places above a confidence limit.
+3. `3-landmarks.py`: parks, schools, stadiums and so on that have an outline and a Wikidata entry.
+4. `4-check-pins.py air` (set `AIRPORTS` to the path of `airports.json` in this repo), `4-check-pins.py map`, and `4-check-pins.py most 0 6` to `most 5 6`: finds pins with the name
+   of an airport or a mapped place in the wrong spot. Read a sample of `w/log_*.json` before going on.
+5. `5-split.py 12`: cuts the world into 2 x 4,096 areas.
+6. `6-write.py 0 4 w/tiles` to `6-write.py 3 4 w/tiles` (side by side): one file per area. The first time, write
+   `{"up":[],"down":[],"new":{}}` to `w/extra.json`.
+7. `7-add-landmarks.py`: confirms pins inside a mapped outline, marks pins with the same
+   name outside it as doubtful, and adds mapped places that are missing. Then run step 6 again.
+8. `8-index.py`: writes `w/poi-w.bin`, the list of areas. It goes in the root of this repo.
+   Raise the number after `/poi-w.bin?v=` in `area.mjs` so phones fetch the new one.
+
+In each file, `weak` is 0 for a confirmed place, 2 for one with a single source and 1 for a doubtful one.
