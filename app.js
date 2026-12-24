@@ -1,11 +1,11 @@
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=36';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=39';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=12';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=35';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=26';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=37';
+import {createMap} from './map.mjs?v=39';
 import * as tp from './tp.mjs?v=37';
 import * as globe from './globe.mjs?v=37';
 import {street} from './street.mjs?v=37';
@@ -13,19 +13,19 @@ import * as bikes from './bikes.mjs?v=28';
 import {mixed,worthIt} from './mix.mjs?v=37';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=36';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=36';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=39';
 import * as sf from './sf.mjs?v=35';
 import * as vegas from './vegas.mjs?v=37';
 import * as ces from './ces.mjs?v=31';
 import * as cesData from './cesdata.mjs?v=35';
-import {cesGuide} from './cesguide.mjs?v=37';
+import {cesGuide,mark} from './cesguide.mjs?v=39';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
 const button=(cls,fn,...kids)=>{const b=el('button',cls,...kids);b.type='button';b.onclick=fn;return b;};
 const link=(text,href,cls)=>{const a=el('a',cls,text);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a;};
 const icons={share:'M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7',plus:'M12 5v14M5 12h14',bike:'M6 19a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM18 19a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM6 15.500l3.500-7h6l2.500 7M9.500 8.500l3 7h-6.500M12.500 15.500l3-7M14.500 5.500h2M8 8.500h3',car:'M4 17v-4l2-6h12l2 6v4zM4 13h16M6.500 17v2.500M17.500 17v2.500M7.500 15h.01M16.500 15h.01',sound:'M4 10v4h4l5 4V6L8 10zM16 9.500a4 4 0 0 1 0 5M18.500 7a7.500 7.500 0 0 1 0 10',mute:'M4 10v4h4l5 4V6L8 10zM16 10l5 5M21 10l-5 5',world:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',left:'M19 20v-7a4 4 0 0 0-4-4H5M9 5L5 9l4 4',right:'M5 20v-7a4 4 0 0 1 4-4h10M15 5l4 4-4 4',ahead:'M12 21V4M6 10l6-6 6 6',cross:'M4 19h16M4 14h16M4 9h16M4 4h16',stairs:'M4 20h4v-4h4v-4h4V8h4',flag:'M6 21V4h12l-3 4 3 4H6',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',calendar:'M5 6h14v14H5zM5 10h14M9 4v4M15 4v4',clock:'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',paste:'M9 5H6v15h12V5h-3M9 4h6v4H9z',venue:'M7 4v7M5 4v4a2 2 0 0 0 4 0V4M7 11v9M16 20v-7M16 13c-3 0-3-9 0-9z',back:'M15 5l-7 7 7 7',close:'M6 6l12 12M18 6L6 18',search:'M16 16l5 5M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z',home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',office:'M4 8h16v11H4zM9 8V5h6v3M4 13h16',recent:'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',pin:'M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',walk:'M13 5.500a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM9 21l2.5-6L9.5 12.5 11 8l3 2.5 3 1M11 8L7.5 10 7 13M11.5 15l3 2 1 4',bus:'M6 4h12v13H6zM6 11h12M8.5 17v2.500M15.5 17v2.500M9 14h.01M15 14h.01',rail:'M7 4h10v12H7zM7 10h10M9 16l-2.5 4M15 16l2.5 4M10 13h.01M14 13h.01',swap:'M8 4v15M8 19l-3-3M8 19l3-3M16 20V5M16 5l-3 3M16 5l3 3',me:'M12 3v3M12 18v3M3 12h3M18 12h3M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z',next:'M9 6l6 6-6 6',down:'M6 9l6 6 6-6',map:'M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14'};
-const icon=(name,cls='')=>{const ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');s.setAttribute('class','ico '+cls);p.setAttribute('d',icons[name]);s.append(p);return s;};
+const icon=(name,cls='')=>{if(name==='ces')return mark();const ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');s.setAttribute('class','ico '+cls);p.setAttribute('d',icons[name]);s.append(p);return s;};
 
 const cities={
  tp:{name:'Taipei',tz:'Asia/Taipei',bounds:[24.74,25.32,121.27,121.86],start:[25.0418,121.5355],engine:tp,rail:'MRT',locations:()=>tp.graph().then(taipeiLocations)},
@@ -319,7 +319,7 @@ function drawHome(){
    if(near.note)list.append(note(near.note));if(net())list.append(credit());if(city==='sf')list.append(note('Times are from the published timetable.'+endsSoon));
   }else if(nearError)list.append(note('Departures couldn’t load.'),button('text',loadNear,'Try again'));else list.append(skeleton());
  }
- const guide=city==='lv'&&ces.on(Date.now())?button('event tap ces',openCes,icon('flag'),el('span','row-text',el('strong','','CES® 2027 guide'),el('small','','Companies, events, shuttles, your day')),el('span','event-go','Open')):null;
+ const guide=city==='lv'&&ces.on(Date.now())?button('event tap ces',openCes,icon('ces'),el('span','row-text',el('strong','','CES® 2027 guide'),el('small','','Companies, events, shuttles')),el('span','event-go','Open')):null;
  fill(...[resumeCard(),eventCard(),cesNext(),guide].filter(Boolean),quick,list);
 }
 // The next thing in your CES day, with the time to leave from where you are now.
@@ -459,7 +459,7 @@ function enterSearch(){
  input.oninput=()=>{const q=input.value.trim(),id=++job;clearTimeout(wait);if(q.length<2){start();return;}
   wait=setTimeout(async()=>{if(c==='w'){worldSearch(q,id);return;}const busy=setTimeout(()=>{if(id===job&&screen==='search')list.replaceChildren(note('Searching…'),skeleton());},350),mid=around(),far=side==='to'&&!saveAs,[stops,spots,towns]=await Promise.all([cities[c].engine?cities[c].engine.findStops(q).catch(()=>[]):[],placesIn(c,q,mid).catch(()=>null),far?findCities(q).catch(()=>[]):[]]);clearTimeout(busy);if(id!==job||screen!=='search')return;
    const rail=stops.filter(s=>s.kind==='rail'),bus=stops.filter(s=>s.kind==='bus'),same=(a,b)=>a.label.toLowerCase()===b.label.toLowerCase()&&meters(a.xy,b.xy)<200;
-   const halls=c==='lv'&&ces.on(Date.now())?ces.findHalls(q).map(h=>({label:(h.booth?'Booth '+h.booth+', ':'')+h.name,sub:h.unsure?'This number fits two halls. Check your booth listing.':h.what,xy:h.xy,kind:'flag'})):[],show=c==='lv'&&ces.on(Date.now())&&q.length>1?[...cesData.companies(q).slice(0,3).map(x=>({label:x.name,sub:'CES · '+x.where,xy:x.xy,kind:'flag'})),...cesData.events(q,Date.now()).slice(0,2).map(e=>({label:e.name,sub:'CES · '+eventDay(e.at)+' '+clock(e.at)+' · '+e.where,xy:e.xy,kind:'flag'}))]:[],all=[...halls,...show,...rail.filter(s=>s.score<=2),...(spots||[]).filter(p=>!halls.length||!/^(LVCC|The Venetian Expo)/.test(p.label)),...rail.filter(s=>s.score>2),...bus].filter((p,i,a)=>inside(p.xy,c)&&a.findIndex(q=>same(p,q))===i);
+   const halls=c==='lv'&&ces.on(Date.now())?ces.findHalls(q).map(h=>({label:(h.booth?'Booth '+h.booth+', ':'')+h.name,sub:h.unsure?'This number fits two halls. Check your booth listing.':h.what,xy:h.xy,kind:'ces'})):[],show=c==='lv'&&ces.on(Date.now())&&q.length>1?[...cesData.companies(q).slice(0,3).map(x=>({label:x.name,sub:'CES · '+x.where,xy:x.xy,kind:'ces'})),...cesData.events(q,Date.now()).slice(0,2).map(e=>({label:e.name,sub:'CES · '+eventDay(e.at)+' '+clock(e.at)+' · '+e.where,xy:e.xy,kind:'ces'}))]:[],all=[...halls,...show,...rail.filter(s=>s.score<=2),...(spots||[]).filter(p=>!halls.length||!/^(LVCC|The Venetian Expo)/.test(p.label)),...rail.filter(s=>s.score>2),...bus].filter((p,i,a)=>inside(p.xy,c)&&a.findIndex(q=>same(p,q))===i);
    list.replaceChildren(...all.map(p=>{const m=meters(p.xy,mid);return row(p.kind,p.label,p.sub,()=>choose({label:p.label,sub:p.sub,xy:p.xy}),here()?el('span','away',m<950?Math.round(m/10)*10+' m':(m/1000).toFixed(1)+' km'):null);}));
    // Big cities go first, others after the closest local matches. The city you're already in is left out.
    const away=towns.filter(t=>!(t.label===cities[c].name&&inside(t.xy,c))),cityRow=t=>row('world',t.label,'City · '+t.sub,()=>openCity(t),here()?el('span','away',distance(meters(t.xy,here().xy))):null),big=away.filter(t=>t.exact&&(t.people>=50||t.code==='TW')),rest=away.filter(t=>!big.includes(t)).slice(0,2);
@@ -959,7 +959,7 @@ function shuttleStop(s){
  const now=Date.now(),out=[el('h2','','CES shuttle stop'),note(s.where+'. The pin is approximate, so follow the CES signs. Free with a CES badge.')];
  for(const r of s.routes){const w=ces.nextFor(r,s.hall?'out':'in',now),chip=lineChip({kind:'bus',name:r===9?'Tech Express':'CES '+r,color:ces.colors[r]}),to=r===9?(s.stop==='plaza'?'to Venetian Expo':'to the LVCC'):s.hall?'to '+ces.hotels.filter(h=>h.route===r).map(h=>h.name).join(', '):ces.toExpo(r)?'to the LVCC or Venetian Expo':'to the LVCC';
   out.push(el('div','dep',el('span','dep-main',chip,el('strong','',to)),el('span','dep-time',el('strong','',w?w.now?'Every '+w.every+' min':dayOf(w.from):'Finished'),w?el('small','',(w.now?'until '+clock(w.until):'from '+clock(w.from))):null)));}
- out.push(button('second wide',openCes,icon('flag'),'Open the CES guide'));return out;
+ out.push(button('second wide',openCes,icon('ces'),'Open the CES guide'));return out;
 }
 function openCes(){cesGuide({m:$('menu'),el,button,link,note,icon,row,lineChip,store,ces,meters,here:()=>me?.city==='lv'?me.xy:null,go:(p,start=null,leave=0)=>{$('menu').close();if(city!=='lv'){cityChosen=true;setCity('lv');}directions(p);if(start||leave>Date.now()+5*60000){from=start;if(leave>Date.now()+5*60000)when=leave;enterRoutes();}},show:p=>{$('menu').close();if(city!=='lv'){cityChosen=true;setCity('lv');}openPlace(p);},
  hotels:async t=>cesData.lodgings((await placesIn('lv',t,me?.city==='lv'?me.xy:cities.lv.start))||[]).map(p=>({label:p.label,sub:p.address||'',xy:p.xy})),
@@ -973,7 +973,7 @@ function openMenu(){
  const train=city==='sf'?[link('Caltrain','https://www.caltrain.com/')]:[link('Taiwan Railway (TRA)','https://www.railway.gov.tw/tra-tip-web/tip?lang=EN_US'),link('High Speed Rail','https://en.thsrc.com.tw/')];
  const src=city==='sf'?[link('511.org','https://www.511.org/'),link('DataSF addresses','https://data.sf.gov/Geographic-Locations-and-Boundaries/San-Francisco-Addresses-Enterprise-Addressing-Syst/3mea-di5p'),link('DataSF streets','https://data.sf.gov/Geographic-Locations-and-Boundaries/Streets-Active-and-Retired/3psu-pn9h')]:city==='lv'?[link('CES transportation',ces.TRANSPORT),link('Las Vegas Monorail','https://www.lvmonorail.com/')]:net()?[]:city==='tp'?[link('Taipei open data','https://data.taipei/'),link('Taipei city buses','https://data.taipei/dataset/detail?id=62bc76da-6e6b-46ee-8976-c1945092d504'),link('Taipei district boundaries','https://uptilev.gov.taipei/arcgis/rest/services/UrbanPlan2/UrbanPlan2/MapServer/3')]:[link('Taichung buses','https://citybus.taichung.gov.tw/cms/en/')];
  const tongues=el('div','tongues');for(const [k,name] of Object.entries(languages)){const b=asIs(button('chip',()=>{if(k!==lang)setLanguage(k);},name));b.lang=k;b.setAttribute('aria-pressed',String(k===lang));tongues.append(b);}
- m.replaceChildren(...[el('div','bar',el('div','bar-text',el('strong','','City')),x),list,el('h2','','Language'),tongues,...(lang==='en'?[]:[note('Company, booth, event, dish and most street names stay in their original language.')]),ces.on(Date.now())?button('second wide',openCes,icon('flag'),'CES® 2027 guide'):null,...(net()?[]:[el('h2','','Trains this app doesn’t plan'),el('div','links',...train)]),el('h2','','Data sources'),el('div','links',...src,link('Transitous (worldwide trips)','https://transitous.org/sources/'),link('High-speed rail times: MOTC TDX','https://tdx.transportdata.tw/'),link('City names: GeoNames (CC BY 4.0)','https://www.geonames.org/'),link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'),link('OpenMapTiles','https://www.openmaptiles.org/'),link('OpenFreeMap','https://openfreemap.org/'),link('Overture Maps places','https://overturemaps.org/'),link('ODbL license','https://opendatacommons.org/licenses/odbl/1-0/')),el('h2','','About'),el('div','links',link('Source code and contact','https://github.com/sungmbh/next-stop'),link('Support Transitous','https://transitous.org/donate/')),note('Your saved places and recent places stay on this phone. For trips in Las Vegas, Los Angeles and worldwide, your start and destination are sent to Transitous, and so are address searches there. The list of lines near you uses it too, except in Taipei and San Francisco.'),note('App version '+(new URL(import.meta.url).searchParams.get('v')||'')+'.')].filter(Boolean));
+ m.replaceChildren(...[el('div','bar',el('div','bar-text',el('strong','','City')),x),list,el('h2','','Language'),tongues,...(lang==='en'?[]:[note('Company, booth, event, dish and most street names stay in their original language.')]),ces.on(Date.now())?button('second wide',openCes,icon('ces'),'CES® 2027 guide'):null,...(net()?[]:[el('h2','','Trains this app doesn’t plan'),el('div','links',...train)]),el('h2','','Data sources'),el('div','links',...src,link('Transitous (worldwide trips)','https://transitous.org/sources/'),link('High-speed rail times: MOTC TDX','https://tdx.transportdata.tw/'),link('City names: GeoNames (CC BY 4.0)','https://www.geonames.org/'),link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'),link('OpenMapTiles','https://www.openmaptiles.org/'),link('OpenFreeMap','https://openfreemap.org/'),link('Overture Maps places','https://overturemaps.org/'),link('ODbL license','https://opendatacommons.org/licenses/odbl/1-0/')),el('h2','','About'),el('div','links',link('Source code and contact','https://github.com/sungmbh/next-stop'),link('Support Transitous','https://transitous.org/donate/')),note('Your saved places and recent places stay on this phone. For trips in Las Vegas, Los Angeles and worldwide, your start and destination are sent to Transitous, and so are address searches there. The list of lines near you uses it too, except in Taipei and San Francisco.'),note('App version '+(new URL(import.meta.url).searchParams.get('v')||'')+'.')].filter(Boolean));
  m.onclick=e=>{if(e.target===m)shut();};if(!m.open)m.showModal();
 }
 function setCity(c){

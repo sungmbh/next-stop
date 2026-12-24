@@ -1,5 +1,5 @@
 import {tidy} from './places.mjs?v=12';
-import {tr} from './i18n.mjs?v=36';
+import {tr} from './i18n.mjs?v=39';
 // Full-screen street map drawn on a canvas. It knows about stops, pins and routes, not about screens.
 const deg=Math.PI/180,E=100000;
 const files={sf:'sf-map.bin',tp:'tpe-map.bin',tc:'tc-map.bin',lv:'poi-map-lv.bin',la:'poi-map-la.bin'},smallest={w:.00002,la:.0012};
