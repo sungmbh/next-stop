@@ -16,7 +16,7 @@ Live at https://next-stop-quick-6g7d.pages.dev
 
 ## Privacy
 
-There are no accounts, analytics or servers of our own. Saved places, recent places and calendar events stay on the device. For trips in Las Vegas, Los Angeles and worldwide, and for driving, cycling and long walks, the start and destination are sent to Transitous. So is your position for the list of lines near you, except in Taipei and San Francisco. So is the text of a worldwide search, or of an address search in Las Vegas and Los Angeles. For YouBike counts, the numbers of the stations near the start and destination are sent to YouBike. Google Calendar access is optional and read-only.
+There are no accounts, analytics or servers of our own. Saved places, recent places, calendar events and the trip you're on stay on the device. For trips in Las Vegas, Los Angeles and worldwide, and for driving, cycling and long walks, the start and destination are sent to Transitous. So is your position for the list of lines near you, except in Taipei and San Francisco. So is the text of a worldwide search, or of an address search in Las Vegas and Los Angeles. For YouBike counts, the numbers of the stations near the start and destination are sent to YouBike. Google Calendar access is optional and read-only.
 
 ## Running it
 

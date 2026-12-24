@@ -41,7 +41,7 @@ const net=()=>!!cities[city].net,homeName=()=>cities[city].away?'Hotel':'Home',s
 const local=xy=>Object.keys(cities).find(c=>c!=='w'&&inside(xy,c));
 // The cities with a street map on the phone, for walking routes and English street names.
 const walkable=xy=>{const c=local(xy);return c&&!cities[c].net?c:null;};
-const store={get(k){try{return JSON.parse(localStorage.getItem('nextstop.'+k));}catch{return null;}},put(k,v){try{localStorage.setItem('nextstop.'+k,JSON.stringify(v));return true;}catch{return false;}}};
+const store={get(k){try{return JSON.parse(localStorage.getItem('nextstop.'+k));}catch{return null;}},put(k,v,how){try{localStorage.setItem('nextstop.'+k,JSON.stringify(v,how));return true;}catch{return false;}},drop(k){try{localStorage.removeItem('nextstop.'+k);}catch{}}};
 const inside=(xy,c)=>{const b=cities[c].bounds;return xy?.length===2&&xy.every(Number.isFinite)&&xy[0]>=b[0]&&xy[0]<=b[1]&&xy[1]>=b[2]&&xy[1]<=b[3];};
 const meters=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180));
 // A saved-Home link stores the place on this device, then disappears from the address bar.
@@ -137,7 +137,7 @@ function locate(){
   if(!home){me=null;geoState='outside';pauseFollow();map.setMe(null);settle();if(screen==='home')drawHome();return;}
   if(home!==city&&!cityChosen&&screen==='home'){me={xy,acc,at,city:home};geoState='on';setCity(home);followFix(here());settle();return;}
   const first=!me||me.city!==home;const moved=me&&me.city===home&&at-me.at>400&&at-me.at<30000?meters(me.xy,xy)/((at-me.at)/1000):0;me={xy,acc,at,city:home,speed:Number.isFinite(p.coords.speed)?p.coords.speed:acc<60?moved:0};geoState=mine(city)?'on':'elsewhere';
-  if(mine(city)){map.setMe(xy,acc);if(screen==='guide')moveGuide();if(screen==='trip')moveTrip();if(screen==='ride')moveRide();followFix(here());if(follow==='off'&&first&&screen==='home'&&!place)map.near(xy);if(first||!nearAt||meters(nearAt,xy)>120)loadNear();}
+  if(mine(city)){map.setMe(xy,acc);if(checkThere&&acc<60)alreadyThere(me);if(screen==='guide')moveGuide();if(screen==='trip')moveTrip();if(screen==='ride')moveRide();followFix(here());if(follow==='off'&&first&&screen==='home'&&!place)map.near(xy);if(first||!nearAt||meters(nearAt,xy)>120)loadNear();}
   else if(follow!=='off'){pauseFollow(true);toast('Location is outside this map. Switch cities or use Worldwide.');}
   settle();if(first&&screen==='home')drawHome();
  },e=>{if(e.code===1){geoState='denied';store.put('geo',false);if(follow!=='off'){pauseFollow(true);toast(geoMessage());}stopWatch();}else if(!me)geoState='off';if(!me){settle();if(screen==='home')drawHome();}},{enableHighAccuracy:true,maximumAge:15000,timeout:12000});
@@ -165,20 +165,65 @@ addEventListener('popstate',e=>{
  // The step back to the start, after the home screen is already showing. A calendar link that opened meanwhile stays put.
  if(unwinding&&e.state){const since=unwinding,linked=launchedAt>=since;unwinding=0;if(Date.now()-since<3000&&(linked||screen==='home')){if(linked){history.replaceState({s:'home',d:0},'');if(screen!=='home')history.pushState({s:screen,d:1},'');}return;}}
  if($('menu').open)$('menu').close();let s=e.state?.s||'home';if((s==='routes'&&!to)||(s==='trip'&&!trip)||(s==='place'&&!place)||(s==='guide'&&!guide)||(s==='ride'&&!ride)||(s==='line'&&!line))s='home';show(s);});
-// Opening the app again always lands on the home screen. A trip you were in the middle of stays one tap away.
-let paused=null,launchedAt=0;
+// Opening the app again goes straight back to a trip that's under way. Anything else starts at the home screen,
+// with a card to go back to it.
+let paused=null,launchedAt=0,hiddenAt=0,checkThere=0,bringing=false;
+function standing(){
+ if(!(to&&['routes','trip','guide','ride'].includes(screen)||screen==='guide'))return null;
+ return {screen,city,how,direct,to,from,when,modes:[...modes],result,planned,trip:!to||screen==='routes'?null:trip,guide:screen==='guide'?{...guide,lock:null}:null,ride:screen==='ride'?{...ride,lock:null,ui:null}:null,at:Date.now()};
+}
+// On the way or about to leave. A plan for later, or a trip that should be over by now, doesn't count.
+function underWay(p){
+ if(!['trip','guide','ride'].includes(p.screen))return false;const now=Date.now(),t=p.trip,min=60000;
+ if(t){const started=p.screen!=='trip'||t.rode;return t.leaveBy-now<(started?60:15)*min&&now<t.arrive+(started?30:0)*min;}
+ return now<p.at+((p.guide.way?.meters||meters(p.guide.start,p.guide.end)*1.3)/(p.guide.rate||74)+30)*min;
+}
 function reopen(){
  if($('menu').open)$('menu').close();if(screen==='home'||Date.now()-launchedAt<4000)return false;
- if(to&&['routes','trip','guide','ride'].includes(screen))paused={screen,city,how,to,from,when,result,trip:screen==='routes'?null:trip,planned,guide:screen==='guide'?{...guide,lock:null}:null,ride:screen==='ride'?{...ride,lock:null,ui:null}:null,at:Date.now()};
- else if(screen==='guide')paused={screen,city,to:null,guide:{...guide,lock:null},at:Date.now()};
+ const p=standing(),away=hiddenAt?Date.now()-hiddenAt:0;if(p){p.at-=away;if(underWay(p)){stay(away);return false;}paused=p;}
  const d=deep();if(city==='w'&&me&&me.city!=='w')worldwide=false;show('home');if(d){unwinding=Date.now();history.go(-d);}return true;
+}
+function stay(away){
+ checkThere=away>300000?Date.now()+20000:0;if(guide||ride)keepAwake(guide||ride);
+ if(screen==='guide')drawGuide();if(screen==='ride')moveRide();if(screen==='trip')drawTrip();
+}
+// You got there while the phone was in your pocket: the trip is done.
+function alreadyThere(h){
+ if(Date.now()>checkThere){checkThere=0;return;}if(!to||!['trip','guide','ride'].includes(screen)||h.speed>2.5||meters(h.xy,to.xy)>50)return;
+ checkThere=0;const d=deep();show('home');if(d){unwinding=Date.now();history.go(-d);}toast('You’ve arrived');
+}
+const keepAwake=x=>{if(x.lock&&!x.lock.released)return;navigator.wakeLock?.request('screen').then(l=>{if(guide===x||ride===x)x.lock=l;else l.release();}).catch(()=>{});};
+// Phones close apps they put aside, so a trip under way is also kept on this device until the app is opened again.
+function keepTrip(){
+ const p=standing();if(!p||!underWay(p)){store.drop('trip');return;}
+ const {result:r,guide:g,trip:t}=p;p.f=1;p.worldwide=worldwide;p.direct=how==='transit'?null:{[how]:direct[how]};
+ p.result=r&&{a:r.a,now:r.now,fetched:r.fetched,tz:r.tz,note:'',untimed:[]};
+ p.paths=t?.drawn?.map(({points,way,streets})=>({points,way,streets}))||null;
+ if(g&&(t&&(g.n>=0||g.part>=0)||g.leg>=0))p.guide={n:g.n,part:g.part,leg:g.leg,start:g.start,end:g.end,rate:g.rate,way:{meters:g.way?.meters}};
+ store.put('trip',p,(k,v)=>['drawn','track_','track','then'].includes(k)?undefined:v instanceof Set?[...v]:v);
+}
+async function bringBack(){
+ const p=store.get('trip');store.drop('trip');if(launch||p?.f!==1||!cities[p.city]||!underWay(p))return;
+ bringing=true;
+ try{
+  if(p.trip?.auto)p.trip.auto=new Set(p.trip.auto);if(p.result)p.result.trips=p.trip?[p.trip]:[];
+  if(p.ride){p.ride.leg=p.trip.legs[p.ride.n];p.ride.told=new Set(p.ride.told);}
+  if(p.city!==city){worldwide=p.worldwide;travel(p.city);}
+  await Promise.race([cities[city].engine?.mapData().catch(()=>{}),new Promise(done=>setTimeout(done,1500))]);
+  if(screen!=='home'||city!==p.city||$('menu').open||launch)return;
+  paused=p;p.kept=true;checkThere=Date.now()-p.at>300000?Date.now()+20000:0;resume();
+ }catch{paused=null;if(screen!=='home'){const d=deep();show('home');history.go(-d);}}
+ finally{bringing=false;useNewer();}
 }
 const pausedTrip=()=>{if(paused&&(Date.now()>Math.min(paused.at+432e5,Math.max(paused.at,paused.trip?.arrive||0,paused.when||0)+36e5)))paused=null;return paused;};
 function resume(){
  const p=pausedTrip();paused=null;if(!p){drawHome();return;}
  if(p.city!==city)travel(p.city);
- if(p.to){({to,from,when,result,planned,how}=p);go('routes');if(p.trip){trip=p.trip;go('trip');}if(p.guide){guide=p.guide;go('guide');}if(p.ride){ride=p.ride;go('ride');}if(p.trip&&!p.trip.rode)runPlan();}
- else{guide=p.guide;go('guide');}
+ if(!p.to){guide=p.guide;go('guide');return;}
+ ({to,from,when,result,planned,how}=p);modes=new Set(p.modes);direct=p.direct||{};if(p.paths)p.trip.drawn=shape(p.trip).map((s,i)=>({...s,...p.paths[i]}));
+ go('routes');if(p.trip){trip=p.trip;go('trip');}
+ const g=p.guide;if(g){if(!p.kept||!(p.trip&&(g.n>=0||g.part>=0)||g.leg>=0)){guide=g;go('guide');}else if(g.leg>=0)openLeg(g.leg);else if(g.part>=0)openRide(g.part);else openGuide(g.n);}
+ if(p.ride){ride=p.ride;go('ride');}if(p.trip&&!p.trip.rode)runPlan();
 }
 function resumeCard(){
  const p=pausedTrip();if(!p)return null;const name=p.to?.label||p.guide.name;
@@ -708,7 +753,7 @@ function openGuide(n,replace=false){
 // The YouBike part of a trip.
 function openRide(i,replace=false){
  const l=trip.legs[i],s=l.to,last=i===trip.legs.length-1;if(guide)closeGuide();
- guide={n:-1,mode:'bike',rate:l.meters/l.minutes,seg:{points:[l.from.xy,s.xy]},way:l.street||null,on:null,off:null,end:s.xy,start:l.from.xy,name:s.name,kind:'place',fromHere:false,sign:bikes.current(s.id)?.sign||'',follow:false,station:s.id,need:'docks',then:['Bike returned: '+(last?'walk the last part':'walk to the station'),'walk',()=>openGuide(i+1,true)]};go('guide',replace);
+ guide={n:-1,mode:'bike',rate:l.meters/l.minutes,seg:{points:[l.from.xy,s.xy]},way:l.street||null,on:null,off:null,end:s.xy,start:l.from.xy,name:s.name,kind:'place',fromHere:false,sign:bikes.current(s.id)?.sign||'',follow:false,station:s.id,need:'docks',part:i,then:['Bike returned: '+(last?'walk the last part':'walk to the station'),'walk',()=>openGuide(i+1,true)]};go('guide',replace);
 }
 // ---------- on board: the stops go by as you ride ----------
 const railish=l=>l.kind==='rail';
@@ -740,7 +785,7 @@ const afterRide=()=>{const i=ride.n,walk=(trip.drawn||shape(trip)).filter(s=>s.w
  return next?{text:'I’m off: '+(same?'change to the ':'take ')+next.name,icon:next.kind,go:()=>openBoard(i+1,false,true)}:{text:'I’ve arrived',icon:'flag',go:()=>{const h=history.state?.d||1;show('home');unwinding=Date.now();history.go(-h);}};};
 function enterRide(){
  const r=ride;map.setPin(null);map.setPath(null);map.setFocus([]);askCompass();r.ui=null;if(geoState!=='on')locate();
- navigator.wakeLock?.request('screen').then(l=>{if(ride===r)r.lock=l;else l.release();}).catch(()=>{});
+ keepAwake(r);
  if(!trip.drawn)streetWalks(trip);setSnap('half',true);moveRide(true);if(!r.on){map.setRoute([{color:r.leg.color,points:trackOf(r.n).points,dots:r.leg.stops.map(s=>s.xy)}]);map.fit(trackOf(r.n).points);}
  freshWait(r);timer=setInterval(()=>{if(document.visibilityState==='visible'){moveRide();freshWait(r);}},2000);
 }
@@ -809,7 +854,7 @@ function enterGuide(){
  askCompass();
  // Phones only let a page start talking right after a tap, so the first words come at once.
  if(voiceOn())say(doing[g.mode||'walk']+' to '+(g.kind==='place'?'':'the '+(g.kind==='rail'?'station, ':'stop, '))+g.name+'.',true);
- navigator.wakeLock?.request('screen').then(l=>{if(guide===g)g.lock=l;else l.release();}).catch(()=>{});
+ keepAwake(g);
  if(g.kind!=='place'&&!net())signAt(city,g.on?.from.xy||g.end,g.kind==='rail').then(t=>{if(guide===g&&t){g.sign=t;drawGuide();}});
  setSnap('half',true);drawGuide();fitGuide();if(!g.way)findWay();else moveGuide();
  timer=setInterval(()=>{if(!idle())return;if(trip&&!trip.bike&&!trip.rode&&g.n>=0&&Date.now()-(result?.fetched||0)>fresh())runPlan();else{if(g.follow&&here()&&!panning()&&follow==='off')map.moveTo(here().xy,zoomFor(g));if(g.station&&bikes.isOld([g.station]))bikes.refresh([g.station]).catch(()=>{});drawGuide();}},10000);
@@ -949,12 +994,12 @@ $('locate').onclick=()=>{
  const last=here();if(last){guide?map.moveTo(last.xy,zoomFor(guide)):map.near(last.xy);}toast(last?'Your last known position. Waiting for better GPS to follow you…':'Finding your location…');locate();
  if(follow==='waiting')followTimer=setTimeout(()=>{pauseFollow();toast(here()?'GPS is weak here, so the map isn’t following you.':geoMessage());},15000);
 };
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){pauseFollow();stopWatch();return;}pannedAt=0;const reset=reopen();if(store.get('geo'))locate();checkVersion();loadCalendar();if(screen==='home'&&!reset)loadNear();if(screen==='routes'||screen==='trip')runPlan();});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){hiddenAt=Date.now();keepTrip();pauseFollow();stopWatch();return;}pannedAt=0;store.drop('trip');const reset=reopen();if(store.get('geo'))locate();checkVersion();loadCalendar();if(screen==='home'&&!reset)loadNear();if(screen==='routes'||screen==='trip'&&!trip.rode&&!trip.bike)runPlan();});
 // A phone can keep an app open for days, so check for a new version whenever it's opened and load it from the home screen.
 let newer=false,checked=0;
 async function checkVersion(){if(Date.now()-checked<60000)return;checked=Date.now();try{const mine=new URL(import.meta.url).searchParams.get('v'),v=(await (await fetch('/',{cache:'no-store'})).text()).match(/app\.js\?v=(\d+)/)?.[1];if(!v||!mine||+v<=+mine||sessionStorage.getItem('nextstop.updated')===v)return;newer=v;useNewer();}catch{}}
-function useNewer(){if(!newer||pausedTrip()||screen!=='home'||$('menu').open)return;sessionStorage.setItem('nextstop.updated',newer);location.reload();}
-history.replaceState({s:'home',d:0},'');setCity(city);loadCalendar(true);if(!launch)checkVersion();
+function useNewer(){if(!newer||bringing||pausedTrip()||screen!=='home'||$('menu').open)return;sessionStorage.setItem('nextstop.updated',newer);location.reload();}
+history.replaceState({s:'home',d:0},'');setCity(city);loadCalendar(true);if(!launch){checkVersion();bringBack();}
 if(signedBack)toast({ok:'Google Calendar connected',denied:'Calendar access wasn’t allowed, so nothing changed',expired:'That sign-in timed out. Please try again.',failed:'Google sign-in didn’t work. Please try again.'}[signedBack]);
 function openLaunch(){if(!launch)return;launchedAt=Date.now();const l=launch;launch=null;goToText(l.text,{title:l.title,at:l.at});}
 addEventListener('hashchange',()=>{readLaunch();if(location.hash)history.replaceState({s:'home',d:0},'',location.pathname+location.search);openLaunch();});openLaunch();
