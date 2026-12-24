@@ -7,6 +7,8 @@ const pairs=t=>t.legs.flatMap((a,i)=>t.legs.slice(i+1).map(b=>[a,b]));
 // The same bus twice, such as riding to the last stop and back. Trains can need it where a line splits, so those only count in the same direction.
 const twice=t=>!t.walkOnly&&pairs(t).some(([a,b])=>a.name===b.name&&a.kind===b.kind&&a.kind!=='bike'&&!a.long&&(a.kind==='bus'||a.toward===b.toward));
 const special=t=>t.bike||t.taxiIn||t.taxiOut||t.legs.some(l=>l.long||l.fare&&l.fare!=='Free');
+// A direct ride also counts with its later buses, not only with the first one.
+const chances=u=>[[u.leaveBy,u.arrive],...(u.legs.length===1?(u.legs[0].lines||[]).flatMap(x=>x.times).filter(x=>x.at>u.legs[0].depart).map(x=>[u.leaveBy+x.at-u.legs[0].depart,u.arrive+x.at-u.legs[0].depart]):[])];
 export function sensible(trips,now=Date.now()){
  const open=trips.filter(t=>!t.walkOnly&&t.legs?.length&&(t.flex||t.leaveBy>=now-MIN));
  const pointless=t=>{
@@ -17,7 +19,7 @@ export function sensible(trips,now=Date.now()){
    // The line you'd change to (or from) already runs the whole way.
    !u.bike&&u.legs.some(l=>names(l).some(n=>same.has(n)))&&u.arrive<=t.arrive+5*MIN&&u.walk<=t.walk+6||
    // Fewer changes, no more walking, leaves no earlier and arrives as early.
-   !special(t)&&!special(u)&&u.arrive<=t.arrive+MIN&&u.leaveBy>=t.leaveBy-MIN&&u.walk<=t.walk+2));
+   !special(t)&&!special(u)&&u.walk<=t.walk+2&&chances(u).some(([leave,arrive])=>arrive<=t.arrive+MIN&&leave>=t.leaveBy-MIN)));
  };
  const kept=trips.filter(t=>!pointless(t));
  // Where a change is still worth it, no line is offered for both rides.

@@ -1306,4 +1306,5 @@ export default {"Taipei":"Taipeh",
 "East level 1, Joshua 9":"Ost, Ebene 1, Joshua 9",
 "East level 1, Joshua 8":"Ost, Ebene 1, Joshua 8",
 "East level 2, Mariposa Foyer":"Ost, Ebene 2, Mariposa Foyer",
-"West level 2":"West, Ebene 2"};
+"West level 2":"West, Ebene 2",
+"Grey: leaves before you can walk there.":"Grau: fährt ab, bevor du zu Fuß dort bist."};

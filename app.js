@@ -1,24 +1,24 @@
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=35';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=36';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=12';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=35';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=26';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=35';
-import * as tp from './tp.mjs?v=34';
-import * as globe from './globe.mjs?v=34';
-import {street} from './street.mjs?v=34';
+import {createMap} from './map.mjs?v=36';
+import * as tp from './tp.mjs?v=36';
+import * as globe from './globe.mjs?v=36';
+import {street} from './street.mjs?v=36';
 import * as bikes from './bikes.mjs?v=28';
-import {mixed,worthIt} from './mix.mjs?v=34';
+import {mixed,worthIt} from './mix.mjs?v=36';
 import * as rides from './ride.mjs?v=33';
-import {sensible} from './trips.mjs?v=35';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=35';
+import {sensible} from './trips.mjs?v=36';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=36';
 import * as sf from './sf.mjs?v=35';
-import * as vegas from './vegas.mjs?v=34';
+import * as vegas from './vegas.mjs?v=36';
 import * as ces from './ces.mjs?v=31';
 import * as cesData from './cesdata.mjs?v=35';
-import {cesGuide} from './cesguide.mjs?v=35';
+import {cesGuide} from './cesguide.mjs?v=36';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -205,7 +205,9 @@ const lineChip=l=>{const c=el('span','line '+l.kind+(l.dark?' dark':''),icon(l.k
 // Several lines often do the same ride; whichever comes first is fine.
 const others=l=>(l.lines||[]).filter(x=>x.name!==l.name);
 function rideChip(l,max=net()?1:3){const more=others(l);if(!more.length)return lineChip(l);const c=lineChip(l),show=more.slice(0,max);for(const x of show)c.append(el('i','or','/'),x.name);if(more.length>max)c.append(el('i','or','+'+(more.length-max)));c.classList.add('many');return c;}
-const upcoming=l=>(l.lines||[]).flatMap(x=>x.times.map(t=>({...t,name:x.name}))).filter(x=>x.at>Date.now()-20000).sort((a,b)=>a.at-b.at);
+// Leaves before you can walk there. Once you're at the stop, every bus counts.
+const tooFar=(l,t)=>!!t.soon&&!(here()&&l.from?.xy&&meters(here().xy,l.from.xy)<=80);
+const upcoming=l=>(l.lines||[]).flatMap(x=>x.times.map(t=>({...t,name:x.name}))).filter(x=>x.at>Date.now()-20000&&!tooFar(l,x)).sort((a,b)=>a.at-b.at);
 const nextOne=l=>{const n=upcoming(l)[0];return n?'That one has left. Next: '+(n.name===l.name?'':n.name+' ')+(minutesTo(n.at)<1?'now':'in '+minutesTo(n.at)+' min'):'That one has left';};
 const note=t=>el('p','note',t);
 const liveTag=()=>el('span','live','Live');
@@ -447,7 +449,7 @@ function enterPick(){
 
 // ---------- routes ----------
 const signature=t=>t.walkOnly?'walk':t.legs.map(l=>[l.name,l.toward,l.from.name,l.to.name].join('|')).join('>');
-const fresh=()=>net()?300000:42000;
+const fresh=()=>net()?300000:city==='tp'?22000:42000;
 const credit=()=>el('p','note','Trips and departures from ',link('Transitous and its sources','https://transitous.org/sources/'),'. Times can change.');
 const planKey=()=>JSON.stringify([when,city,from?.xy||'me',to?.xy,[...modes].sort()]);
 function enterRoutes(){
@@ -656,7 +658,9 @@ function bikeOption(){
 let later={key:'',times:[]};
 // Buses on the road that do this same ride, soonest first.
 function anyOf(l){const rows=(l.lines||[]).map(x=>({...x,times:x.times.filter(t=>t.at>Date.now()-20000)})).filter(x=>x.times.length);if(!rows.length||rows.length===1&&rows[0].times.length<2)return null;
- return el('div','any',el('small','',rows.length>1?'Take whichever comes first':l.kind==='bus'?'Next buses':'Next departures'),...rows.slice(0,12).map(x=>el('span','any-row',lineChip({...l,name:x.name}),x.at||x.off?el('small','',[x.at&&'from '+x.at,x.off&&'get off at '+x.off].filter(Boolean).join(', ')):null,el('span','',x.times.map((t,i)=>(i?Math.max(1,minutesTo(t.at)):until(t.at).replace(' min',''))).join(', ')+(x.times.length===1&&minutesTo(x.times[0].at)<1?'':' min')))));}
+ return el('div','any',el('small','',rows.length>1?'Take whichever comes first':l.kind==='bus'?'Next buses':'Next departures'),...rows.slice(0,12).map(x=>el('span','any-row',lineChip({...l,name:x.name}),x.at||x.off?el('small','',[x.at&&'from '+x.at,x.off&&'get off at '+x.off].filter(Boolean).join(', ')):null,el('span','',...shown(l,x.times)))),rows.some(x=>x.times.some(t=>tooFar(l,t)))?el('small','','Grey: leaves before you can walk there.'):null);}
+const inMinutes=l=>l.map((t,i)=>(i?Math.max(1,minutesTo(t.at)):until(t.at).replace(' min',''))).join(', ')+(l.length===1&&minutesTo(l[0].at)<1?'':' min');
+function shown(l,times){const far=times.filter(t=>tooFar(l,t)),rest=times.filter(t=>!tooFar(l,t));return [far.length?el('i','soon',inMinutes(far)):null,rest.length?inMinutes(rest):null].filter(Boolean);}
 // On the trip screen the map keeps up once you're moving, and boarding opens the ride view by itself.
 function moveTrip(){
  const h=here();if(!h||!trip||trip.bike)return;for(let i=0;i<trip.legs.length;i++)if(!trip.legs[i].every&&boarded(i)){openBoard(i,true);return;}
