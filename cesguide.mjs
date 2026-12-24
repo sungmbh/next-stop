@@ -2,6 +2,11 @@
 import * as data from './cesdata.mjs?v=35';
 import {quick,boarding} from './vegas.mjs?v=37';
 let typed='';
+// The two authoritative campus PDFs, linked from the CES LVCC and Venetian campus pages.
+const MAPS=[
+ ['LVCC campus map','https://www.ces.tech/media/1kqatmqa/lvcc-map-ces-2027.pdf?v=639268197088570000'],
+ ['Venetian campus map','https://www.ces.tech/media/nc4b3iqn/venetian-map-ces2027.pdf?v=639268197086570000'],
+];
 // The guide's own badge: a visitor pass on a lanyard that is also a map pin, with Next Stop's three bars.
 // Our own drawing. Keep it free of the show's logo and lettering.
 export function mark(){
@@ -15,7 +20,7 @@ export function mark(){
 }
 export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,here,go,show,hotels,locate,home,calendar}){
  const fmt=o=>t=>new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',...o}).format(new Date(t)).replace(':00',''),clock=fmt({hour:'numeric',minute:'2-digit'}),dayOf=fmt({weekday:'short',month:'short',day:'numeric'});
- const now=Date.now(),day=ces.showDay(now),x=button('round',()=>m.close(),icon('close'));x.setAttribute('aria-label','Close');
+ const now=Date.now(),day=ces.showDay(now),x=button('second ces-close',()=>m.close(),'Close guide');
  const place=(label,sub,xy)=>({label,sub,xy}),chip=r=>lineChip({kind:'bus',name:r===9?'Tech Express':'CES '+r,color:ces.colors[r]});
  const part=(title,...kids)=>{const d=el('details','ces-part',el('summary','',title,icon('down')),el('div','',...kids));d.dataset.part=title;return d;};
  const today=ces.days.find(d=>d[0]===day),left=Math.ceil((ces.vegasMoment('2027-01-06',600)-now)/864e5);
@@ -36,9 +41,19 @@ export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,h
  const companyRow=c=>result(place(c.name,c.where,c.xy),c.name,[c.where,c.access?tag(c.access):null],[plus(()=>ask(c.name,c.where,c.xy))],false,()=>companyPage(c));
  const eventRow=(e,full=true)=>result(place(e.name,e.where,e.xy),e.name,[(full?dayOf(e.at)+', ':'')+clock(e.at)+(e.end?'–'+clock(e.end):''),e.where,tag(e.access),e.tip?el('small','ces-tip',e.tip):null],[e.url?link('Details',e.url,'ces-link'):null,plus(()=>{put({title:e.name,sub:e.where,xy:e.xy,at:e.at,end:e.end||0});})].filter(Boolean),true,()=>eventPage(e));
  // ---- pages inside the guide ----
- let root=null,top=0;const trail=[];
- const paint=()=>{const make=trail.at(-1);if(!make){m.replaceChildren(...root);root=null;form.replaceChildren();m.scrollTop=top;return;}form.replaceChildren();status2.textContent='';const {title,sub,kids}=make(),back=button('round',goBack,icon('back')),shut=button('round',()=>m.close(),icon('close'));back.setAttribute('aria-label','Back');shut.setAttribute('aria-label','Close');m.replaceChildren(el('div','bar ces-page',back,el('div','bar-text',el('strong','',title),sub?el('small','',sub):null),shut),...kids.filter(Boolean));m.scrollTop=0;};
- const goBack=()=>{trail.pop();paint();},openPage=make=>{if(!root){root=[...m.childNodes];top=m.scrollTop;}trail.push(make);paint();};
+ let root=null;const trail=[];
+ const paint=()=>{
+  const page=trail.at(-1);
+  if(!page){m.replaceChildren(...root);root=null;form.replaceChildren();return;}
+  form.replaceChildren();status2.textContent='';
+  const {title,sub,kids}=page.make(),back=button('second ces-back',goBack,icon('back'),trail.length===1?'Back to CES overview':'Back'),shut=button('round',goBack,icon('close'));
+  shut.setAttribute('aria-label','Close card');
+  const label=el('strong','',title);label.tabIndex=-1;
+  m.replaceChildren(el('div','ces-page-nav',back,shut),el('div','bar ces-page',el('div','bar-text',label,sub?el('small','',sub):null)),...kids.filter(Boolean));
+  label.focus({preventScroll:true});m.scrollTop=0;
+ };
+ const goBack=()=>{const page=trail.pop();if(!page)return;paint();m.scrollTop=page.top;if(page.trigger?.isConnected)page.trigger.focus({preventScroll:true});};
+ const openPage=make=>{if(!root)root=[...m.childNodes];trail.push({make,top:m.scrollTop,trigger:document.activeElement});paint();};
  const acts=(p,add)=>el('div','acts ces-go',button('primary',()=>go(p),icon('next'),'Directions'),button('second',add,icon('plus'),'Add to my day'));
  const line=(k,v)=>el('p','ces-line',el('b','',k+': '),v),hallOf=id=>ces.halls.find(h=>h.id===id);
  // Opening hours of a hall, with days that share them on one line.
@@ -53,7 +68,7 @@ export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,h
   return {title:c.name,sub:c.where,kids:[c.access?tag(c.access):null,acts(place(c.name,c.where,c.xy),()=>ask(c.name,c.where,c.xy)),form,status2,c.url?el('div','links',link('What they’ve announced',c.url)):null,...(ev.length?[el('h2','','Their events'),...ev.map(e=>eventRow(e))]:[]),...(near.length?[el('h2','','Closest booths'),...near.map(companyRow)]:[]),seeHall(c.hall),note('The pin is the hall. Follow the booth numbers inside. Booths can move, so check the official directory.')]};});
  const eventPage=e=>openPage(()=>({title:e.name,sub:dayOf(e.at)+', '+clock(e.at)+(e.end?'–'+clock(e.end):''),kids:[el('p','ces-about',e.where),tag(e.access),e.tip?el('p','ces-line',e.tip):null,acts(place(e.name,e.where,e.xy),()=>put({title:e.name,sub:e.where,xy:e.xy,at:e.at,end:e.end||0})),form,status2,e.url?el('div','links',link('Official page',e.url)):null,seeHall(e.hall),note('Times can change, so check the page before you go.')]}));
  // The phone's back button goes one page back before it closes the guide.
- m.oncancel=e=>{if(root&&m.querySelector('.ces-page')){e.preventDefault();goBack();}};
+ m.oncancel=e=>{if(trail.length){e.preventDefault();goBack();}};
  const official=t=>el('div','missing',note('Not every company is listed here. Look it up in the official directory, then type the booth number above.'),link('Official exhibitor directory',data.DIRECTORY));
  let job=0,wait;
  const search=()=>{const t=input.value.trim(),id=++job;typed=t;clearTimeout(wait);if(t.length<2){found.replaceChildren();return;}
@@ -71,19 +86,32 @@ export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,h
  const ask=(title,sub,xy)=>{
   const d=el('select','time'),t=el('input','time'),first=Math.max(4,day||4);for(let k=first;k<=9;k++){const o=el('option','',dayOf(ces.vegasMoment('2027-01-0'+k,720)));o.value=k;d.append(o);}d.value=String(Math.max(first,6));d.setAttribute('aria-label','Day');t.type='time';t.value='10:00';t.setAttribute('aria-label','Time in Las Vegas');
   form.replaceChildren(el('div','catch',el('strong','',title),el('small','',sub||'When are you going?'),el('div','ces-when',d,t),el('div','acts',button('primary',()=>{const [h,mi]=t.value.split(':').map(Number);if(!Number.isFinite(h))return;form.replaceChildren();put({title,sub,xy,at:ces.vegasMoment('2027-01-0'+d.value,h*60+mi)});},'Add to my day'),button('second',()=>form.replaceChildren(),'Cancel'))));form.scrollIntoView({block:'center'});};
- let drawn=0;
- const drawDay=async()=>{
-  const id=++drawn,l=items(),h=stay(),rows=[],byDay=new Map();for(const x of l){const k=ces.vegasTime(x.at).date;if(!byDay.has(k))byDay.set(k,[]);byDay.get(k).push(x);}
-  for(const list of byDay.values()){rows.push(el('h3','',dayOf(list[0].at)));let prev=h?{title:h.label,xy:h.xy,end:0,start:true}:null;
-   for(const x of list){
-    const hop=prev&&meters(prev.xy,x.xy)>40?await quick(prev.xy,x.xy,x.at-20*60000).catch(()=>null):null;if(id!==drawn)return;
-    if(hop){const spare=prev.end?Math.round((x.at-prev.end)/60000):null,tight=spare!==null&&spare<hop.min+5,leave=x.at-(hop.min+5)*60000;
-     rows.push(el('p','ces-hop'+(tight?' tight':''),icon(hop.by==='walk'?'walk':hop.by==='taxi'?'car':'bus'),el('span','','About '+hop.min+' min '+(hop.by==='walk'?'on foot':hop.by==='taxi'?'by taxi':'with '+hop.name)+(prev.start?' from your hotel':'')+(tight?'. Too tight: you have '+Math.max(0,spare)+' min':'. Leave by '+clock(leave)))));x.leave=leave;}
-    const from=prev,gone=button('round small',()=>save(items().filter(y=>y.id!==x.id)),icon('close'));gone.setAttribute('aria-label','Remove '+x.title);
-    rows.push(el('div','ces-row',button('ces-main',()=>go(place(x.title,x.sub,x.xy),here()?null:from&&place(from.title,'',from.xy),x.leave),el('strong','',clock(x.at)+' '+x.title),x.sub?el('small','',x.sub):null),el('span','ces-acts',gone,button('event-go',()=>go(place(x.title,x.sub,x.xy),here()?null:from&&place(from.title,'',from.xy),x.leave),'Go'))));
-    prev={title:x.title,xy:x.xy,end:x.end||x.at+18e5};}}
+ const dayItems=k=>items().filter(x=>ces.vegasTime(x.at).date===k);
+ const savedPage=(x,route)=>openPage(()=>({title:x.title,sub:dayOf(x.at)+', '+clock(x.at)+(x.end?'–'+clock(x.end):''),kids:[x.sub?el('p','ces-about',x.sub):null,button('primary',route,icon('next'),'Directions')]}));
+ const dayPage=(k,title)=>{
+  const content=el('div','ces-day-items');drawDayItems(k,content);
+  openPage(()=>({title,sub:'My CES day',kids:[content]}));
+ };
+ const drawDayItems=async(k,content)=>{
+  const l=dayItems(k),h=stay(),parts=[],id=(content.drawId||0)+1;content.drawId=id;
+  let prev=h?{title:h.label,xy:h.xy,end:0,start:true}:null;
+  for(const x of l){
+   const hop=prev&&meters(prev.xy,x.xy)>40?await quick(prev.xy,x.xy,x.at-20*60000).catch(()=>null):null;if(id!==content.drawId)return;
+   let leave=0;
+   if(hop){const spare=prev.end?Math.round((x.at-prev.end)/60000):null,tight=spare!==null&&spare<hop.min+5;leave=x.at-(hop.min+5)*60000;
+    parts.push(el('p','ces-hop'+(tight?' tight':''),icon(hop.by==='walk'?'walk':hop.by==='taxi'?'car':'bus'),el('span','','About '+hop.min+' min '+(hop.by==='walk'?'on foot':hop.by==='taxi'?'by taxi':'with '+hop.name)+(prev.start?' from your hotel':'')+(tight?'. Too tight: you have '+Math.max(0,spare)+' min':'. Leave by '+clock(leave)))));}
+   const from=prev,route=()=>go(place(x.title,x.sub,x.xy),here()?null:from&&place(from.title,'',from.xy),leave);
+   const gone=button('round small',()=>{save(items().filter(y=>y.id!==x.id));drawDayItems(k,content);},icon('trash'));gone.setAttribute('aria-label','Remove '+x.title);
+   parts.push(el('div','ces-row',button('ces-main opens',()=>savedPage(x,route),el('strong','',clock(x.at)+' '+x.title),x.sub?el('small','',x.sub):null),el('span','ces-acts',gone,button('event-go',route,'Go'))));
+   prev={title:x.title,xy:x.xy,end:x.end||x.at+18e5};
+  }
   const back=h&&here()&&meters(here(),h.xy)>200?button('second wide',()=>go(place(h.label,h.sub,h.xy)),icon('home'),'Take me back to '+h.label):null;
-  plan.replaceChildren(...[back,...rows,l.length?note('Times between stops are estimates. They assume 30 minutes for anything without an end time.'):note('Add companies, halls and events with the + button. You’ll see how long each move takes and when to leave.'),
+  content.replaceChildren(...[back,...parts,l.length?note('Times between stops are estimates. They assume 30 minutes for anything without an end time.'):note('Nothing saved for this day.')].filter(Boolean));
+ };
+ const drawDay=()=>{
+  const byDay=new Map();for(const x of items()){const k=ces.vegasTime(x.at).date;const entry=byDay.get(k);if(entry)entry.total++;else byDay.set(k,{title:dayOf(x.at),total:1});}
+  const days=[...byDay].map(([k,{title,total}])=>button('row ces-day',()=>dayPage(k,title),icon('calendar'),el('span','row-text',el('strong','',title),el('small','',total===1?'1 saved stop':total+' saved stops')),icon('next')));
+  plan.replaceChildren(...[...days,days.length?null:note('Add companies, halls and events with the + button. You’ll see how long each move takes and when to leave.'),
    calendar&&calendar.available()?button('second',async()=>{if(!calendar.signedIn()){calendar.signIn();return;}say('Checking your calendar…');try{const got=await calendar.range(Math.max(Date.now(),ces.vegasMoment('2027-01-03',0)),ces.vegasMoment('2027-01-11',0)),miss=[];let n=0;const l2=items();
      for(const e of got||[]){if(!e.where||l2.some(y=>y.title===e.title&&y.at===e.at))continue;const p=data.placeIn(e.where+' '+e.title,ces)||await locate(e.where).catch(()=>null);if(p){l2.push({title:e.title,sub:e.where.replace(/\s+/g,' ').slice(0,90),xy:p.xy,at:e.at,end:e.end,id:'c'+e.at+l2.length});n++;}else miss.push(e.title);}
      save(l2);say(got===null?'Google needs a quick sign-in again':n?'Added '+n+' from your calendar'+(miss.length?'. No place found for '+miss.slice(0,3).join(', '):''):miss.length?'No place found for '+miss.slice(0,3).join(', '):'No new meetings with an address during the show');}catch{say('Your calendar couldn’t load');}},icon('calendar'),calendar.signedIn()?'Add meetings from my calendar':'Connect Google Calendar'):null].filter(Boolean));
@@ -126,7 +154,7 @@ export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,h
 
  const eventDays=()=>{const l=data.events('',Date.now()),out=[];let last='';for(const e of l){const k=dayOf(e.at);if(k!==last){out.push(el('h3','',k));last=k;}out.push(eventRow(e,false));}return [note('Each event shows who can get in. Times can change, so check its page first.'),...out];};
  m.replaceChildren(el('div','bar ces-top',mark(),el('div','bar-text',el('strong','','CES® 2027 guide'),el('small','','Las Vegas, January 6–9')),x),status,
-  input,found,form,status2,el('h2','','My CES day'),plan,el('h2','','Shuttle from your hotel'),pick,other,list2,box,
+  input,found,form,status2,el('h2','','Venue maps'),el('div','ces-maps',...MAPS.map(([name,url])=>{const a=link('',url,'ces-map');a.append(icon('map'),el('span','row-text',el('strong','',name),el('small','','Official CES PDF')),icon('next'));return a;})),el('h2','','My CES day'),plan,el('h2','','Shuttle from your hotel'),pick,other,list2,box,
   el('h2','','More'),
   part('Events',...eventDays()),part('Companies',note('From company announcements and press guides. Booths can move, so check the official directory.'),...data.all().map(companyRow),official('')),
   part('Pick up your badge',note('Bring your registration confirmation and a government photo ID. The airport desks open Sunday, Jan 3 at noon.'),...spots.map(badge)),
@@ -141,5 +169,5 @@ export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,h
   part('Official pages and help',el('div','links',link('Shuttle flyer (PDF)',ces.FLYER),link('Media day shuttles (PDF)',ces.MEDIA),link('Badge pickup (PDF)',ces.BADGES),link('Transportation',ces.TRANSPORT),link('Maps',ces.MAPS)),el('p','ces-line',el('b','','Transportation questions: '),link('312-566-7996','tel:+13125667996')),el('p','ces-line',el('b','','Accessible rides: '),link('877-899-0986','tel:+18778990986'),' (call 30 minutes ahead)')),
   note('From the CES flyers of September 29 and October 22, 2026. Details can change, so check the official pages on the day. CES® is a registered trademark of the Consumer Technology Association. This app isn’t affiliated with or endorsed by it.'));
  if(typed){input.value=typed;search();}
- m.onclick=e=>{if(e.target===m)m.close();};if(!m.open)m.showModal();m.scrollTop=0;
+ m.onclick=e=>{if(e.target!==m)return;const r=m.getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)return;if(trail.length)goBack();else m.close();};if(!m.open)m.showModal();m.scrollTop=0;
 }
