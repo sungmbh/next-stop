@@ -2,7 +2,7 @@
 
 A personal, non-commercial transit web app. It opens on a map, finds a place, and shows how to get there by public transport, including how to walk to the right stop or station exit.
 
-- **Taipei:** live city buses and the MRT timetable, planned on the device.
+- **Taipei:** live city buses, checked against where each bus really is, and the MRT timetable, planned on the device.
 - **San Francisco:** Muni and BART timetables, planned on the device.
 - **Las Vegas:** city buses, the Monorail and a CES 2027 guide: open a hall to see what's in it, find companies, booths and events, plan your day with travel times, and see the shuttle for your hotel.
 - **Los Angeles, Santa Barbara to Orange County:** street map, places, transit and driving routes.

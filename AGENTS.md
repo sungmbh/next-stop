@@ -128,3 +128,5 @@ Every city's trips go through `sensible()` in `trips.mjs` before they're shown. 
 ## Languages
 
 Write all screen text in English in the code. `i18n.mjs` swaps in the translation as text appears. When you add or change a sentence, add the same English text, with `{0}` for the parts that change, to `lang-zh-tw.mjs`, `lang-zh-cn.mjs`, `lang-de.mjs` and `lang-ko.mjs`. Text without a translation stays in English. Bump the `?v=` numbers of the language files in `i18n.mjs`, and of `i18n.mjs` in every file that imports it.
+
+Taipei bus times come from two city files, read together in `readLive()` in `tp.mjs`: the countdown per stop, and the stop each bus last reached. The countdown jumps to the next bus the moment one pulls in, so `withClosest()` puts the bus that's really there back in front. Never drop a coming bus because of the walk to the stop. Mark it with `soon` instead, and the screen shows it in grey. After changing this, compare with a recording of both files, because a wrong guess here makes people miss their bus.
