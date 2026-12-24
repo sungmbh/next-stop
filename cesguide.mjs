@@ -2,6 +2,17 @@
 import * as data from './cesdata.mjs?v=35';
 import {quick,boarding} from './vegas.mjs?v=37';
 let typed='';
+// The guide's own badge: a visitor pass on a lanyard that is also a map pin, with Next Stop's three bars.
+// Our own drawing. Keep it free of the show's logo and lettering.
+export function mark(){
+ const ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg'),add=(tag,o)=>{const x=document.createElementNS(ns,tag);for(const k in o)x.setAttribute(k,o[k]);s.append(x);};
+ s.setAttribute('viewBox','0 0 48 48');s.setAttribute('aria-hidden','true');s.setAttribute('class','ces-badge');
+ add('rect',{width:48,height:48,rx:12,fill:'#3a35c9'});
+ add('path',{d:'M9.700-4L24 11 38.300-4',fill:'none',stroke:'#fff','stroke-width':4,'stroke-linejoin':'round'});
+ add('path',{d:'M14 10h20a5 5 0 0 1 5 5v13.500a5 5 0 0 1-1.500 3.500L26.100 43.300a3 3 0 0 1-4.200 0L10.500 32A5 5 0 0 1 9 28.500V15a5 5 0 0 1 5-5z',fill:'#d5ee79'});
+ for(const x of [17.200,23.900,30.600])add('path',{d:`M${x} 17h4.700l-4.200 14h-4.700z`,fill:'#231f8f'});
+ return s;
+}
 export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,here,go,show,hotels,locate,home,calendar}){
  const fmt=o=>t=>new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',...o}).format(new Date(t)).replace(':00',''),clock=fmt({hour:'numeric',minute:'2-digit'}),dayOf=fmt({weekday:'short',month:'short',day:'numeric'});
  const now=Date.now(),day=ces.showDay(now),x=button('round',()=>m.close(),icon('close'));x.setAttribute('aria-label','Close');
@@ -114,7 +125,7 @@ export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,h
  const badge=b=>button('row',()=>go(place(b.name+' badge pickup',b.where,b.xy)),el('span','row-text',el('strong','',b.name),el('small','',b.where),el('small',open(b)?'ces-open':'',hours(b))),at?el('span','away',meters(at,b.xy)<950?Math.round(meters(at,b.xy)/10)*10+' m':(meters(at,b.xy)/1000).toFixed(1)+' km'):null);
 
  const eventDays=()=>{const l=data.events('',Date.now()),out=[];let last='';for(const e of l){const k=dayOf(e.at);if(k!==last){out.push(el('h3','',k));last=k;}out.push(eventRow(e,false));}return [note('Each event shows who can get in. Times can change, so check its page first.'),...out];};
- m.replaceChildren(el('div','bar',el('div','bar-text',el('strong','','CES® 2027 guide'),el('small','','Las Vegas, January 6–9')),x),status,
+ m.replaceChildren(el('div','bar ces-top',mark(),el('div','bar-text',el('strong','','CES® 2027 guide'),el('small','','Las Vegas, January 6–9')),x),status,
   input,found,form,status2,el('h2','','My CES day'),plan,el('h2','','Shuttle from your hotel'),pick,other,list2,box,
   el('h2','','More'),
   part('Events',...eventDays()),part('Companies',note('From company announcements and press guides. Booths can move, so check the official directory.'),...data.all().map(companyRow),official('')),

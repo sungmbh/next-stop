@@ -42,7 +42,8 @@ give a change request to either one. These rules apply equally to both.
 - Companies and events for CES are in `cesdata.mjs`. Add a booth only from the company's
   own announcement, and don't bulk-copy the official directory: its terms don't allow it.
 - Don't use the CES logo. The organizer requires written permission, which this app doesn't
-  have. Write "CES®" and keep the trademark note in the guide.
+  have. Write "CES®" and keep the trademark note in the guide. The guide uses our own
+  badge, `mark()` in `cesguide.mjs`: keep it free of the show's logo, lettering and colors.
 
 ## Publishing
 
