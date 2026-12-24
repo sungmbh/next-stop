@@ -56,15 +56,27 @@ function rideOf(data,live,path,i,j){
 // the jump is where the next bus takes over. That bus is on the road now, so its time here is that time plus the ride.
 // The ride is read from the bus ahead, which shows how fast that stretch is moving today.
 // A jump only counts when the stop before it agrees, and nothing is guessed for a stop the feed gives no time for.
-function busesAt(data,live,path,x){
- if(!live)return [];live.known??=new Map();let rows=live.known.get(path);if(!rows)live.known.set(path,rows=[]);if(rows[x])return rows[x];
- const [id,,,seq]=path,eta=i=>live.stops[id+':'+seq[i]],first=eta(x);if(!Number.isFinite(first))return rows[x]=[];
+// Where the buses really are. The countdown jumps to the next bus as soon as one pulls in, so on its own it hides
+// the bus standing in front of you. The nearest bus on this line, at most 4 stops back, puts that right.
+function closest(data,live,path,x){
+ if(!live.seen)return null;const [id,,,seq]=path;
+ for(let i=x;i>=Math.max(0,x-4);i--){const v=live.seen[id+':'+seq[i]];if(!v||i===x&&!v.here)continue;return {back:x-i,s:i===x?0:Math.max(0,Math.round(rideOf(data,live,path,i,x)*60-v.age+(v.here?12:0)))};}
+ return null;
+}
+// Checked on a recorded weekday morning: halfway between the countdown and the bus's own position comes closest.
+function withClosest(data,live,path,x,list){
+ const c=closest(data,live,path,x),first=list[0]?.s;if(!c||first===undefined&&c.back>2)return list;
+ if(first===undefined||(c.back?first-c.s>300:first>45))return [{s:c.s,est:false},...list];
+ return [{...list[0],s:c.back?Math.round((first+c.s)/2):0},...list.slice(1)];
+}
+const busesAt=(data,live,path,x)=>{if(!live)return [];live.known??=new Map();let rows=live.known.get(path);if(!rows)live.known.set(path,rows=[]);return rows[x]??=withClosest(data,live,path,x,countdown(data,live,path,x));};
+function countdown(data,live,path,x){const [id,,,seq]=path,eta=i=>live.stops[id+':'+seq[i]],first=eta(x);if(!Number.isFinite(first))return [];
  const span=spanOf(data,seq),out=[{s:first,est:false}];let last=first,at=x,ride=0;
  for(let i=x-1;i>=0&&out.length<4;i--){const t=eta(i);if(!Number.isFinite(t))continue;
   if(t>last+90){let k=i-1;while(k>=0&&!Number.isFinite(eta(k)))k--;if(k>=0&&eta(k)>t+30)continue;ride+=busRide(span[at]-span[i],at-i)*60;const s=Math.round(t+ride);if(s>out.at(-1).s+60&&s<=5400)out.push({s,est:true});}
   else ride+=Math.max(0,last-t);
   last=t;at=i;}
- return rows[x]=out;
+ return out;
 }
 const catchBus=(list,from)=>list.find(b=>b.s/60>=from&&b.s/60<=90);
 const grids=new WeakMap();
@@ -195,14 +207,20 @@ function sameRide(data,live,leg,earliest,now,wide=0,wants=0){
  return [...lines.values()].sort((x,y)=>x.times[0].at-y.times[0].at);
 }
 const tripWalk=x=>x.walkIn+x.walkOut+(x.transferWalk||0);
-async function busLive(){
- const r=await fetch('https://tcgbusfs.blob.core.windows.net/blobbus/GetEstimateTime.gz',{cache:'no-store',signal:AbortSignal.timeout(9500)});if(!r.ok)throw Error('Bus feed unavailable');
+const cityFile=async name=>{
+ const r=await fetch('https://tcgbusfs.blob.core.windows.net/blobbus/'+name+'.gz',{cache:'no-store',signal:AbortSignal.timeout(9500)});if(!r.ok)throw Error('Bus feed unavailable');
  const raw=await r.arrayBuffer();if(raw.byteLength>5e6)throw Error('Large response');const bytes=new Uint8Array(raw);
- const obj=await (bytes[0]===31&&bytes[1]===139?new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))):new Response(raw)).json();
- const at=obj.EssentialInfo?.UpdateTime;const ts=Date.parse(String(at).replaceAll('/','-').replace(' ','T')+'+08:00');const age=(Date.now()-ts)/1000;
+ return (bytes[0]===31&&bytes[1]===139?new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))):new Response(raw)).json();
+};
+const cityTime=t=>Date.parse(String(t).replaceAll('/','-').replace(' ','T')+'+08:00');
+// The countdowns per stop, plus the stop each bus last reached. Without the second file the countdowns still work.
+async function busLive(){const [times,events]=await Promise.all([cityFile('GetEstimateTime'),cityFile('GetBusEvent').catch(()=>null)]);return readLive(times,events,Date.now());}
+export function readLive(obj,events,now){
+ const at=obj.EssentialInfo?.UpdateTime,age=(now-cityTime(at))/1000;
  if(!Number.isFinite(age)||age>100||age< -15)return null; const stops={};
  for(const v of obj.BusInfo||[]){const val=Number(v.EstimateTime),rid=Number(v.RouteID),sid=Number(v.StopID);if(!Number.isInteger(val)||val<0||val>10800||!Number.isInteger(rid)||!Number.isInteger(sid))continue;const key=rid+':'+sid,a=Math.max(0,Math.round(val-Math.max(0,age)));if(stops[key]===undefined||stops[key]>a)stops[key]=a;}
- return {at,stops};
+ let seen=null;if(events){seen={};for(const v of events.BusInfo||[]){if(String(v.BusStatus)!=='0'||String(v.DutyStatus)==='2')continue;const old=(now-cityTime(v.DataTime))/1000,key=Number(v.RouteID)+':'+Number(v.StopID),here=String(v.CarOnStop)==='1';if(!(old>-20&&old<=(here?90:240)))continue;const a=Math.max(0,Math.round(old));if(!seen[key]||here&&!seen[key].here||here===seen[key].here&&a<seen[key].age)seen[key]={here,age:a};}}
+ return {at,stops,seen};
 }
 
 
@@ -268,9 +286,9 @@ export async function nearbyLines(xy){
   const leg=railLeg(g.rail,p,best.i,best.i+1),s=g.rail.stops[leg.from],times=departures(g.rail,leg,part,0).slice(0,3);if(!times.length)continue;
   const key=lineKey(p[0])+'|'+leg.end;const old=rows.get(key);if(old&&old.distance<=best.d)continue;
   rows.set(key,{...look(leg),toward:g.rail.stops[leg.end][0],stop:s[0],xy:s.slice(1,3),stopId:leg.from,distance:best.d,ref:{rail:true,line:n,from:best.i},times:times.map(x=>now.getTime()+x*60000),live:false});}
- if(live)for(const [n,path] of g.bus.paths.entries()){const [id,label,toward,seq]=path;for(const [at,raw] of seq.slice(0,-1).entries()){const sid=String(raw),d=near.get(sid);if(d===undefined)continue;const eta=live.stops[id+':'+sid];if(!Number.isFinite(eta)||eta>3600)continue;
+ if(live)for(const [n,path] of g.bus.paths.entries()){const [id,label,toward,seq]=path;for(const [at,raw] of seq.slice(0,-1).entries()){const sid=String(raw),d=near.get(sid);if(d===undefined)continue;const next=busesAt(g.bus,live,path,at);if(!next.length||next[0].s>3600)continue;
   const key=label+'|'+toward,old=rows.get(key),s=g.bus.stops[sid];if(old&&old.distance<=d)continue;
-  rows.set(key,{kind:'bus',name:label,color:'#22443a',dark:false,toward,stop:s[0],xy:s.slice(1,3),distance:d,ref:{rail:false,line:n,from:at},times:busesAt(g.bus,live,path,at).slice(0,3).map(b=>now.getTime()+b.s*1000),live:true});}}
+  rows.set(key,{kind:'bus',name:label,color:'#22443a',dark:false,toward,stop:s[0],xy:s.slice(1,3),distance:d,ref:{rail:false,line:n,from:at},times:next.slice(0,3).map(b=>now.getTime()+b.s*1000),live:true});}}
  return {rows:[...rows.values()].sort((a,b)=>a.distance-b.distance||a.times[0]-b.times[0]),note:live?'':'Live bus times aren’t coming through right now. MRT times are from the timetable.'};
 }
 // Where a line near you goes: the stops still ahead, and the road or track in between.

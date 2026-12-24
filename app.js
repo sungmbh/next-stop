@@ -5,20 +5,20 @@ import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=35'
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=26';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=36';
-import * as tp from './tp.mjs?v=36';
-import * as globe from './globe.mjs?v=36';
-import {street} from './street.mjs?v=36';
+import {createMap} from './map.mjs?v=37';
+import * as tp from './tp.mjs?v=37';
+import * as globe from './globe.mjs?v=37';
+import {street} from './street.mjs?v=37';
 import * as bikes from './bikes.mjs?v=28';
-import {mixed,worthIt} from './mix.mjs?v=36';
+import {mixed,worthIt} from './mix.mjs?v=37';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=36';
 import {canSpeak,say,hush,cue} from './voice.mjs?v=36';
 import * as sf from './sf.mjs?v=35';
-import * as vegas from './vegas.mjs?v=36';
+import * as vegas from './vegas.mjs?v=37';
 import * as ces from './ces.mjs?v=31';
 import * as cesData from './cesdata.mjs?v=35';
-import {cesGuide} from './cesguide.mjs?v=36';
+import {cesGuide} from './cesguide.mjs?v=37';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
