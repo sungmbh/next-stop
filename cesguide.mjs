@@ -68,7 +68,8 @@ export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,h
   return {title:c.name,sub:c.where,kids:[c.access?tag(c.access):null,acts(place(c.name,c.where,c.xy),()=>ask(c.name,c.where,c.xy)),form,status2,c.url?el('div','links',link('What they’ve announced',c.url)):null,...(ev.length?[el('h2','','Their events'),...ev.map(e=>eventRow(e))]:[]),...(near.length?[el('h2','','Closest booths'),...near.map(companyRow)]:[]),seeHall(c.hall),note('The pin is the hall. Follow the booth numbers inside. Booths can move, so check the official directory.')]};});
  const eventPage=e=>openPage(()=>({title:e.name,sub:dayOf(e.at)+', '+clock(e.at)+(e.end?'–'+clock(e.end):''),kids:[el('p','ces-about',e.where),tag(e.access),e.tip?el('p','ces-line',e.tip):null,acts(place(e.name,e.where,e.xy),()=>put({title:e.name,sub:e.where,xy:e.xy,at:e.at,end:e.end||0})),form,status2,e.url?el('div','links',link('Official page',e.url)):null,seeHall(e.hall),note('Times can change, so check the page before you go.')]}));
  // The phone's back button goes one page back before it closes the guide.
- m.oncancel=e=>{if(trail.length){e.preventDefault();goBack();}};
+ // Other windows share this dialog, so only act while a page of the guide is showing.
+ m.oncancel=e=>{if(trail.length&&m.querySelector('.ces-page-nav')){e.preventDefault();goBack();}};
  const official=t=>el('div','missing',note('Not every company is listed here. Look it up in the official directory, then type the booth number above.'),link('Official exhibitor directory',data.DIRECTORY));
  let job=0,wait;
  const search=()=>{const t=input.value.trim(),id=++job;typed=t;clearTimeout(wait);if(t.length<2){found.replaceChildren();return;}
@@ -92,6 +93,7 @@ export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,h
   const content=el('div','ces-day-items');drawDayItems(k,content);
   openPage(()=>({title,sub:'My CES day',kids:[content]}));
  };
+ const backHome=()=>{const h=stay();return h&&here()&&meters(here(),h.xy)>200?button('second wide',()=>go(place(h.label,h.sub,h.xy)),icon('home'),'Take me back to '+h.label):null;};
  const drawDayItems=async(k,content)=>{
   const l=dayItems(k),h=stay(),parts=[],id=(content.drawId||0)+1;content.drawId=id;
   let prev=h?{title:h.label,xy:h.xy,end:0,start:true}:null;
@@ -105,13 +107,12 @@ export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,h
    parts.push(el('div','ces-row',button('ces-main opens',()=>savedPage(x,route),el('strong','',clock(x.at)+' '+x.title),x.sub?el('small','',x.sub):null),el('span','ces-acts',gone,button('event-go',route,'Go'))));
    prev={title:x.title,xy:x.xy,end:x.end||x.at+18e5};
   }
-  const back=h&&here()&&meters(here(),h.xy)>200?button('second wide',()=>go(place(h.label,h.sub,h.xy)),icon('home'),'Take me back to '+h.label):null;
-  content.replaceChildren(...[back,...parts,l.length?note('Times between stops are estimates. They assume 30 minutes for anything without an end time.'):note('Nothing saved for this day.')].filter(Boolean));
+  content.replaceChildren(...[backHome(),...parts,l.length?note('Times between stops are estimates. They assume 30 minutes for anything without an end time.'):note('Nothing saved for this day.')].filter(Boolean));
  };
  const drawDay=()=>{
   const byDay=new Map();for(const x of items()){const k=ces.vegasTime(x.at).date;const entry=byDay.get(k);if(entry)entry.total++;else byDay.set(k,{title:dayOf(x.at),total:1});}
   const days=[...byDay].map(([k,{title,total}])=>button('row ces-day',()=>dayPage(k,title),icon('calendar'),el('span','row-text',el('strong','',title),el('small','',total===1?'1 saved stop':total+' saved stops')),icon('next')));
-  plan.replaceChildren(...[...days,days.length?null:note('Add companies, halls and events with the + button. You’ll see how long each move takes and when to leave.'),
+  plan.replaceChildren(...[backHome(),...days,days.length?null:note('Add companies, halls and events with the + button. You’ll see how long each move takes and when to leave.'),
    calendar&&calendar.available()?button('second',async()=>{if(!calendar.signedIn()){calendar.signIn();return;}say('Checking your calendar…');try{const got=await calendar.range(Math.max(Date.now(),ces.vegasMoment('2027-01-03',0)),ces.vegasMoment('2027-01-11',0)),miss=[];let n=0;const l2=items();
      for(const e of got||[]){if(!e.where||l2.some(y=>y.title===e.title&&y.at===e.at))continue;const p=data.placeIn(e.where+' '+e.title,ces)||await locate(e.where).catch(()=>null);if(p){l2.push({title:e.title,sub:e.where.replace(/\s+/g,' ').slice(0,90),xy:p.xy,at:e.at,end:e.end,id:'c'+e.at+l2.length});n++;}else miss.push(e.title);}
      save(l2);say(got===null?'Google needs a quick sign-in again':n?'Added '+n+' from your calendar'+(miss.length?'. No place found for '+miss.slice(0,3).join(', '):''):miss.length?'No place found for '+miss.slice(0,3).join(', '):'No new meetings with an address during the show');}catch{say('Your calendar couldn’t load');}},icon('calendar'),calendar.signedIn()?'Add meetings from my calendar':'Connect Google Calendar'):null].filter(Boolean));
