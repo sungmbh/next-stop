@@ -12,12 +12,13 @@ import {street} from './street.mjs?v=34';
 import * as bikes from './bikes.mjs?v=28';
 import {mixed,worthIt} from './mix.mjs?v=34';
 import * as rides from './ride.mjs?v=33';
+import {sensible} from './trips.mjs?v=35';
 import {canSpeak,say,hush,cue} from './voice.mjs?v=35';
 import * as sf from './sf.mjs?v=35';
 import * as vegas from './vegas.mjs?v=34';
 import * as ces from './ces.mjs?v=31';
-import * as cesData from './cesdata.mjs?v=31';
-import {cesGuide} from './cesguide.mjs?v=34';
+import * as cesData from './cesdata.mjs?v=35';
+import {cesGuide} from './cesguide.mjs?v=35';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -469,7 +470,7 @@ async function runPlan(){
  if(!from){await needLocation();if(job!==planJob)return;if(!here()){planState='nowhere';if(screen==='routes')drawRoutes();return;}}
  const a=from?from.xy:here().xy;
  try{if(meters(a,to.xy)<25){result={now:Date.now(),fetched:Date.now(),trips:[],untimed:[],note:'You’re already there.',a};}
-  else{const mix=mixes(c,a,to.xy),held=mix&&planned===key&&result?.trips.some(t=>t.bike),r=await cities[c].engine.plan(a,to.xy,modes,when);if(job!==planJob)return;const w=walkTrip(a,to.xy,r.now);if(r.tz&&c==='w')cities.w.tz=r.tz;const trips=w?[w,...r.trips]:r.trips;
+  else{const mix=mixes(c,a,to.xy),held=mix&&planned===key&&result?.trips.some(t=>t.bike),r=await cities[c].engine.plan(a,to.xy,modes,when);if(job!==planJob)return;const w=walkTrip(a,to.xy,r.now);if(r.tz&&c==='w')cities.w.tz=r.tz;const trips=sensible(w?[w,...r.trips]:r.trips);
    // The first list doesn't wait for the bikes. Later ones do, so those trips don't blink out and back.
    if(held){trips.push(...worthIt(await mix,trips));if(job!==planJob)return;}const got=result={...r,fetched:Date.now(),trips,a};
    if(mix&&!held)mix.then(l=>{const add=worthIt(l,got.trips);if(result!==got||!add.length)return;got.trips.push(...add);if(screen!=='routes')return;drawRoutes();if(how!=='transit')return;const best=ranked()[0];if(best&&signature(best)!==previewed)preview(best);});}
