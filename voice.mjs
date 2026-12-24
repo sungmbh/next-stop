@@ -1,5 +1,5 @@
 // Spoken directions, using the voice built into the phone. Nothing is sent anywhere by this app.
-import {lang,tr} from './i18n.mjs?v=39';
+import {lang,tr} from './i18n.mjs?v=40';
 const synth=globalThis.speechSynthesis;let voice=null,foreign=false;
 // The app's language if the phone has a voice for it, otherwise English.
 const wanted={de:[/^de/i],ko:[/^ko/i],'zh-TW':[/^(zh|cmn)[-_](tw|hant)/i,/^(zh|cmn)/i],'zh-CN':[/^(zh|cmn)[-_](cn|hans)/i,/^(zh|cmn)/i]}[lang],tag={de:'de-DE',ko:'ko-KR','zh-TW':'zh-TW','zh-CN':'zh-CN'}[lang];

@@ -3,7 +3,7 @@
 // Phrases live in lang-*.mjs: {"English with {0}":"Translation with {0}"}. What has no translation stays in English.
 const KEY='nextstop.lang';
 export const languages={en:'English','zh-TW':'繁體中文','zh-CN':'简体中文',de:'Deutsch',ko:'한국어'};
-const packs={'zh-TW':'./lang-zh-tw.mjs?v=39','zh-CN':'./lang-zh-cn.mjs?v=39',de:'./lang-de.mjs?v=39',ko:'./lang-ko.mjs?v=39'};
+const packs={'zh-TW':'./lang-zh-tw.mjs?v=40','zh-CN':'./lang-zh-cn.mjs?v=40',de:'./lang-de.mjs?v=40',ko:'./lang-ko.mjs?v=40'};
 export function guess(list){
  for(const l of list||[]){const s=String(l).toLowerCase();if(s.startsWith('en'))return 'en';if(s.startsWith('de'))return 'de';if(s.startsWith('ko'))return 'ko';if(s.startsWith('zh')||s.startsWith('yue'))return /hans|-cn|-sg/.test(s)||s==='zh'?'zh-CN':'zh-TW';}
  return 'en';
@@ -17,7 +17,7 @@ export function setLanguage(l){try{if(l)localStorage.setItem(KEY,JSON.stringify(
 let words={},names=null,rules=[];
 const CLOCK='(?:(?:\\w{3}, \\w{3} \\d+, )?\\d{1,2}(?::\\d\\d)?\\s?[AP]M)',LINE='(?:[A-Z]{0,3}\\d\\S*(?: \\S+)?|[A-Z][\\w ]* Line|CES \\d|Tech Express|Monorail|Vegas Loop|YouBike|[A-Z]{1,2}|BART[^,]*|HSR[^,]*|Bus \\S+)';
 // Short phrases that would also match ordinary names, so their blanks only accept a time or a line.
-const TYPES={'Booths {0} to {1}':{0:'(?:CP)?\\d+',1:'(?:CP)?\\d+'},'{0} companies':{0:'\\d+'},'{0} events':{0:'\\d+'},'to catch the {0} {1}':{0:CLOCK},'Leave in {0} to catch the {1} {2}':{1:CLOCK},'Take {0}':{0:LINE},'{0} at {1}':{1:CLOCK},'{0} to {1}':{0:LINE},'Bus {0} to {1}':{0:'\\S+'},'Bus {0}':{0:'\\S+'},'at {0}':{0:'(?!\\d).+'},'until {0}':{0:CLOCK},'{0} late':{0:'\\d.*'},'{0} early':{0:'\\d.*'},'{0} away':{0:'\\d.*'},'{0} walk':{0:'\\d.*'},'{0}, then {1}':{0:'[^,.]+(?:, then [^,.]+)*'},'then {0}':{0:'\\d.*'},'Taxi {0}':{0:'\\d+'},'Stop {0}':{0:'\\S+'},'Next {0}':{0:'\\d.*'},'{0} in {1} min':{0:'[^,]+'},'{0} after {1}':{1:'\\w+ \\d+'},'Exit {0}':{0:'\\S{1,3}'},'the {0}':{0:'[^,.]+'},'For {0}':{0:'\\d.*'},'In {0}':{0:'\\d.*'},'Leave {0}':{0:'(?:'+CLOCK+'|\\w{3}, .*)'},'{0} now':{0:'(?:Turn|Bear|Head|Cross|Take|turn|bear|head|cross|take) ?.*'},'Set {0}':{0:'(?:Home|Hotel|Office)'},'Search {0}':{0:'.+'},'About {0}':{0:'\\d.*'},'City · {0}':{0:'.+'}};
+const TYPES={'Booths {0} to {1}':{0:'(?:CP)?\\d+',1:'(?:CP)?\\d+'},'{0} companies':{0:'\\d+'},'{0} events':{0:'\\d+'},'{0} saved stops':{0:'\\d+'},'to catch the {0} {1}':{0:CLOCK},'Leave in {0} to catch the {1} {2}':{1:CLOCK},'Take {0}':{0:LINE},'{0} at {1}':{1:CLOCK},'{0} to {1}':{0:LINE},'Bus {0} to {1}':{0:'\\S+'},'Bus {0}':{0:'\\S+'},'at {0}':{0:'(?!\\d).+'},'until {0}':{0:CLOCK},'{0} late':{0:'\\d.*'},'{0} early':{0:'\\d.*'},'{0} away':{0:'\\d.*'},'{0} walk':{0:'\\d.*'},'{0}, then {1}':{0:'[^,.]+(?:, then [^,.]+)*'},'then {0}':{0:'\\d.*'},'Taxi {0}':{0:'\\d+'},'Stop {0}':{0:'\\S+'},'Next {0}':{0:'\\d.*'},'{0} in {1} min':{0:'[^,]+'},'{0} after {1}':{1:'\\w+ \\d+'},'Exit {0}':{0:'\\S{1,3}'},'the {0}':{0:'[^,.]+'},'For {0}':{0:'\\d.*'},'In {0}':{0:'\\d.*'},'Leave {0}':{0:'(?:'+CLOCK+'|\\w{3}, .*)'},'{0} now':{0:'(?:Turn|Bear|Head|Cross|Take|turn|bear|head|cross|take) ?.*'},'Set {0}':{0:'(?:Home|Hotel|Office)'},'Search {0}':{0:'.+'},'About {0}':{0:'\\d.*'},'City · {0}':{0:'.+'}};
 const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),upper=s=>s&&s[0].toUpperCase()+s.slice(1),lower=s=>s&&s[0].toLowerCase()+s.slice(1);
 function compile(key,to){
  const parts=key.split(/\{(\d)\}/),order=[];let re='';
