@@ -143,6 +143,6 @@ h2{font-size:.95rem;margin:18px 0 6px;letter-spacing:-.01em}
 
 /* CES guide: overview, map links and card navigation */
 .ces-top .bar-text strong{white-space:normal;line-height:1.15}.ces-close,.ces-back{min-height:44px}.ces-close{flex:none;padding-inline:9px;font-size:.8rem}.ces-page-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.ces-page-nav .ces-back{padding-inline:10px}.ces-page-nav .ico{flex:none}.ces-page .bar-text strong:focus-visible{outline-offset:2px}.ces-day-items{margin-top:12px}
-.ces-maps{display:grid;gap:8px}.ces-map,.ces-day.row{display:flex;align-items:center;gap:10px;min-height:48px;padding:7px 10px;border:1px solid var(--line);border-radius:12px;background:#fff;color:inherit;text-decoration:none}.ces-day.row{margin:0 0 8px}.ces-map .ico,.ces-day .ico{color:var(--deep);flex:none}.ces-map .row-text small,.ces-day .row-text small{overflow-wrap:anywhere}
+.ces-maps{display:grid;gap:8px}.ces-map,.ces-day.row{display:flex;align-items:center;gap:10px;min-height:48px;padding:7px 10px;border:1px solid var(--line);border-radius:12px;background:#fff;color:inherit;text-decoration:none}.ces-day.row{margin:0 0 8px}.ces-map .ico,.ces-day .ico{color:var(--deep);flex:none}.ces-map .row-text{flex:1;min-width:0}.ces-map .row-text small,.ces-day .row-text small{overflow-wrap:anywhere}
 
 @media (max-width:420px){.ces-top{gap:8px}.ces-top .ces-badge{width:38px;height:38px}#menu .ces-top .bar-text strong{font-size:1.03rem}}
