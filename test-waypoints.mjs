@@ -64,4 +64,11 @@ for(const [a,b,end,min] of [[main,t1,'A12',32],[main,t2,'A13',36],[t2,main,'A1',
 const t1ToT2=await plan(t1,t2,new Set(['metro']),Date.parse('2026-12-25T10:00:00+08:00'));
 assert(t1ToT2.trips.some(t=>t.legs.some(l=>l.to.name.includes('A13'))));
 assert((await findStops('Sanchong')).some(p=>p.kind==='bus'||p.kind==='rail'));
+// Worldwide place list: a stray pin with a landmark's name goes after the real one, a chain's closest branch stays first.
+const paris=[48.8566,2.3522],pin=(label,xy,more)=>({label,xy,kind:'venue',type:'Place',match:0,...more});
+const tower=pin('Eiffel Tower',[48.8584,2.2945],{kind:'pin'}),stray=pin('Eiffel Tower',[48.8606,2.3522],{loose:true});
+assert.equal(rankWaypoints('Eiffel Tower',[stray,tower],paris)[0],tower);
+const branch=pin('Paul',[48.8606,2.3522]),others=[[48.87,2.30],[48.84,2.38],[48.88,2.36],[48.83,2.32]].map(xy=>pin('Paul',xy));
+assert.equal(rankWaypoints('Paul',[...others,pin('Paul',[48.87,2.30],{kind:'pin'}),branch],paris)[0],branch);
+assert.equal(rankWaypoints('Eiffel Tower',[stray],paris)[0],stray);
 console.log('Waypoint and Airport MRT regression checks passed.');

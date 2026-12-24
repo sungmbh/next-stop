@@ -60,10 +60,18 @@ publishing. That way it never drops the other assistant's latest work.
    the owner; do not overwrite it.
 2. After merging, fetch `main` again and export a clean copy of it. Never
    publish from a working folder or an unmerged branch.
-3. Remove `AGENTS.md`, `CLAUDE.md`, `README.md` and `LICENSE` from the copy. Keep `_headers`.
+3. Remove `AGENTS.md`, `CLAUDE.md`, `README.md`, `LICENSE` and `tools/` from the copy. Keep `_headers`.
 4. Publish the whole copy to production and record the commit hash with it.
 5. Check that the live files match `main`. If the site is broken, roll back to
    the previous deployment and tell the owner.
+
+**Keep the worldwide place files.** The live site also has thousands of files named
+`/poi-w-<number>.bin`, about 1.1 GB. They're too big for this repo, so `main` only has
+their index, `poi-w.bin`. A publish that leaves them out breaks place search around the
+world. Start every publish from the live deployment's `files` map, keep every
+`/poi-w-*.bin` entry exactly as it is, and only replace what comes from `main`. If your
+publishing tool can't do that, stop and tell the owner. After publishing, check that
+`/poi-w-0.bin` still loads. If those files are gone, roll back.
 
 Publish only to that project. Do not change its settings or touch any other
 project in the account. Every published change must be in `main` first, or the
@@ -87,6 +95,15 @@ Cloudflare token that replaces the upload token, so uploads there are refused.
    security rules.
 5. Download every live file and compare it with `main`. If the site is broken,
    roll back to the previous deployment.
+
+### The worldwide place files
+
+`area.mjs` reads them, `poi-w.bin` says where each one is. They hold open places from
+Overture Maps, cut into areas with about the same number of places each. The first half
+has places people travel to, the second half shops, services and offices. The scripts that
+make them are in `tools/places/` and aren't published. Each file's key is the first 32 hex
+characters of `sha256("poi-w|" + build + "|" + number)`, where `build` is `v` in the index,
+so a new build never mixes with an old one. Replace all files and the index together.
 
 ## Open source and worldwide trips
 

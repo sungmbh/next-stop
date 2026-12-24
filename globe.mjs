@@ -1,8 +1,8 @@
 // Trips anywhere in the world, from Transitous (https://transitous.org), a free community service.
 // It gets the start and destination of a trip, and nothing else. Inside Taipei the app's own planner does the first or last part.
-import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=42';
-import * as tp from './tp.mjs?v=42';
-import {wayFrom,metersApart as apart} from './walk.mjs?v=42';
+import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=43';
+import * as tp from './tp.mjs?v=43';
+import {wayFrom,metersApart as apart} from './walk.mjs?v=43';
 const API='https://api.transitous.org/api/',taipei=xy=>xy[0]>24.94&&xy[0]<25.21&&xy[1]>121.36&&xy[1]<121.68;
 export const taiwan=xy=>xy[0]>21.8&&xy[0]<25.4&&xy[1]>119.9&&xy[1]<122.1;
 export async function ask(path,params){

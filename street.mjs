@@ -1,6 +1,6 @@
 // Routes on streets the whole way: on foot, by bike or by car. They come from Transitous (OpenStreetMap roads, no traffic).
-import {ask,decode} from './globe.mjs?v=42';
-import {wayFrom,englishStreets,metersApart} from './walk.mjs?v=42';
+import {ask,decode} from './globe.mjs?v=43';
+import {wayFrom,englishStreets,metersApart} from './walk.mjs?v=43';
 const point=xy=>xy.map(v=>v.toFixed(5)).join(','),fine={WALK:14,BIKE:18,CAR:25};
 const freeways={中山高速公路:'National Freeway 1',福爾摩沙高速公路:'National Freeway 3'};
 // The closest spot around b that a car can reach.

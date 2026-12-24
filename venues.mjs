@@ -1,6 +1,6 @@
 // Restaurants, cafés, shops and other named venues, searched on the device.
 import {places,crossStreet} from './entry.mjs?v=35';
-import {trad} from './waypoints.mjs?v=42';
+import {trad} from './waypoints.mjs?v=43';
 const cache=new Map();
 const fold=s=>trad(s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/臺/g,'台')).replace(/['’.]/g,'');
 const norm=s=>fold(String(s)).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -24,7 +24,9 @@ function byAddress(all,raw,near){
 }
 const lineText=(x,i)=>x.hay.slice(x.at[i]+1,x.at[i+1]).trim();
 async function part(city,n){
- const r=await fetch(`/poi-places-${city}-${n}.bin?v=2`);if(!r.ok||!r.body)throw Error();const d=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
+ const r=await fetch(`/poi-places-${city}-${n}.bin?v=3`);if(!r.ok||!r.body)throw Error();return openPlaces(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json());
+}
+export function openPlaces(d){
  const size=d.lat.length,lat=new Float64Array(size),lon=new Float64Array(size);let la=0,lo=0;for(let i=0;i<size;i++){lat[i]=(la+=d.lat[i])/1e5;lon[i]=(lo+=d.lon[i])/1e5;}
  return {size,lat,lon,names:d.names.split('\n'),english:d.english.split('\n'),kind:d.kind,kinds:d.kinds,kindKeys:d.kinds.map(norm),weak:d.weak,street:d.street?d.street.split('\n'):null,text:[index(d.names),index(d.english)]};
 }
@@ -32,7 +34,8 @@ async function part(city,n){
 function files(city){if(!cache.has(city)){const x={done:[],first:null,all:null};const get=n=>part(city,n).then(p=>{x.done.push(p);return p;});x.first=get(1);x.all=Promise.all([x.first,get(2)]);x.all.catch(()=>cache.delete(city));cache.set(city,x);}return cache.get(city);}
 export const loadVenues=city=>files(city).all;
 const words={coffee:['Café','Coffee roastery'],cafe:['Café'],cafes:['Café'],restaurants:['Restaurant'],food:['Restaurant','Fast food','Food court'],drinks:['Bar','Pub'],bars:['Bar','Pub'],drugstore:['Drugstore','Pharmacy'],pharmacy:['Pharmacy','Drugstore'],grocery:['Supermarket'],groceries:['Supermarket'],gym:['Gym'],hotels:['Hotel'],church:['Church'],doctor:['Doctor','Clinic'],bakery:['Bakery'],movies:['Cinema'],'餐廳':['Restaurant'],'咖啡':['Café'],'咖啡廳':['Café'],'藥局':['Pharmacy'],'便利商店':['Convenience store'],'超市':['Supermarket'],'飯店':['Hotel']};
-const tier=(key,q,parts)=>key===q?0:key.startsWith(q)?(key[q.length]===' '?.4:1):(' '+key).includes(' '+q)?1.4:/\p{Script=Han}/u.test(q)&&key.includes(q)?1.6:parts.every(w=>(' '+key).includes(' '+w))?2:q.length>3&&key.includes(q)?3:Infinity;
+const solid=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const tier=(key,q,parts)=>key===q?0:key.startsWith(q)?(key[q.length]===' '?.4:1):(' '+key).includes(' '+q)?1.4:solid.test(q)&&key.includes(q)?1.6:parts.every(w=>(' '+key).includes(' '+w))?2:q.length>3&&key.includes(q)?3:Infinity;
 export const apart=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180));
 // One wrong, missing, extra or swapped letter, for a word that may still be half typed.
 function near1(a,b){
@@ -46,8 +49,8 @@ function searchPart(p,q,parts,kinds,near,cost,loose){
   const tight=parts.join('');if(tight.length>3){x.tight??=index1(x.hay.replace(/ /g,''));for(let at=x.tight.hay.indexOf(tight);at>=0;at=x.tight.hay.indexOf(tight,at+1)){const i=lineAt(x.tight.at,at);if(i<p.size)keep(i,2.4);}}
   if(longest.length>4)for(const m of x.hay.matchAll(typo(longest))){const i=lineAt(x.at,m.index);if(i>=p.size||best.has(i))continue;const w=lineText(x,i).split(' ');if(parts.every(a=>w.some(b=>a.length>3?b[0]===a[0]&&near1(a,b):b.startsWith(a))))keep(i,2.8);}}
  if(!loose){const ids=new Map();p.kinds.forEach((k,i)=>{if(kinds.includes(k))ids.set(i,.35);else if(q.length>3&&(' '+p.kindKeys[i]).includes(' '+q))ids.set(i,p.kindKeys[i].startsWith(q)?.6:.9);});if(ids.size)for(let i=0;i<p.size;i++){const t=ids.get(p.kind[i]);if(t!==undefined&&!(best.get(i)<=1))keep(i,t);}}
- const out=[];for(const [i,t] of best){const xy=[p.lat[i],p.lon[i]];out.push({i,t,cost:cost(t,xy)+(p.weak[i]==='1'?1:0)});}
- return out.sort((a,b)=>a.cost-b.cost).slice(0,60).map(({i,t,cost})=>{const name=p.names[i],en=p.english[i],latin=en&&/\p{Script=Han}/u.test(name)&&!/\p{Script=Han}/u.test(q)&&!/\p{Script=Han}/u.test(en);return {label:latin?en:name,english:latin?name:en,address:p.street?.[i]||'',xy:[p.lat[i],p.lon[i]],kind:'venue',type:p.kinds[p.kind[i]],match:t,cost};});
+ const out=[];for(const [i,t] of best){const xy=[p.lat[i],p.lon[i]];out.push({i,t,cost:cost(t,xy)+(p.weak[i]==='1'?1:p.weak[i]==='2'?.3:0),loose:p.weak[i]!=='0'});}
+ return out.sort((a,b)=>a.cost-b.cost).slice(0,60).map(({i,t,cost,loose})=>{const name=p.names[i],en=p.english[i],latin=en&&/\p{Script=Han}/u.test(name)&&!/\p{Script=Han}/u.test(q)&&!/\p{Script=Han}/u.test(en);return {label:latin?en:name,english:latin?name:en,address:p.street?.[i]||'',xy:[p.lat[i],p.lon[i]],kind:'venue',type:p.kinds[p.kind[i]],match:t,cost,loose};});
 }
 // Good name matches first, and the closest branch first when several match equally well.
 // Landmarks and airports were checked by hand, so they beat other pins with the same name.
@@ -68,6 +71,19 @@ export async function findPlaces(city,raw,near,addressSearch){
  for(const p of out){if(only&&p.kind==='venue'&&(norm(p.label)===only||norm(p.label)===q||p.english&&norm(p.english)===only)&&landmarkType.test(p.type))continue;if(p.kind==='venue'&&marks.some(m=>(norm(p.label)===q||norm(p.label)===m.name)&&(marks.length===1||p.type==='Airport'||apart(m.xy,p.xy)<600))||p.kind==='venue'&&near1k.some(m=>norm(p.label)===m.name&&apart(m.xy,p.xy)<1200))continue;if(kept.some(k=>apart(k.xy,p.xy)<120&&(norm(k.label)===norm(p.label)||p.english&&norm(k.label)===norm(p.english)||k.english&&norm(k.english)===norm(p.label))))continue;kept.push(p);if(kept.length===20)break;}
  for(const p of kept){const by=p.kind==='venue'?await crossStreet(city,p.xy).catch(()=>null):p.cross;
   p.sub=p.kind==='venue'?[p.english,p.type,p.address,by&&'near '+by].filter(Boolean).join(' · '):p.type==='intersection'?'Intersection':[p.address!==p.label&&p.address,by&&'near '+by].filter(Boolean).join(' · ')||(p.type==='address'?'Address':'');p.away=apart(p.xy,near);}
+ return kept;
+}
+// The same search in any set of files, for places outside the five cities.
+export function searchPlaces(all,raw,near){
+ const q=norm(raw),parts=q.split(' '),kinds=words[q]||[],out=[],kept=[],cost=(t,xy)=>t*2.2+Math.min(12,apart(xy,near)/1000)*.35;if(!q)return [];
+ for(const p of all)out.push(...searchPart(p,q,parts,kinds,near,cost,false));
+ // "Joe's Pizza Carmine": the name first, then the street it's on.
+ if(!out.some(p=>p.match<=1.3))for(let n=parts.length-1;n;n--){const head=parts.slice(0,n),tail=parts.slice(n);if(head.join('').length<3||tail.join('').length<3)continue;
+  for(const p of all)for(const x of searchPart(p,head.join(' '),head,[],near,cost,false)){const on=norm(x.address).split(' ');if(x.match<=1.3&&tail.every(w=>on.some(a=>a.startsWith(w))))out.push({...x,match:.5,cost:x.cost+1});}
+ }
+ if(!/^\d/.test(q)&&!out.some(p=>p.match<=2))for(const p of all)out.push(...searchPart(p,q,parts,kinds,near,cost,true));
+ out.sort((a,b)=>a.cost-b.cost||a.label.length-b.label.length);
+ for(const p of out){if(kept.some(k=>apart(k.xy,p.xy)<120&&norm(k.label)===norm(p.label)))continue;p.sub=[p.english,p.type,p.address].filter(Boolean).join(' · ');p.away=apart(p.xy,near);kept.push(p);if(kept.length===20)break;}
  return kept;
 }
 // Turns a calendar location or a pasted address into search attempts, most exact first.
