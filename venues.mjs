@@ -1,7 +1,8 @@
 // Restaurants, cafés, shops and other named venues, searched on the device.
 import {places,crossStreet} from './entry.mjs?v=35';
+import {trad} from './waypoints.mjs?v=42';
 const cache=new Map();
-const fold=s=>s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/臺/g,'台').replace(/['’.]/g,'');
+const fold=s=>trad(s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/臺/g,'台')).replace(/['’.]/g,'');
 const norm=s=>fold(String(s)).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 // Hundreds of thousands of names stay as one long text per file, which is quick to search and light on memory.
 const index=text=>{const hay='\n '+fold(text).replace(/[^\p{L}\p{N}\n]+/gu,' ').replace(/ ?\n ?/g,' \n ')+' \n';return index1(hay);};
@@ -23,7 +24,7 @@ function byAddress(all,raw,near){
 }
 const lineText=(x,i)=>x.hay.slice(x.at[i]+1,x.at[i+1]).trim();
 async function part(city,n){
- const r=await fetch(`/poi-places-${city}-${n}.bin?v=1`);if(!r.ok||!r.body)throw Error();const d=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
+ const r=await fetch(`/poi-places-${city}-${n}.bin?v=2`);if(!r.ok||!r.body)throw Error();const d=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
  const size=d.lat.length,lat=new Float64Array(size),lon=new Float64Array(size);let la=0,lo=0;for(let i=0;i<size;i++){lat[i]=(la+=d.lat[i])/1e5;lon[i]=(lo+=d.lon[i])/1e5;}
  return {size,lat,lon,names:d.names.split('\n'),english:d.english.split('\n'),kind:d.kind,kinds:d.kinds,kindKeys:d.kinds.map(norm),weak:d.weak,street:d.street?d.street.split('\n'):null,text:[index(d.names),index(d.english)]};
 }
@@ -50,19 +51,21 @@ function searchPart(p,q,parts,kinds,near,cost,loose){
 }
 // Good name matches first, and the closest branch first when several match equally well.
 // Landmarks and airports were checked by hand, so they beat other pins with the same name.
-const sure=p=>(p.kind==='landmark'||p.kind==='airport')&&p.score===0;
+const checked=p=>p.kind==='landmark'||p.kind==='airport',sure=p=>checked(p)&&p.score===0;
+// One of a kind: the exact name counts more than how far away it is.
+const landmarkType=/park|historic|geographic|beach|museum|stadium|zoo|aquarium|college|university|education|hospital|hotel|resort|casino|shopping mall|^arts|theat|music venue|library|monument|pier|travel|transport|station|terminal|attraction|viewpoint|marina|campus|event|garden|sports and recreation|government|civic|community|airport|^place$|landmark|plaza|bridge/i,single=new Set(['attraction','museum','university','college','stadium','station','zoo','theme_park','hospital','theatre','townhall','arts_centre','aquarium','ferry_terminal','monument','mall','hotel']);
 export async function findPlaces(city,raw,near,addressSearch){
  const q=norm(raw),parts=q.split(' ');if(q.length<1)return [];
- const [known,all]=await Promise.all([places(city,raw,addressSearch).catch(()=>null),files(city).first.then(()=>files(city).done,()=>null)]);if(!known&&!all)throw Error('Search unavailable');
+ const [known,all]=await Promise.all([places(city,trad(raw),addressSearch).catch(()=>null),files(city).first.then(()=>files(city).done,()=>null)]);if(!known&&!all)throw Error('Search unavailable');
  const cost=(t,xy)=>t*2.2+Math.min(12,apart(xy,near)/1000)*.35,out=[];
- for(const p of known||[]){const xy=[p.lat,p.lon],street=p.kind==='address'||p.kind==='intersection';out.push({label:p.label,xy,kind:'pin',type:p.kind==='landmark'?'':p.kind,address:p.address||'',cross:p.cross,match:street?(p.score<1?0:2):p.score,cost:street&&p.score<1?-1:sure(p)?-.6:cost(p.score+(p.kind==='address'?1:0),xy)});}
+ for(const p of known||[]){const xy=[p.lat,p.lon],street=p.kind==='address'||p.kind==='intersection';out.push({label:p.label,xy,kind:'pin',type:p.kind==='landmark'?'':p.kind,address:p.address||'',cross:p.cross,match:street?(p.score<1?0:2):p.score,known:!street&&(checked(p)||single.has(p.kind)||p.kind==='park'),cost:street&&p.score<1?-1:sure(p)?-.6:checked(p)&&p.score<=1&&q.length>3?.2:p.score===0&&single.has(p.kind)?Math.min(.4,cost(0,xy)):cost(p.score+(p.kind==='address'?1:0),xy)});}
  out.push(...byAddress(all||[],raw,near));const kinds=words[q]||[];
  for(const p of all||[])out.push(...searchPart(p,q,parts,kinds,near,cost,false));
  if(!/^\d/.test(q)&&!out.some(p=>p.match<=2))for(const p of all||[])out.push(...searchPart(p,q,parts,kinds,near,cost,true));
  // "cheese board berkeley": the last word is often an area, so try once more without it.
  if(!out.length&&parts.length>1&&!/^\d/.test(q))return (await findPlaces(city,parts.slice(0,-1).join(' '),near,addressSearch)).map(p=>({...p,match:Math.max(p.match,2)}));
- out.sort((a,b)=>a.cost-b.cost||a.label.length-b.label.length);const kept=[],marks=(known||[]).filter(sure).map(p=>({name:norm(p.label),xy:[p.lat,p.lon]}));
- for(const p of out){if(p.kind==='venue'&&marks.some(m=>(norm(p.label)===q||norm(p.label)===m.name)&&(marks.length===1||p.type==='Airport'||apart(m.xy,p.xy)<600)))continue;if(kept.some(k=>apart(k.xy,p.xy)<120&&(norm(k.label)===norm(p.label)||p.english&&norm(k.label)===norm(p.english)||k.english&&norm(k.english)===norm(p.label))))continue;kept.push(p);if(kept.length===20)break;}
+ out.sort((a,b)=>a.cost-b.cost||a.label.length-b.label.length);const kept=[],marks=(known||[]).filter(sure).map(p=>({name:norm(p.label),xy:[p.lat,p.lon]})),one=(known||[]).filter(p=>p.score===0&&single.has(p.kind)),only=one.length&&one.every(p=>apart([p.lat,p.lon],[one[0].lat,one[0].lon])<1200)?norm(one[0].label):null,near1k=(known||[]).filter(checked).map(p=>({name:norm(p.label),xy:[p.lat,p.lon]}));
+ for(const p of out){if(only&&p.kind==='venue'&&(norm(p.label)===only||norm(p.label)===q||p.english&&norm(p.english)===only)&&landmarkType.test(p.type))continue;if(p.kind==='venue'&&marks.some(m=>(norm(p.label)===q||norm(p.label)===m.name)&&(marks.length===1||p.type==='Airport'||apart(m.xy,p.xy)<600))||p.kind==='venue'&&near1k.some(m=>norm(p.label)===m.name&&apart(m.xy,p.xy)<1200))continue;if(kept.some(k=>apart(k.xy,p.xy)<120&&(norm(k.label)===norm(p.label)||p.english&&norm(k.label)===norm(p.english)||k.english&&norm(k.english)===norm(p.label))))continue;kept.push(p);if(kept.length===20)break;}
  for(const p of kept){const by=p.kind==='venue'?await crossStreet(city,p.xy).catch(()=>null):p.cross;
   p.sub=p.kind==='venue'?[p.english,p.type,p.address,by&&'near '+by].filter(Boolean).join(' · '):p.type==='intersection'?'Intersection':[p.address!==p.label&&p.address,by&&'near '+by].filter(Boolean).join(' · ')||(p.type==='address'?'Address':'');p.away=apart(p.xy,near);}
  return kept;
