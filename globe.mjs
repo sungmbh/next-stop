@@ -1,6 +1,6 @@
 // Trips anywhere in the world, from Transitous (https://transitous.org), a free community service.
 // It gets the start and destination of a trip, and nothing else. Inside Taipei the app's own planner does the first or last part.
-import * as tp from './tp.mjs?v=24';
+import * as tp from './tp.mjs?v=32';
 import {wayFrom,metersApart as apart} from './walk.mjs?v=26';
 const API='https://api.transitous.org/api/',taipei=xy=>xy[0]>24.94&&xy[0]<25.21&&xy[1]>121.36&&xy[1]<121.68;
 export const taiwan=xy=>xy[0]>21.8&&xy[0]<25.4&&xy[1]>119.9&&xy[1]<122.1;
@@ -119,9 +119,29 @@ export async function lookup(text,near){
   out.push({label:name,sub:[p.type==='STOP'?'Stop or station':'',town?.name,land].filter(Boolean).join(' · '),xy,kind:p.type==='STOP'?'rail':'pin',exact:p.type==='ADDRESS'&&!!p.houseNumber,number:p.houseNumber||'',street:p.street||''});}
  return out.slice(0,10);
 }
+// Some signs only say "202 Flamingo Westbound". Then the last stop tells you more.
+function heading(s){
+ const way=/\b(north|south|east|west)bound$/i.exec(s.headsign||''),last=s.tripTo?.name;if(!way||!last)return label(s.headsign);
+ return last.replace(/^(NB|SB|EB|WB)\s+/,'').replace(/\s+(after|before|at)\s+(the\s+)?/i,' & ').replace(/\s+Bay \w+$/i,'')+' ('+way[0].toLowerCase()+')';
+}
 export async function nearbyLines(xy){
  const d=await ask('v6/stoptimes',{center:point(xy),radius:500,n:60}),rows=new Map();
- for(const s of d.stopTimes||[]){const p=s.place,at=Date.parse(p.departure||'');if(!at||s.cancelled||p.cancelled||p.pickupType==='NOT_ALLOWED')continue;const v=look(s),k=v.name+'|'+s.headsign,d=apart(xy,[p.lat,p.lon]);let r=rows.get(k);if(!r)rows.set(k,r={...v,toward:label(s.headsign),stop:label(p.name),xy:[p.lat,p.lon],distance:d,times:[],live:!!s.realTime});if(r.times.length<3&&r.stop===label(p.name))r.times.push(at);}
+ for(const s of d.stopTimes||[]){const p=s.place,at=Date.parse(p.departure||'');if(!at||s.cancelled||p.cancelled||p.pickupType==='NOT_ALLOWED')continue;const v=look(s),k=v.name+'|'+s.headsign,d=apart(xy,[p.lat,p.lon]);let r=rows.get(k);if(!r)rows.set(k,r={...v,toward:heading(s),stop:label(p.name),xy:[p.lat,p.lon],distance:d,ref:s.tripId?{trip:s.tripId,at,end:s.tripTo?.stopId||null}:null,times:[],live:!!s.realTime});if(r.times.length<3&&r.stop===label(p.name))r.times.push(at);}
  return {rows:[...rows.values()].sort((a,b)=>Math.round(a.distance/150)-Math.round(b.distance/150)||a.times[0]-b.times[0]),tz:d.stopTimes?.[0]?.place.tz||null,note:''};
+}
+// Where a line near you goes: the next one's stops and times, from the stop you'd get on at.
+// Some agencies list a bus's whole day as one trip, so this keeps only the run you'd be on.
+export async function onward(r){
+ const l=(await ask('v6/trip',{tripId:r.ref.trip})).legs.find(l=>l.mode!=='WALK'),all=[l.from,...(l.intermediateStops||[]),l.to],far=all.map(s=>apart(r.xy,[s.lat,s.lon])),near=Math.min(...far)+15;
+ const off=s=>Math.abs(Date.parse(s.departure||s.arrival||'')-r.ref.at)||0;let on=-1;far.forEach((d,i)=>{if(d<=near&&i<all.length-1&&(on<0||off(all[i])<off(all[on])))on=i;});if(on<0)on=0;
+ let end=r.ref.end?all.findIndex((s,i)=>i>on&&s.stopId===r.ref.end):-1;if(end<0)end=all.length-1;
+ const stops=all.slice(on,end+1).map((s,i)=>({name:label(s.name),xy:[s.lat,s.lon],at:Date.parse((i?s.arrival||s.departure:s.departure||s.arrival)||'')||null}));
+ let line=l.legGeometry?.points?decode(l.legGeometry.points,l.legGeometry.precision):null;
+ if(line?.length>2){
+  // Follow the stops along the line in order, so a street driven twice isn't mixed up.
+  const at=[];let k=0;for(let i=0;i<=end;i++){const xy=[all[i].lat,all[i].lon],reach=i?apart(xy,[all[i-1].lat,all[i-1].lon])*1.8+900:900;let best=k,b=Infinity,gone=0;for(let q=k;q<line.length&&gone<reach;q++){const d=apart(line[q],xy);if(d<b){b=d;best=q;}if(q+1<line.length)gone+=apart(line[q],line[q+1]);}k=best;at.push(k);}
+  line=at[end]-at[on]>1?line.slice(at[on],at[end]+1):null;
+ }
+ return {stops,line};
 }
 export const findStops=async()=>[],mapData=async()=>({stops:[],lines:[]}),board=async()=>[];
