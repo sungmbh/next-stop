@@ -18,12 +18,13 @@ export async function places(city,raw,addressSearch){
 }
 export async function crossStreet(city,xy){return junctionAt((await get(city)).junctions,...xy);}
 export function placeCaption(x){return [x.address&&x.address!==x.label?x.address:null,x.cross?'Near '+x.cross:null].filter(Boolean).join(' · ')|| (x.kind==='intersection'?'Mapped intersection':x.kind==='address'?'Street address':'Address or cross streets not listed');}
-let activeMic,dictationLanguage='en-US';
+// Dictation starts in the app's language.
+let activeMic,dictationLanguage='';
 export function bindMic(input,group,city){
  const status=n('small',null,'voice-state');status.setAttribute('role','status');const R=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition;
  const mic=b(null,start,'inline-mic');mic.setAttribute('aria-label','Dictate '+(input.dataset.voiceLabel||'place search'));mic.title='Dictate. The browser may process speech online.';mic.setAttribute('aria-pressed','false');
  const image=document.createElementNS('http://www.w3.org/2000/svg','svg');image.setAttribute('viewBox','0 0 24 24');image.setAttribute('aria-hidden','true');const path=document.createElementNS(image.namespaceURI,'path');path.setAttribute('d','M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm-6-3a6 6 0 0 0 12 0m-6 6v4m-3 0h6');image.append(path);mic.append(image);
- const lang=n('select',null,'dictation-language');lang.setAttribute('aria-label','Dictation language');for(const [k,v] of [['en-US','English'],['zh-TW','Mandarin']]){const o=n('option',v);o.value=k;lang.append(o);}lang.value=dictationLanguage;lang.onchange=()=>{dictationLanguage=lang.value;};
+ const lang=n('select',null,'dictation-language');lang.setAttribute('aria-label','Dictation language');const own=document.documentElement.lang;dictationLanguage||=({de:'de-DE',ko:'ko-KR','zh-TW':'zh-TW','zh-CN':'zh-CN'})[own]||'en-US';for(const [k,v] of [['en-US','English'],[own==='zh-CN'?'zh-CN':'zh-TW','Mandarin'],['de-DE','German'],['ko-KR','Korean']]){const o=n('option',v);o.value=k;lang.append(o);}lang.value=dictationLanguage;lang.onchange=()=>{dictationLanguage=lang.value;};
  const info=n('span','Voice may be processed online.','voice-note');group.append(mic);group.after(status);if(group.classList.contains('map-search-bar')){const meta=n('div',null,'voice-meta');meta.append(lang,info);status.before(meta);}else{status.textContent='';}
  let rec,timer;
  function clear(focus=false){clearTimeout(timer);mic.setAttribute('aria-pressed','false');rec=null;if(activeMic===abort)activeMic=null;if(focus&&input.isConnected)input.focus();}

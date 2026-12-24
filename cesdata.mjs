@@ -119,7 +119,7 @@ const ROOMS=[
 ];
 const SPOT={sphere:[36.1212,-115.1621],wynn:[36.1266,-115.1656],venetian:[36.1217,-115.1694],linq:[36.1183,-115.1711],mandalay:[36.08906,-115.17590],cosmo:[36.1097,-115.1746],bellagio:[36.1131,-115.1769],ti:[36.1243,-115.1710],harrahs:[36.1193,-115.1710],renaissance:[36.1276,-115.1543],westgate:[36.1356,-115.1516]};
 const at=id=>hall(id)?.xy||SPOT[id],plain=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/['’]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-const list=[...BOOTHS.map(([name,other,h,no,url])=>({name,other,no,where:hall(h).name+(no.includes(' and ')?', booths ':', booth ')+no,xy:at(h),access:'',url})),...ROOMS.map(([name,other,h,where,access,url])=>({name,other,no:'',where,xy:at(h),access,url}))].map(c=>({...c,key:plain(c.name+' '+c.other)})).sort((a,b)=>a.name.localeCompare(b.name,'en',{sensitivity:'base'}));
+const list=[...BOOTHS.map(([name,other,h,no,url])=>({name,other,no,hall:h,where:hall(h).name+(no.includes(' and ')?', booths ':', booth ')+no,xy:at(h),access:'',url})),...ROOMS.map(([name,other,h,where,access,url])=>({name,other,no:'',hall:h,where,xy:at(h),access,url}))].map(c=>({...c,key:plain(c.name+' '+c.other)})).sort((a,b)=>a.name.localeCompare(b.name,'en',{sensitivity:'base'}));
 // Every typed word has to start a word of the name. Names that begin with what you typed come first.
 const fits=(key,q)=>{const w=key.split(' ');return q.split(' ').every(x=>w.some(y=>y.startsWith(x)))||q.length>3&&key.replace(/ /g,'').includes(q.replace(/ /g,''))||/[^\x00-\x7f]/.test(q)&&key.includes(q);};
 const rank=(key,q)=>key===q?0:key.startsWith(q+' ')?1:key.startsWith(q)?2:3;
@@ -173,7 +173,7 @@ const EVENTS=[
 ];
 SPOT.country=[36.13431,-115.14745];
 const T=(d,t)=>{const [h,m]=t.split(':').map(Number);return vegasMoment('2027-01-0'+d,h*60+m);};
-const events_=EVENTS.map(([d,a,b,name,p,where,access,url,more,tip])=>({name,where,access,url,tip:tip||'',xy:at(p),at:T(d,a),end:T(d,b),key:plain(name+' '+where+' '+access+' '+more)})).sort((a,b)=>a.at-b.at);
+const events_=EVENTS.map(([d,a,b,name,p,where,access,url,more,tip])=>({name,where,access,url,tip:tip||'',hall:p,xy:at(p),at:T(d,a),end:T(d,b),key:plain(name+' '+where+' '+access+' '+more)})).sort((a,b)=>a.at-b.at);
 export const events=(t,now)=>{const q=plain(t).replace(/\bparties\b/,'party').replace(/\b(event|keynote|mixer|meetup)s\b/g,'$1'),open=events_.filter(e=>e.end>now);return !q||q==='event'?open:open.filter(e=>fits(e.key,q)).sort((a,b)=>rank(plain(a.name),q)-rank(plain(b.name),q)||a.at-b.at);};
 
 // Where the listed shuttle hotels are, for directions from the hotel itself.
@@ -192,6 +192,23 @@ export function placeIn(text){
  const h=t.match(/\b(west|north|central|south) hall\b|eureka park|c space/i),f=h&&findHalls(h[0])[0];if(f)return {xy:f.xy};
  const v=VENUES.find(([r])=>r.test(t));return v?{xy:at(v[1])}:null;
 }
+
+// What's inside each hall, from the show's hall descriptions and its campus maps of September 29, 2026.
+const LVCC=C+'media/1kqatmqa/lvcc-map-ces-2027.pdf',VENETIAN=C+'media/nc4b3iqn/venetian-map-ces2027.pdf';
+export const HALLS={
+ west:{map:LVCC,about:'Everything that moves: self-driving cars, and vehicles for farming, construction and even space.',see:['Vehicle tech','Advanced mobility'],inside:[['Getting here','CES hotel shuttles and the Vegas Loop stop at this hall.'],['Talks','Level 2, W216–W232'],['Meeting rooms','Level 1 W101–W110, level 2 W201–W238, level 3 W301–W327'],['Customer service','Level 1, W102'],['First aid','West Hall lobby'],['Bag check','Outside the hall, for a fee']]},
+ north:{map:LVCC,about:'The city and workplace of the future: AI for companies, energy and connected cities.',see:['Enterprise and AI','Energy','IoT infrastructure','Micromobility'],inside:[['Getting here','Through the Grand Lobby from Central Hall.'],['Talks','Level 2, N255–N262'],['Meeting rooms','Lower level N101–N120, upper level N201–N265'],['First aid','North Hall lobby'],['Accessibility desk','North Hall lobby'],['Lost and found','Room N252']]},
+ central:{map:LVCC,about:'The biggest names in tech, with TVs, screens, sound and games.',see:['Audio and video','Gaming and XR'],inside:[['Food','In the Grand Lobby, between Central and North Hall. The CTA Stage is there too.'],['First aid','Central Hall 3 lobby'],['Bag check','Outside the hall, for a fee'],['Nursing room','Central C3 lobby']]},
+ plaza:{map:LVCC,about:'Outdoors, with demos and The Garden, a lounge with food, drinks and live music.',see:['Outdoor exhibits and demos'],inside:[['Getting here','The Tech Express to Venetian Expo leaves from here. The Monorail and the Vegas Loop are close by.']]},
+ south:{map:LVCC,about:'Product design and sourcing from around the world, plus accessories.',see:['Accessories','Design and source','Global pavilions'],inside:[['Getting here','CES hotel shuttles and the Vegas Loop stop at this hall.'],['Meeting rooms','South Connector, upper level, S219–S233'],['International business center','South Connector, S222'],['First aid','South Hall lower lobby'],['Nursing room','South Connector, near S228']]},
+ south3:{map:LVCC,about:'Robots, and the parts that make them work.',see:['Robotics','Components'],inside:[['First aid','South Hall lower lobby']]},
+ expo:{map:VENETIAN,about:'Tech for better living and health. The CES Innovation Awards winners are in Hall A, booth 50243.',see:['Smart home','Digital health','Lifestyle','Food tech','Global pavilions'],inside:[['Getting here','The Tech Express from the LVCC Central Plaza stops here.'],['Customer service','Level 1, room 305, and level 2, Venetian Ballroom'],['First aid','Level 1, room 310'],['Accessibility desk','Level 1 lobby'],['Bag check','Level 1 near Hall G, and the Venetian Ballroom, for a fee'],['Lost and found','Level 3, Murano 3205']]},
+ eureka:{map:VENETIAN,about:'Early-stage startups from around the world, many of them in country pavilions. The Startup Stage is here too.',see:['Startups'],inside:[['Getting here','Level 1, down the escalators from Halls A–D.'],['First aid','Level 1, room 310'],['Bag check','Level 1 near Hall G, for a fee']]},
+ cspace:{map:C+'media/brxhbspe/c-space-map-ces2027.pdf',about:'Where advertising, media and entertainment people meet. Talks and meetings instead of booths.',see:['Advertising','Media','Entertainment'],inside:[['Getting here','The CES 7 shuttle runs here from the LVCC and Venetian Expo, Wednesday to Friday.'],['Talks','East level 1, Joshua 9'],['Badge pickup','East level 2, Mariposa Foyer'],['Customer service','East level 1, Joshua 8'],['Nursing room','West level 2']]},
+ foundry:{map:LVCC,about:'A show within the show for AI and quantum: talks, demos and networking. Level 4.',see:['AI','Quantum'],inside:[['Getting here','A short walk from West Hall.']]}
+};
+export const inHall=id=>list.filter(c=>c.hall===id).sort((a,b)=>(parseInt(a.no)||1e6)-(parseInt(b.no)||1e6)||a.name.localeCompare(b.name));
+export const eventsIn=(id,now)=>events_.filter(e=>e.hall===id&&e.end>now);
 
 // From the show's own visitor pages.
 export const HELP=[
