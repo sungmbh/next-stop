@@ -1,8 +1,9 @@
 // Named places all over the world, searched on the phone. They come in thousands of small files, one per area,
 // so only the ones around you, or around the city you name, are loaded. What you type stays on the phone.
-import {openPlaces,searchPlaces,apart} from './venues.mjs?v=43';
+import {openPlaces,searchPlaces,apart} from './venues.mjs?v=44';
 import {findCities} from './world.mjs?v=20';
-import {rankWaypoints,nameMatch,key} from './waypoints.mjs?v=43';
+import {rankWaypoints,nameMatch,key} from './waypoints.mjs?v=44';
+import {findHoods} from './hoods.mjs?v=44';
 const unzip=async u=>{const r=await fetch(u);if(!r.ok||!r.body)throw Error('Places '+r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();};
 let index=null;
 // Where each file is. "first" has places people travel to. "more" has shops, services and offices.
@@ -19,7 +20,7 @@ function file(n,v){
 let spots=[];
 export function around(at,kb=2400){
  const old=spots.find(s=>s.kb>=kb&&apart(s.at,at)<1500);if(old)return old;
- const s={at,kb,list:[],failed:false};spots=[s,...spots].slice(0,3);
+ const s={at,kb,list:[],failed:false};spots=[s,...spots].slice(0,8);
  const load=async(t,kb,reach,v)=>{const l=closest(t,at,kb,reach).map(n=>file(n,v));s.list.push(...l);const got=await Promise.allSettled(l.map(f=>f.job));if(got.some(g=>g.status==='rejected'))s.failed=true;};
  s.first=areas().then(d=>load(d.first,kb,80000,d.v));s.all=s.first.then(()=>areas()).then(d=>load(d.more,kb*.6,40000,d.v)).then(()=>{if(s.failed)throw Error('Some places are missing');});
  s.all.then(()=>s.done=true,()=>{spots=spots.filter(x=>x!==s);});return s;
@@ -40,4 +41,21 @@ export function cityHits(named,spot,text,others=[]){
  const known=others.filter(p=>key(p.label)===key(text)&&apart(p.xy,town.xy)<100000),whole=known.length?known.slice(0,4):rank(text,others).filter(p=>!p.loose&&fits(p,text)<=.9).slice(0,4),part=rank(rest,others.filter(p=>key(p.label)===key(rest))),strong=!!whole.length||!!part[0]&&fits(part[0],rest)<=1.3;
  const list=[...whole,...part.filter(p=>!whole.some(o=>apart(o.xy,p.xy)<200&&key(o.label)===key(p.label)))].slice(0,7).map(p=>({...p,sub:[p.sub,p.sub?.includes(town.label)?'':town.label].filter(Boolean).join(' · ')}));
  return {list,strong,whole:!!whole.length&&fits(whole[0],text)===0};
+}
+// "Ichiran Shibuya": look for Ichiran inside Shibuya. "named" is a city in the same text: "Balthazar Soho New York".
+// "look" searches another list, for the five cities. "far" also tries famous neighborhoods anywhere in the world.
+export async function inHoods(text,at,{far=false,named=null,look=null,allow=()=>true}={}){
+ const inTown=named?(await findHoods(named.rest,named.town.xy,false)).map(h=>({...h,score:h.score+6,town:true})):[],all=[...inTown,...await findHoods(text,at,far)].filter(h=>allow(h.hood.xy)).sort((a,b)=>b.score-a.score);
+ let whole=all.filter(h=>!h.part);const tried=(whole.length?whole:all.slice(0,1)).slice(0,far?2:3);
+ const search=look||(async(rest,xy)=>{const s=around(xy,700);await s.all.catch(()=>{});return searchPlaces(s.list.map(f=>f.places).filter(Boolean),rest,xy);});
+ const got=await Promise.all(tried.map(async h=>{
+  const reach=Math.max(h.hood.km*1000,400)+300,all=(await search(h.rest,h.hood.xy).catch(()=>null)||[]).filter(p=>p.match<=1.6&&p.type!=='address'),within=m=>all.filter(p=>apart(p.xy,h.hood.xy)<=m);
+  // Sizes aren't exact, so just outside is fine when there's none inside.
+  let list=within(reach),out=0;if(!list.length){list=within(reach*1.6);out=3;}if(!list.length)return null;
+  const best=Math.min(...list.map(p=>p.match+(p.loose?.8:0))),name=/[A-Za-z]/.test(text)?h.hood.name.split('|').pop():h.hood.name.split('|')[0];
+  return {score:h.score-best*3-out,rest:h.rest,last:h.last,near:!h.far&&!h.town,list:list.slice(0,6).map(p=>({...p,sub:[p.sub,p.sub?.includes(name)?'':name].filter(Boolean).join(' · ')}))};
+ }));
+ const good=got.filter(Boolean).sort((a,b)=>b.score-a.score);if(!good.length)return null;const list=[];
+ good.forEach((g,i)=>{for(const p of g.list.slice(0,i?2:6))if(!list.some(o=>apart(o.xy,p.xy)<200&&key(o.label)===key(p.label)))list.push(p);});
+ return {list:list.slice(0,8),near:good[0].near,rest:good[0].rest,last:good[0].last};
 }

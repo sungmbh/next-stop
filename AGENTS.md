@@ -66,12 +66,13 @@ publishing. That way it never drops the other assistant's latest work.
    the previous deployment and tell the owner.
 
 **Keep the worldwide place files.** The live site also has thousands of files named
-`/poi-w-<number>.bin`, about 1.1 GB. They're too big for this repo, so `main` only has
-their index, `poi-w.bin`. A publish that leaves them out breaks place search around the
+`/poi-w-<number>.bin` (places, about 1.1 GB) and `/poi-h-<number>.bin` (neighborhoods,
+about 27 MB). They're too big for this repo, so `main` only has their indexes, `poi-w.bin`
+and `poi-h.bin`. A publish that leaves them out breaks place search around the
 world. Start every publish from the live deployment's `files` map, keep every
-`/poi-w-*.bin` entry exactly as it is, and only replace what comes from `main`. If your
+`/poi-w-*.bin` and `/poi-h-*.bin` entry exactly as it is, and only replace what comes from `main`. If your
 publishing tool can't do that, stop and tell the owner. After publishing, check that
-`/poi-w-0.bin` still loads. If those files are gone, roll back.
+`/poi-w-0.bin` and `/poi-h-0.bin` still load. If those files are gone, roll back.
 
 Publish only to that project. Do not change its settings or touch any other
 project in the account. Every published change must be in `main` first, or the
@@ -104,6 +105,8 @@ has places people travel to, the second half shops, services and offices. The sc
 make them are in `tools/places/` and aren't published. Each file's key is the first 32 hex
 characters of `sha256("poi-w|" + build + "|" + number)`, where `build` is `v` in the index,
 so a new build never mixes with an old one. Replace all files and the index together.
+The neighborhood files work the same way: `hoods.mjs` reads them, `poi-h.bin` is their index,
+and the key is made from `"poi-h|" + build + "|" + number`. `poi-h-top.bin` is a normal file.
 
 ## Open source and worldwide trips
 
