@@ -1,8 +1,8 @@
 // Trips anywhere in the world, from Transitous (https://transitous.org), a free community service.
 // It gets the start and destination of a trip, and nothing else. Inside Taipei the app's own planner does the first or last part.
-import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=1';
-import * as tp from './tp.mjs?v=41';
-import {wayFrom,metersApart as apart} from './walk.mjs?v=26';
+import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=42';
+import * as tp from './tp.mjs?v=42';
+import {wayFrom,metersApart as apart} from './walk.mjs?v=42';
 const API='https://api.transitous.org/api/',taipei=xy=>xy[0]>24.94&&xy[0]<25.21&&xy[1]>121.36&&xy[1]<121.68;
 export const taiwan=xy=>xy[0]>21.8&&xy[0]<25.4&&xy[1]>119.9&&xy[1]<122.1;
 export async function ask(path,params){
@@ -112,14 +112,28 @@ export async function plan(from,to,modes,when=null){
 const hsrNote=async trips=>{const d=await loadHsr(),f=x=>new Date(Date.UTC(+x.slice(0,4),x.slice(4,6)-1,+x.slice(6))).toLocaleDateString('en',{month:'short',day:'numeric',timeZone:'UTC'}),span=x=>f(x.from)+'–'+f(x.to)+', '+x.to.slice(0,4);
  return trips.every(t=>t.legs.every(l=>!l.name.startsWith('HSR ')||exactOn(d,l.depart)))?'HSR times are the official timetable for '+span(d.exact)+'. Check for changes before you buy a ticket.':'HSR times are the normal weekly timetable from '+span(d)+'. Holidays such as New Year can differ, so check before you buy a ticket.';};
 const country=new Intl.DisplayNames(['en'],{type:'region'});
+// Parts of a place, listed under its name.
+const minor=/^(parking|caravan|drinking_water|artwork|map|ticket|entrance|toilets|atm|bicycle|information|post_box|bench|charging|fuel)/;
 // Places anywhere by name. Closer ones come first when several share a name.
 export async function lookup(text,near){
- const list=await ask('v1/geocode',{text:text.slice(0,160),...(near?{place:point(near),placeBias:1}:{})}),out=[];
+ // One question for the whole world and one that leans towards where you are. Either can miss what the other finds.
+ const find=extra=>ask('v1/geocode',{text:text.slice(0,160),...extra}),[wide,close]=await Promise.all([find(near?{place:point(near),placeBias:1}:{}),near?find({place:point(near),placeBias:3}).catch(()=>[]):[]]),seen=new Set(),out=[];
+ const list=[...wide,...close].filter(p=>{const k=p.type+p.name+p.lat+p.lon;return !seen.has(k)&&seen.add(k);});
  for(const p of list){const a=(p.areas||[]).filter(x=>x.adminLevel>2),town=a.find(x=>x.default)||a.find(x=>x.unique)||a.at(0);let land='';try{land=p.country?country.of(p.country):'';}catch{}
   const xy=[p.lat,p.lon],name=p.type==='ADDRESS'&&p.street?(/^(US|CA|GB|AU|NZ|IE|FR)$/.test(p.country||'')?[p.houseNumber,p.street]:[p.street,p.houseNumber]).filter(Boolean).join(' '):label(p.name);if(!name||!xy.every(Number.isFinite))continue;
   const air=geocodedAirport({category:p.category,label:name},text);
-  out.push({label:name,...(air?{waypoint:'airport',match:1.3}:{}),sub:[p.type==='STOP'?'Stop or station':'',town?.name,land].filter(Boolean).join(' · '),xy,kind:air?'airport':p.type==='STOP'?'rail':'pin',exact:p.type==='ADDRESS'&&!!p.houseNumber,number:p.houseNumber||'',street:p.street||''});}
+  out.push({label:name,...(air?{waypoint:'airport',match:1.3}:{}),sub:[p.type==='STOP'?'Stop or station':'',town?.name,land].filter(Boolean).join(' · '),xy,kind:air?'airport':p.type==='STOP'?'rail':'pin',...(minor.test(p.category||'')?{minor:true}:{}),exact:p.type==='ADDRESS'&&!!p.houseNumber,number:p.houseNumber||'',street:p.street||''});}
  return rankWaypoints(text,out,near).slice(0,10);
+}
+// The airport directory points at the airfield, often a runway. Trips have to end where trains and buses stop, so this finds that place.
+const atAirport=/airport|a[eé]roport|flughafen|luchthaven|lufthavn|flygplats|lentoasema|letišt|lotnisko|repülőtér|havaliman|空港|공항|机场|機場|t[eé]rminal|ターミナル|터미널|航站|航廈|สนามบิน|ท่าอากาศยาน/i;
+const notDoor=/park(ing|platz| & |\+)|p\+r|cargo|fracht|hotel|rental|employee|long.term|economy|hangar|car hire|maintenance|post|school|police|fire|industr|business|logist|office|bldg|building|service rd|貨|화물|주차|駐車|停車|staff|personal|depot|garage|former|blvd|street|avenue|\bave\b|\bst\b|\brd\b|road/i;
+const onRails=/TRAM|SUBWAY|METRO|RAIL|LONG_DISTANCE|SUBURBAN|MONORAIL|OTHER/;
+export async function airportDoor(xy,code){
+ const [a,b]=xy,list=await ask('v1/map/stops',{min:point([a-.035,b-.045]),max:point([a+.035,b+.045])}),iata=new RegExp('\\b'+code+'\\b');let best=null;
+ for(const s of list||[]){const way=(s.modes||[]).join(),far=apart(xy,[s.lat,s.lon]);if(far>4200||!way||way==='AIRPLANE')continue;const named=atAirport.test(s.name)||iata.test(s.name),odd=notDoor.test(s.name),
+  score=(named?3:0)-(odd?3:0)+(named&&onRails.test(way)?1.2:0)+Math.min(1.5,Math.log10(1+(s.importance||0)*1e5)*.7)-far/2200;if(named&&(!odd||/terminal/i.test(s.name))&&score>-1&&(!best||score>best.score))best={score,name:label(s.name),xy:[s.lat,s.lon]};}
+ return best&&{name:best.name,xy:best.xy};
 }
 // Some signs only say "202 Flamingo Westbound". Then the last stop tells you more.
 function heading(s){

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {findAirports,landmarks,rankWaypoints,geocodedAirport} from './waypoints.mjs';
+import {findAirports,landmarks,rankWaypoints,geocodedAirport,misplaced,wantsAirport,trad} from './waypoints.mjs';
 import {plan,findStops} from './tp.mjs';
 const files=new URL('./',import.meta.url);
 globalThis.fetch=async path=>new Response(await readFile(new URL(path.split('?')[0].slice(1),files)));
@@ -31,6 +31,28 @@ const venue={kind:'venue',label:'Taipei Main Library',xy:[25.029132,121.538306],
 assert.equal(rankWaypoints(venue.label,[rail,venue],main)[0],venue);
 const addr={kind:'pin',type:'address',label:'125 Section 2, Jianguo South Road',xy:venue.xy,match:0};
 assert.equal(rankWaypoints(addr.label,[rail,venue,addr],main)[0],addr);
+// People type a short name, a code in any case, half a word, or simplified characters.
+const tp=xy=>xy[0]>24.74&&xy[0]<25.32&&xy[1]>121.2&&xy[1]<121.86,sf=xy=>xy[0]>37.36&&xy[0]<38.16&&xy[1]>-123&&xy[1]<-121.5,lv=xy=>xy[0]>35.95&&xy[0]<36.31&&xy[1]>-115.36&&xy[1]<-114.98,la=xy=>xy[0]>33.36&&xy[0]<34.62&&xy[1]>-119.95&&xy[1]<-117.4;
+const bay=[37.7793,-122.4193],strip=[36.1212,-115.1697],dtla=[34.0522,-118.2437];
+for(const [q,near,inside,code] of [
+ ['taoyuan',main,tp,'TPE'],['tpe',main,tp,'TPE'],['taoyuan air',main,tp,'TPE'],['taoyuan inter',main,tp,'TPE'],['桃园机场',main,tp,'TPE'],['桃園',main,tp,'TPE'],['松山機場',main,tp,'TSA'],
+ ['sfo',bay,sf,'SFO'],['oak',bay,sf,'OAK'],['san jose airport',bay,sf,'SJC'],['mccarran',strip,lv,'LAS'],['harry reid',strip,lv,'LAS'],['las',strip,lv,'LAS'],
+ ['lax',dtla,la,'LAX'],['burbank airport',dtla,la,'BUR'],['john wayne',dtla,la,'SNA'],['long beach airport',dtla,la,'LGB'],['heathrow',[51.5,-.12],()=>false,'LHR'],['ohare',main,tp,'ORD'],['schiphol',main,tp,'AMS'],['changi',main,tp,'SIN'],['台中機場',[24.137,120.687],()=>false,'RMQ']])
+ assert.equal((await findAirports(q,near,inside))[0]?.group,code,q);
+assert.match((await findAirports('第二航廈',main,tp)).filter(p=>p.group==='TPE')[0].label,/Terminal 2/);
+assert.match((await findAirports('lax',dtla,la))[0].label,/Terminals/);
+// A search for an airport never offers a station, or a pin with the airport's name in the middle of town.
+for(const q of ['taoyuan airport','桃園機場','TPE']){
+ const wrong=[{label:'Taoyuan International Airport',xy:downtown,kind:'venue',type:'Airport',match:0},{label:'Airport Terminal 1 (A12)',xy:[25.0813,121.2375],kind:'rail',match:.5},{label:'桃園機場',xy:downtown,kind:'venue',type:'Airport',match:0}];
+ const got=rankWaypoints(q,[...wrong,...await findAirports(q,main,tp)]);assert(got.length&&got.every(p=>p.waypoint==='airport'),q);
+}
+assert((await findAirports('heathrow',main,tp))[0].asked&&!(await findAirports('taoyuan',main,tp))[0].asked);
+{const pin={label:'Embarcadero',xy:[37.7929,-122.3969],kind:'venue',known:true,match:0},stop={label:'Embarcadero',xy:[37.7930,-122.3970],kind:'rail',match:0};assert.deepEqual(rankWaypoints('embarcadero',[pin,stop]),[stop]);}
+assert(wantsAirport('taoyuan airport')&&!wantsAirport('Taoyuan Airport MRT')&&!wantsAirport('airport hotel'));
+assert.equal(trad('桃园机场'),'桃園機場');
+assert(await misplaced({label:'Taiwan Taoyuan International Airport',xy:downtown}));
+assert(!await misplaced({label:'Taiwan Taoyuan International Airport, Terminal 1',xy:[25.0825323,121.2373371]}));
+assert(!await misplaced({label:'Taipei 101',xy:[25.0337,121.5645]}));
 const t1=(await findAirports('Taoyuan Airport Terminal 1',main))[0].xy,t2=(await findAirports('TPE Terminal 2',main))[0].xy;
 for(const [a,b,end,min] of [[main,t1,'A12',32],[main,t2,'A13',36],[t2,main,'A1',36]]){
  const r=await plan(a,b,new Set(['metro']),Date.parse('2026-12-25T10:00:00+08:00'));
