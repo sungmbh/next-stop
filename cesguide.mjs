@@ -1,6 +1,6 @@
 // The CES 2027 guide: one search for companies, booths, events and hotels, a day planner, hotel shuttles, badge pickup and getting around.
 import * as data from './cesdata.mjs?v=31';
-import {quick,boarding} from './vegas.mjs?v=32';
+import {quick,boarding} from './vegas.mjs?v=34';
 let typed='';
 export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,here,go,show,hotels,locate,home,calendar}){
  const fmt=o=>t=>new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',...o}).format(new Date(t)).replace(':00',''),clock=fmt({hour:'numeric',minute:'2-digit'}),dayOf=fmt({weekday:'short',month:'short',day:'numeric'});
@@ -100,7 +100,7 @@ export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,h
   part('Pick up your badge',note('Bring your registration confirmation and a government photo ID. The airport desks open Sunday, Jan 3 at noon.'),...spots.map(badge)),
   part('Halls and what’s in them',...ces.halls.map(h=>{const w=ces.openToday(h.open,now);return hallRow(h,h.what+(w?'. Today '+ces.span(w):''));})),
   part('Between the halls',el('div','catch',el('span','board',chip(9),el('span','','LVCC Central Plaza ↔ Venetian Expo, Sands Ave')),el('p','ces-line',when(ces.nextFor(9,'in',now)))),
-   note('Vegas Loop: free rides between West, Central and South Hall at the LVCC. It costs a small fare to Encore, Fontainebleau, Resorts World, SAHARA and Westgate. This app has no Loop wait times.'),note('Monorail: MGM Grand to the LVCC in about 9 minutes, trains every 4 to 8 minutes. $6.25 a ride at the station, $5.75 online. It doesn’t stop at Venetian Expo.'),note('Free tram: Mandalay Bay, Luxor and Excalibur, 6:30 AM–10:30 PM.'),
+   note('Vegas Loop: free Tesla rides between the LVCC halls, about 2 to 3 minutes instead of a 20-minute walk. Encore, Resorts World and Westgate cost a small fare. Routes in this app now include it, with a 5-minute wait assumed because there’s no live feed. Lines are longest when halls open and close.'),note('Monorail: MGM Grand to the LVCC in about 9 minutes, trains every 4 to 8 minutes. $6.25 a ride at the station, $5.75 online. It doesn’t stop at Venetian Expo.'),note('Free tram: Mandalay Bay, Luxor and Excalibur, 6:30 AM–10:30 PM.'),
    el('div','links',link('Loop tickets','https://www.lvloop.com/tickets'),link('Monorail tickets','https://www.lvmonorail.com/'))),
   part('Taxi, rideshare and airport',el('b','','Rideshare pickup'),...ces.pickup.map(([n,w])=>el('p','ces-line',el('b','',n+': '),w)),el('b','','Shuttle to the airport'),note(ces.airport),note('There’s no public parking at the LVCC or Venetian Expo during the show.')),
   part('Bags, first aid and other help',...data.HELP.map(([n,t])=>el('p','ces-line',el('b','',n+': '),t)),el('p','ces-line',el('b','','LVCC emergencies: '),link('702-892-7400','tel:+17028927400')),el('p','ces-line',el('b','','Venetian Expo emergencies: '),link('702-733-5196','tel:+17027335196'))),
