@@ -59,17 +59,15 @@ function rideOf(data,live,path,i,j){
 // Where the buses really are. The countdown jumps to the next bus as soon as one pulls in, so on its own it hides
 // the bus standing in front of you. The nearest bus on this line, at most 4 stops back, puts that right.
 function closest(data,live,path,x){
- if(!live.seen)return null;const [id,,,seq]=path,span=spanOf(data,seq);
- for(let i=x;i>=Math.max(0,x-4);i--){const v=live.seen[id+':'+seq[i]];if(!v||i===x&&!v.here)continue;return {i,s:i===x?0:Math.max(0,Math.round(busPace(span[x]-span[i],x-i)*60-v.age+(v.here?12:0)))};}
+ if(!live.seen)return null;const [id,,,seq]=path;
+ for(let i=x;i>=Math.max(0,x-4);i--){const v=live.seen[id+':'+seq[i]];if(!v||i===x&&!v.here)continue;return {back:x-i,s:i===x?0:Math.max(0,Math.round(rideOf(data,live,path,i,x)*60-v.age+(v.here?12:0)))};}
  return null;
 }
+// Checked on a recorded weekday morning: halfway between the countdown and the bus's own position comes closest.
 function withClosest(data,live,path,x,list){
- const c=closest(data,live,path,x);if(!c)return list;
- const [id,,,seq]=path,first=list[0]?.s,back=live.stops[id+':'+seq[c.i]];
- // Did the countdown here already move on to the bus behind?
- const passed=first===undefined||(c.i===x?first>45:back>45&&first>=back);
- if(passed)return [{s:c.s,est:false},...list];
- return [{...list[0],s:Math.min(first,c.s)},...list.slice(1)];
+ const c=closest(data,live,path,x),first=list[0]?.s;if(!c||first===undefined&&c.back>2)return list;
+ if(first===undefined||(c.back?first-c.s>300:first>45))return [{s:c.s,est:false},...list];
+ return [{...list[0],s:c.back?Math.round((first+c.s)/2):0},...list.slice(1)];
 }
 const busesAt=(data,live,path,x)=>{if(!live)return [];live.known??=new Map();let rows=live.known.get(path);if(!rows)live.known.set(path,rows=[]);return rows[x]??=withClosest(data,live,path,x,countdown(data,live,path,x));};
 function countdown(data,live,path,x){const [id,,,seq]=path,eta=i=>live.stops[id+':'+seq[i]],first=eta(x);if(!Number.isFinite(first))return [];
