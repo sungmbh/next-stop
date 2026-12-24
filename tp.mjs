@@ -3,7 +3,9 @@ let dataset=null,load=null;
 const rad=x=>x*Math.PI/180;
 const distance=(a,b)=>{const q=Math.sin(rad(b[0]-a[0])/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(rad(b[1]-a[1])/2)**2;return Math.round(12742000*Math.asin(Math.sqrt(Math.min(1,q))));};
 const walkMinutes=m=>m<32?0:Math.max(1,Math.ceil(m*1.24/74));
-function graph(){ if(dataset)return Promise.resolve(dataset);if(!load)load=fetch('/taipei.bin?v=6').then(r=>{if(!r.ok)throw 0;return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json()}).then(d=>(dataset=d)).catch(e=>{load=null;throw e});return load;}
+// The city's English names run words together, such as "88Shuttle".
+const spaced=l=>String(l).replace(/([0-9A-Z])(Shuttle|Express|Night|Sub|East|South|Mingde|Zhongyang|Chengde|Chongqing|Xizang|Xintaiwu)/,'$1 $2');
+function graph(){ if(dataset)return Promise.resolve(dataset);if(!load)load=fetch('/taipei.bin?v=6').then(r=>{if(!r.ok)throw 0;return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json()}).then(d=>{for(const p of d.bus.paths)p[1]=spaced(p[1]);return dataset=d;}).catch(e=>{load=null;throw e});return load;}
 const streetWords=new Set(['and','intersection','junction','crossing','road','rd','street','st','avenue','ave','section','sec','lane','ln','the','of']);
 const simplify=v=>v.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/['’]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const tokens=v=>simplify(v).split(/\s+/).filter(w=>w&&!streetWords.has(w));
@@ -68,7 +70,9 @@ const catchBus=(list,from)=>list.find(b=>b.s/60>=from&&b.s/60<=90);
 const grids=new WeakMap();
 function stopsNear(stops,xy,max){let g=grids.get(stops);if(!g){g=new Map();for(const [id,s] of Object.entries(stops)){const k=Math.floor(s[1]/.003)+','+Math.floor(s[2]/.003);if(!g.has(k))g.set(k,[]);g.get(k).push(id);}grids.set(stops,g);}
  const a=Math.floor(xy[0]/.003),b=Math.floor(xy[1]/.003),out=[];for(let u=-1;u<2;u++)for(let v=-1;v<2;v++)for(const id of g.get((a+u)+','+(b+v))||[]){const m=distance(xy,stops[id].slice(1,3));if(m<=max)out.push([id,m]);}return out;}
-const canBoard=(eta,walkIn)=>Number.isFinite(eta)&&eta/60>=walkIn+(walkIn?0.5:0)&&eta/60<=90;
+// Minutes you need before you can board. At the stop or within sight of it that's none, because GPS is often off by that much.
+const need=m=>m<=80?0:m*1.24/80;
+const canBoard=(eta,wants)=>Number.isFinite(eta)&&eta/60>=wants&&eta/60<=90;
 function busOptions(data,a,b,live){
 const o=nearby(data.stops,a,680),d=nearby(data.stops,b,630),routes=new Map(),walking=new Map();
 for(const p of data.paths){let best=null,least=null;const [id,label,toward,seq]=p,span=spanOf(data,seq);
@@ -76,15 +80,15 @@ for(let j=0;j<seq.length-1;j++){
  const from=String(seq[j]),approach=o.get(from);if(approach===undefined)continue;
  for(let k=j+1;k<seq.length;k++){
   const to=String(seq[k]),exit=d.get(to);if(exit===undefined)continue;
-  const walkIn=walkMinutes(approach),buses=busesAt(data,live,p,j),pick=catchBus(buses,walkIn+(walkIn?.5:0)),eta=(pick||buses[0])?.s,est=!!pick?.est,walkOut=walkMinutes(exit);
+  const walkIn=walkMinutes(approach),buses=busesAt(data,live,p,j),wants=need(approach),pick=catchBus(buses,wants),eta=(pick||buses[0])?.s,est=!!pick?.est,walkOut=walkMinutes(exit);
   // The city supplies a next-vehicle ETA per stop, not a per-vehicle arrival at both ends. Do not subtract independent ETAs.
   const ride=rideOf(data,live,p,j,k);
-  const tooSoon=Number.isFinite(eta)&&eta/60<walkIn+(walkIn?0.5:0);
-  const ready=canBoard(eta,walkIn);
+  const tooSoon=Number.isFinite(eta)&&eta/60<wants;
+  const ready=canBoard(eta,wants);
   const wait=ready?Math.max(0,eta/60-walkIn):null;
   const total=ready?walkIn+wait+ride+walkOut:null;
   const rank=total??(1000+walkIn+ride+walkOut+(Number.isFinite(eta)?eta/60/10:12));
-  const candidate={label,toward,id,from,to,approach,exit,eta,est,ready,tooSoon,rank,total,walkIn,walkOut,wait,ride,mode:'bus',stopsRidden:k-j};if(!best||rank<best.rank)best=candidate;
+  const candidate={label,toward,id,from,to,approach,exit,eta,est,ready,tooSoon,rank,total,walkIn,walkOut,wait,ride,need:wants,mode:'bus',stopsRidden:k-j};if(!best||rank<best.rank)best=candidate;
   if(ready&&(!least||walkIn+walkOut<least.walkIn+least.walkOut||walkIn+walkOut===least.walkIn+least.walkOut&&rank<least.rank))least=candidate;
  }
 }
@@ -138,14 +142,14 @@ function mixedOptions(graph,a,b,now,live){
   for(let j=i+1;j<seq.length;j++){if(rds.has(seq[j]))append(railOut,seq[i],{leg:railLeg(rail,p,i,j),walkOut:walkMinutes(rds.get(seq[j]))});}
  }}
  const candidates=new Map();
- function add(first,second,walkIn,walkOut,start,secondStart,transferWalk){const ride=first.ride+second.ride,wait=Math.max(0,start-walkIn),change=secondStart-(start+first.ride),total=secondStart+second.ride+walkOut;if(total>125||change>30||change<0)return;
-  const family=l=>l.label||l.route.split('-')[0];const k=[first.mode,family(first),first.from,family(second),second.from,second.to].join('|');const value={mode:'mixed',first,second,walkIn,walkOut,wait,change,transferWalk,depart:start,secondDeparture:secondStart,ride,total,rank:total};const old=candidates.get(k);if(!old||total<old.total)candidates.set(k,value);
+ function add(first,second,walkIn,walkOut,start,secondStart,transferWalk,wants=walkIn){const ride=first.ride+second.ride,wait=Math.max(0,start-walkIn),change=secondStart-(start+first.ride),total=secondStart+second.ride+walkOut;if(total>125||change>30||change<0)return;
+  const family=l=>l.label||l.route.split('-')[0];const k=[first.mode,family(first),first.from,family(second),second.from,second.to].join('|');const value={mode:'mixed',first,second,need:wants,walkIn,walkOut,wait,change,transferWalk,depart:start,secondDeparture:secondStart,ride,total,rank:total};const old=candidates.get(k);if(!old||total<old.total)candidates.set(k,value);
  }
  for(const path of bus.paths){const [id,label,toward,seq]=path;const starts=seq.map((sid,i)=>bos.has(String(sid))?i:-1).filter(i=>i>=0),ends=seq.map((sid,i)=>bds.has(String(sid))?i:-1).filter(i=>i>=0);if(!starts.length&&!ends.length)continue;
  const span=spanOf(bus,seq), busLeg=(i,j)=>({mode:'bus',id,label,toward,from:String(seq[i]),to:String(seq[j]),ride:rideOf(bus,live,path,i,j),stopsRidden:j-i});
- for(const i of starts){const sid=String(seq[i]),walkIn=walkMinutes(bos.get(sid)),hit=catchBus(busesAt(bus,live,path,i),walkIn+(walkIn?.5:0));if(!hit)continue;const start=hit.s/60;
+ for(const i of starts){const sid=String(seq[i]),walkIn=walkMinutes(bos.get(sid)),wants=need(bos.get(sid)),hit=catchBus(busesAt(bus,live,path,i),wants);if(!hit)continue;const start=hit.s/60;
   for(let j=i+1;j<seq.length;j++)for(const [station,transferWalk] of railNear(String(seq[j]))){const options=railOut.get(station);if(!options)continue;const first=busLeg(i,j),arrive=start+first.ride;
-   for(const option of options){const secondStart=departures(rail,option.leg,part,arrive+transferWalk+3)[0];if(secondStart!==undefined)add(first,option.leg,walkIn,option.walkOut,start,secondStart,transferWalk);}}
+   for(const option of options){const secondStart=departures(rail,option.leg,part,arrive+transferWalk+3)[0];if(secondStart!==undefined)add(first,option.leg,walkIn,option.walkOut,start,secondStart,transferWalk,wants);}}
  }
  for(const j of ends){const walkOut=walkMinutes(bds.get(String(seq[j])));for(let i=0;i<j;i++){const sid=String(seq[i]),buses=busesAt(bus,live,path,i);if(!buses.length)continue;
   for(const [station,transferWalk] of railNear(sid)){const options=railInto.get(station);if(!options)continue;const second=busLeg(i,j);for(const option of options){const hit=catchBus(buses,option.arrive+transferWalk+2);if(hit)add(option.leg,second,option.walkIn,walkOut,option.start,hit.s/60,transferWalk);}}}
@@ -161,7 +165,7 @@ function transferOptions(data,a,b,live){
   if(exit&&busesAt(data,live,p,i).length){const k=String(seq[i]);if(!into.has(k))into.set(k,[]);into.get(k).push({p,n,i,j:exit.j,out:exit.out,span});}
   const m=bds.get(String(seq[i]));if(m!==undefined){const out=walkMinutes(m);if(!exit||out<=exit.out+rideOf(data,live,p,i,exit.j))exit={j:i,out};}}});
  data.paths.forEach((p,n)=>{const seq=p[3],span=spanOf(data,seq);let on=null;
-  seq.forEach((sid,i)=>{const m=bos.get(String(sid));if(m===undefined)return;const walkIn=walkMinutes(m),hit=catchBus(busesAt(data,live,p,i),walkIn+(walkIn?.5:0));if(!hit)return;const score=hit.s/60-rideOf(data,live,p,0,i)+walkIn*.5;if(!on||score<on.score)on={i,walkIn,start:hit.s/60,score};});
+  seq.forEach((sid,i)=>{const m=bos.get(String(sid));if(m===undefined)return;const walkIn=walkMinutes(m),wants=need(m),hit=catchBus(busesAt(data,live,p,i),wants);if(!hit)return;const score=hit.s/60-rideOf(data,live,p,0,i)+walkIn*.5;if(!on||score<on.score)on={i,walkIn,need:wants,start:hit.s/60,score};});
   if(!on)return;
   for(let j=on.i+1;j<seq.length;j++){const arrive=on.start+rideOf(data,live,p,on.i,j);if(arrive>75)break;
    for(const [id,m] of stopsNear(data.stops,data.stops[seq[j]].slice(1,3),220)){const rows=into.get(id);if(!rows)continue;const transferWalk=walkMinutes(m);
@@ -170,7 +174,7 @@ function transferOptions(data,a,b,live){
      best.set(k,{rank,p,q,i:on.i,j,on,span,walkIn:on.walkIn,walkOut:q.out,transferWalk,secondDeparture:start,total,change});}}}
  });
  const all=[...best.values()].sort((x,y)=>x.total-y.total);
- return all.slice(0,60).map(x=>({mode:'mixed',first:leg(x.p,x.i,x.j,x.span),second:leg(x.q.p,x.q.i,x.q.j,x.q.span),walkIn:x.walkIn,walkOut:x.walkOut,transferWalk:x.transferWalk,change:x.change,depart:x.on.start,secondDeparture:x.secondDeparture,total:x.total,rank:x.total}));
+ return all.slice(0,60).map(x=>({mode:'mixed',first:leg(x.p,x.i,x.j,x.span),second:leg(x.q.p,x.q.i,x.q.j,x.q.span),walkIn:x.walkIn,walkOut:x.walkOut,transferWalk:x.transferWalk,change:x.change,depart:x.on.start,need:x.on.need,secondDeparture:x.secondDeparture,total:x.total,rank:x.total}));
 }
 // Which lines go from one stop to another. This never changes, so it's worked out once.
 const rideCache=new WeakMap();
@@ -183,16 +187,16 @@ function rides(data,from,to,wide=0){
  const out=[...best].map(([p,[i,j]])=>{const span=spanOf(data,p[3]);return [p,i,busRide(span[j]-span[i],j-i),j];});c.known.set(key,out);return out;
 }
 // Every line someone at this stop could take instead for the same ride, with buses that are really coming.
-function sameRide(data,live,leg,earliest,now,wide=0){
+function sameRide(data,live,leg,earliest,now,wide=0,wants=0){
  const lines=new Map();const place=id=>data.stops[id][0];for(const [p,x,ride,y] of rides(data,leg.from,leg.to,wide)){if(ride>leg.ride*1.4+3)continue;
   const got=busesAt(data,live,p,x).filter(b=>b.s/60>=earliest&&b.s/60<=60);if(!got.length)continue;
-  const a=String(p[3][x]),b=String(p[3][y]),row=lines.get(p[1])||{name:p[1],toward:p[2],times:[],at:simplify(place(a))===simplify(place(leg.from))?'':place(a),off:simplify(place(b))===simplify(place(leg.to))?'':place(b)};for(const x of got)row.times.push({at:now.getTime()+x.s*1000,est:x.est});lines.set(p[1],row);}
- for(const r of lines.values())r.times=r.times.sort((x,y)=>x.at-y.at).filter((x,i,l)=>!i||x.at-l[i-1].at>45000).slice(0,3);
+  const a=String(p[3][x]),b=String(p[3][y]),row=lines.get(p[1])||{name:p[1],toward:p[2],times:[],at:simplify(place(a))===simplify(place(leg.from))?'':place(a),off:simplify(place(b))===simplify(place(leg.to))?'':place(b)};for(const x of got)row.times.push({at:now.getTime()+x.s*1000,est:x.est,...(x.s/60<wants?{soon:true}:{})});lines.set(p[1],row);}
+ for(const r of lines.values())r.times=r.times.sort((x,y)=>x.at-y.at).filter((x,i,l)=>!i||x.at-l[i-1].at>45000).filter((x,i,l)=>!x.soon||!l[i+1]?.soon).slice(0,4);for(const r of lines.values())if(!r.times[0].soon)r.times.length=Math.min(3,r.times.length);
  return [...lines.values()].sort((x,y)=>x.times[0].at-y.times[0].at);
 }
 const tripWalk=x=>x.walkIn+x.walkOut+(x.transferWalk||0);
 async function busLive(){
- const r=await fetch('https://tcgbusfs.blob.core.windows.net/blobbus/GetEstimateTime.gz',{signal:AbortSignal.timeout(9500)});if(!r.ok)throw Error('Bus feed unavailable');
+ const r=await fetch('https://tcgbusfs.blob.core.windows.net/blobbus/GetEstimateTime.gz',{cache:'no-store',signal:AbortSignal.timeout(9500)});if(!r.ok)throw Error('Bus feed unavailable');
  const raw=await r.arrayBuffer();if(raw.byteLength>5e6)throw Error('Large response');const bytes=new Uint8Array(raw);
  const obj=await (bytes[0]===31&&bytes[1]===139?new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))):new Response(raw)).json();
  const at=obj.EssentialInfo?.UpdateTime;const ts=Date.parse(String(at).replaceAll('/','-').replace(' ','T')+'+08:00');const age=(Date.now()-ts)/1000;
@@ -231,9 +235,9 @@ function view(g,x,now,feed=null){
  const start=x.mode==='bus'?(Number.isFinite(x.eta)?x.eta/60:NaN):x.depart;
  const views=legs.map((l,i)=>legView(g,l,i?x.secondDeparture:start,l.ride,now,true));
  const timed=Number.isFinite(x.total);
- if(timed&&feed)views.forEach((v,i)=>{if(v.kind!=='bus')return;const from=i?x.depart+legs[0].ride+(x.transferWalk||0)+1.5:x.walkIn+(x.walkIn?.5:0),k=legs[i].from+'|'+legs[i].to+'|'+Math.round(from*2)+'|'+(i===legs.length-1);feed.rides??=new Map();if(!feed.rides.has(k))feed.rides.set(k,sameRide(g.bus,feed,legs[i],from,now,i===legs.length-1?230:0));v.lines=feed.rides.get(k);});
+ if(timed&&feed)views.forEach((v,i)=>{if(v.kind!=='bus')return;const from=i?x.depart+legs[0].ride+(x.transferWalk||0)+1.5:0,wants=i?0:x.need??x.walkIn,k=legs[i].from+'|'+legs[i].to+'|'+Math.round(from*2)+'|'+Math.round(wants*2)+'|'+(i===legs.length-1);feed.rides??=new Map();if(!feed.rides.has(k))feed.rides.set(k,sameRide(g.bus,feed,legs[i],from,now,i===legs.length-1?230:0,wants));v.lines=feed.rides.get(k);});
  return {legs:views,walkIn:x.walkIn,walkOut:x.walkOut,transferWalk:x.transferWalk||0,walk:tripWalk(x),stops:views.reduce((a,l)=>a+l.count,0),changes:views.length-1,
-  arrive:timed?now.getTime()+x.total*60000:null,leaveBy:Number.isFinite(start)?now.getTime()+(start-x.walkIn-(legs[0].mode==='rail'?1.5:.5))*60000:null,tooSoon:!!x.tooSoon,live:views.some(l=>l.live)&&timed};
+  arrive:timed?now.getTime()+x.total*60000:null,leaveBy:Number.isFinite(start)?now.getTime()+(start-(legs[0].mode==='rail'?x.walkIn+1.5:(x.need??x.walkIn)+(x.need===0?0:.5)))*60000:null,tooSoon:!!x.tooSoon,live:views.some(l=>l.live)&&timed};
 }
 export async function plan(from,to,modes,when=null){
  const [g,live]=await Promise.all([graph(),modes.has('bus')&&!when?busLive().catch(()=>null):null]),now=when?new Date(when):new Date();

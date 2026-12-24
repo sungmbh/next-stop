@@ -1306,4 +1306,5 @@ export default {"Taipei":"台北",
 "East level 1, Joshua 9":"東側 1 樓，Joshua 9",
 "East level 1, Joshua 8":"東側 1 樓，Joshua 8",
 "East level 2, Mariposa Foyer":"東側 2 樓，Mariposa Foyer",
-"West level 2":"西側 2 樓"};
+"West level 2":"西側 2 樓",
+"Grey: leaves before you can walk there.":"灰色：你走到之前就會開走。"};
