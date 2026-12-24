@@ -45,7 +45,7 @@ export function sfLocations(indexes){
  }
  sfMemo.set(indexes,places);return places;
 }
-const mrtLines={BR:'Wenhu Line',R:'Tamsui-Xinyi Line',G:'Songshan-Xindian Line',O:'Zhonghe-Xinlu Line',BL:'Bannan Line',Y:'Circular Line'};
+const mrtLines={BR:'Wenhu Line',R:'Tamsui-Xinyi Line',G:'Songshan-Xindian Line',O:'Zhonghe-Xinlu Line',BL:'Bannan Line',Y:'Circular Line',AIR:'Airport MRT Express'};
 export function taipeiLocations(g){const serving=new Map();for(const [line,,stops] of g.rail.paths){const label=mrtLines[line.split('-')[0]];if(!label)continue;for(const i of stops){if(!serving.has(i))serving.set(i,new Set());serving.get(i).add(label);}}return [
  ...g.cityStops.map(([name,lat,lon,bearing,routes,,special])=>({name,xy:[lat,lon],routes,mode:'Bus',bearing,special})),
  ...Object.entries(g.rail.stops).map(([id,x])=>({id,name:x[0],xy:x.slice(1,3),routes:[...(serving.get(id)||[])],mode:'MRT'}))

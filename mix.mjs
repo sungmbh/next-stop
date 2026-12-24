@@ -1,5 +1,5 @@
 // YouBike and the MRT in one trip: a ride to the station, a ride from the station, or both.
-import * as tp from './tp.mjs?v=37';
+import * as tp from './tp.mjs?v=41';
 import * as bikes from './bikes.mjs?v=28';
 import {street} from './street.mjs?v=37';
 import {metersApart as apart} from './walk.mjs?v=26';

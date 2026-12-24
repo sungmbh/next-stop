@@ -1,16 +1,18 @@
+import {findAirports,landmarks,rankWaypoints,airportIntent,transitIntent,facilityIntent} from './waypoints.mjs?v=1';
+import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
 import {languages,lang,setLanguage,tr} from './i18n.mjs?v=40';
-import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=12';
+import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=41';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=35';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=26';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
 import {createMap} from './map.mjs?v=40';
-import * as tp from './tp.mjs?v=37';
-import * as globe from './globe.mjs?v=37';
+import * as tp from './tp.mjs?v=41';
+import * as globe from './globe.mjs?v=41';
 import {street} from './street.mjs?v=37';
 import * as bikes from './bikes.mjs?v=28';
-import {mixed,worthIt} from './mix.mjs?v=37';
+import {mixed,worthIt} from './mix.mjs?v=41';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=36';
 import {canSpeak,say,hush,cue} from './voice.mjs?v=40';
@@ -42,7 +44,7 @@ const local=xy=>Object.keys(cities).find(c=>c!=='w'&&inside(xy,c));
 // The cities with a street map on the phone, for walking routes and English street names.
 const walkable=xy=>{const c=local(xy);return c&&!cities[c].net?c:null;};
 const store={get(k){try{return JSON.parse(localStorage.getItem('nextstop.'+k));}catch{return null;}},put(k,v,how){try{localStorage.setItem('nextstop.'+k,JSON.stringify(v,how));return true;}catch{return false;}},drop(k){try{localStorage.removeItem('nextstop.'+k);}catch{}}};
-const inside=(xy,c)=>{const b=cities[c].bounds;return xy?.length===2&&xy.every(Number.isFinite)&&xy[0]>=b[0]&&xy[0]<=b[1]&&xy[1]>=b[2]&&xy[1]<=b[3];};
+const inside=(xy,c)=>{const b=cities[c].bounds;return xy?.length===2&&xy.every(Number.isFinite)&&((xy[0]>=b[0]&&xy[0]<=b[1]&&xy[1]>=b[2]&&xy[1]<=b[3])||(c==='tp'&&airportArea(xy)));};
 const meters=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180));
 // A saved-Home link stores the place on this device, then disappears from the address bar.
 let launch=null;const signedBack=gcal.finishSignIn(location.hash);
@@ -256,7 +258,7 @@ const upcoming=l=>(l.lines||[]).flatMap(x=>x.times.map(t=>({...t,name:x.name})))
 const nextOne=l=>{const n=upcoming(l)[0];return n?'That one has left. Next: '+(n.name===l.name?'':n.name+' ')+(minutesTo(n.at)<1?'now':'in '+minutesTo(n.at)+' min'):'That one has left';};
 const note=t=>el('p','note',t);
 const liveTag=()=>el('span','live','Live');
-function row(ico,title,sub,fn,extra){return button('row',fn,el('span','row-ico',icon(ico)),el('span','row-text',el('strong','',title),sub?el('small','',sub):null),extra||null);}
+function row(ico,title,sub,fn,extra){return button('row',fn,el('span','row-ico',icon(ico==='airport'?'pin':ico)),el('span','row-text',el('strong','',title),sub?el('small','',sub):null),extra||null);}
 const skeleton=()=>{const s=el('div','skeleton',el('i'),el('i'),el('i'));s.setAttribute('aria-hidden','true');return s;};
 const header=(title,sub,fn=back)=>{const h=el('div','bar',button('round',fn,icon('back')),el('div','bar-text',el('strong','',title),sub?el('small','',sub):null));h.firstChild.setAttribute('aria-label','Back');return h;};
 
@@ -398,10 +400,10 @@ async function goToText(text,event=null){
  if(!p.xy&&!p.tries.length){toast(event?'That calendar event has no address':'Nothing to look up there');return;}
  const fits=p.xy&&local(p.xy),target=fits||p.city; if(p.xy&&!fits){goFar({label:p.name||'Shared location',sub:'From your link',xy:p.xy,...(event?{event}:{})});return;}
  if(target&&target!==city){cityChosen=true;setCity(target);}else if(screen!=='home'){history.pushState({s:'home',d:deep()+1},'');show('home');}
- const c=city,done=x=>{directions({...x,event});};
+ const c=city,done=x=>{if(!inside(x.xy,c))goFar({...x,event});else directions({...x,event});};
  if(p.xy){done({label:p.name||'Shared location',sub:'From your link',xy:p.xy});return;}
  toast('Looking up the address…');
- for(let i=0;i<p.tries.length;i++){let found=[];try{found=await placesIn(c,p.tries[i],here()?.xy||cities[c].start);}catch{}if(c!==city||screen!=='home')return;const street=i<p.address,hits=street?found.filter(o=>sameAddress(p.tries[i],o)):[],best=street?hits[0]:found[0];
+ for(let i=0;i<p.tries.length;i++){let found=[];try{const q=p.tries[i],mid=here()?.xy||cities[c].start;found=rankWaypoints(q,[...await findAirports(q,mid,x=>inside(x,c)).catch(()=>[]),...landmarks(q,c),...await placesIn(c,q,mid).catch(()=>[])],mid);}catch{}if(c!==city||screen!=='home')return;const street=i<p.address,hits=street?found.filter(o=>sameAddress(p.tries[i],o)):[],best=street?hits[0]:found[0];
   // Only an exact match goes straight to routes. Anything less is shown for you to pick.
   const exact=best&&(street?!hits.some(o=>meters(o.xy,best.xy)>250):best.match<=.4&&!found.some(o=>o!==best&&o.match<=best.match&&apartFar(o,best)));
   if(exact){done({label:i<p.address&&p.name?p.name:best.label,sub:i<p.address?best.label:best.sub,xy:best.xy});return;}}
@@ -436,6 +438,7 @@ let looking=null; // the part of a large area you chose to search in
 function openSearch(which,key=null){side=which;saveAs=key;go('search');}
 const distance=m=>m<950?Math.round(m/10)*10+' m':m<20000?(m/1000).toFixed(1)+' km':Math.round(m/1000).toLocaleString('en')+' km';
 // Transit directions from where you are, in Google Maps.
+const mapsCoords=(to,from)=>'https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+encodeURIComponent(to.join(','))+(from?'&origin='+encodeURIComponent(from.join(',')):'');
 const mapsTo=text=>'https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+encodeURIComponent(text);
 // A city outside this one: go there with Google Maps, or look around inside it if this app covers it.
 function openCity(t){
@@ -453,26 +456,29 @@ function enterSearch(){
   if(side==='from'&&!saveAs)n.push(row('me','Current location',here()?null:'Uses your phone’s location',()=>choose(null)));
   if(!saveAs)for(const key of slots()){const p=saved(key);n.push(p?row(key,p.label,p.sub,()=>choose(p)):row(key,'Set '+slotName(key),'Saved only on this phone',()=>{saveAs=key;enterSearch();}));}
   n.push(row('map','Choose on the map',null,()=>go('pick',true)));
-  const r=recents();if(r.length)n.push(el('h2','','Recent'),...r.map(p=>row('recent',p.label,p.sub,()=>choose(p))),button('text',()=>{store.put('recent.'+city,[]);start();},'Clear recent places'));
+  const r=recents();if(r.length)n.push(el('h2','','Recent'),...r.map(p=>row('recent',p.label,p.sub,()=>{if(airportIntent(p.label)&&!transitIntent(p.label)&&!facilityIntent(p.label))find(p.label);else choose(p);})),button('text',()=>{store.put('recent.'+city,[]);start();},'Clear recent places'));
   list.replaceChildren(...n);};
- let job=0,wait;
+ let job=0,wait,rankedJob=-1,chooseTerminal=false;
  input.oninput=()=>{const q=input.value.trim(),id=++job;clearTimeout(wait);if(q.length<2){start();return;}
-  wait=setTimeout(async()=>{if(c==='w'){worldSearch(q,id);return;}const busy=setTimeout(()=>{if(id===job&&screen==='search')list.replaceChildren(note('Searching…'),skeleton());},350),mid=around(),far=side==='to'&&!saveAs,[stops,spots,towns]=await Promise.all([cities[c].engine?cities[c].engine.findStops(q).catch(()=>[]):[],placesIn(c,q,mid).catch(()=>null),far?findCities(q).catch(()=>[]):[]]);clearTimeout(busy);if(id!==job||screen!=='search')return;
-   const rail=stops.filter(s=>s.kind==='rail'),bus=stops.filter(s=>s.kind==='bus'),same=(a,b)=>a.label.toLowerCase()===b.label.toLowerCase()&&meters(a.xy,b.xy)<200;
-   const halls=c==='lv'&&ces.on(Date.now())?ces.findHalls(q).map(h=>({label:(h.booth?'Booth '+h.booth+', ':'')+h.name,sub:h.unsure?'This number fits two halls. Check your booth listing.':h.what,xy:h.xy,kind:'ces'})):[],show=c==='lv'&&ces.on(Date.now())&&q.length>1?[...cesData.companies(q).slice(0,3).map(x=>({label:x.name,sub:'CES · '+x.where,xy:x.xy,kind:'ces'})),...cesData.events(q,Date.now()).slice(0,2).map(e=>({label:e.name,sub:'CES · '+eventDay(e.at)+' '+clock(e.at)+' · '+e.where,xy:e.xy,kind:'ces'}))]:[],all=[...halls,...show,...rail.filter(s=>s.score<=2),...(spots||[]).filter(p=>!halls.length||!/^(LVCC|The Venetian Expo)/.test(p.label)),...rail.filter(s=>s.score>2),...bus].filter((p,i,a)=>inside(p.xy,c)&&a.findIndex(q=>same(p,q))===i);
-   list.replaceChildren(...all.map(p=>{const m=meters(p.xy,mid);return row(p.kind,p.label,p.sub,()=>choose({label:p.label,sub:p.sub,xy:p.xy}),here()?el('span','away',m<950?Math.round(m/10)*10+' m':(m/1000).toFixed(1)+' km'):null);}));
+  wait=setTimeout(async()=>{if(c==='w'){worldSearch(q,id);return;}const busy=setTimeout(()=>{if(id===job&&screen==='search')list.replaceChildren(note('Searching…'),skeleton());},350),mid=around(),far=side==='to'&&!saveAs,[stops,spots,towns,airports]=await Promise.all([cities[c].engine?cities[c].engine.findStops(q).catch(()=>[]):[],placesIn(c,q,mid).catch(()=>null),far?findCities(q).catch(()=>[]):[],findAirports(q,mid,x=>inside(x,c)).catch(()=>[])]);clearTimeout(busy);if(id!==job||screen!=='search')return;
+   const rail=stops.filter(s=>s.kind==='rail'),bus=stops.filter(s=>s.kind==='bus');
+   const halls=c==='lv'&&ces.on(Date.now())?ces.findHalls(q).map(h=>({label:(h.booth?'Booth '+h.booth+', ':'')+h.name,sub:h.unsure?'This number fits two halls. Check your booth listing.':h.what,xy:h.xy,kind:'ces'})):[],show=c==='lv'&&ces.on(Date.now())&&q.length>1?[...cesData.companies(q).slice(0,3).map(x=>({label:x.name,sub:'CES · '+x.where,xy:x.xy,kind:'ces'})),...cesData.events(q,Date.now()).slice(0,2).map(e=>({label:e.name,sub:'CES · '+eventDay(e.at)+' '+clock(e.at)+' · '+e.where,xy:e.xy,kind:'ces'}))]:[],local=[...landmarks(q,c),...rail.filter(s=>s.score<=2),...(spots||[]).filter(p=>!halls.length||!/^(LVCC|The Venetian Expo)/.test(p.label)),...rail.filter(s=>s.score>2),...bus].filter(p=>inside(p.xy,c)),all=[...halls,...show,...rankWaypoints(q,[...airports.filter(p=>inside(p.xy,c)||far&&!cameFromRoutes&&p.match<=1.3),...local],mid)];
+   rankedJob=id;chooseTerminal=airportIntent(q)&&!transitIntent(q)&&!facilityIntent(q)&&!all[0]?.waypoint||!!all[0]?.terminal&&all.some((p,i)=>i>0&&p.terminal&&p.group===all[0].group);
+   list.replaceChildren(...all.map(p=>{const m=meters(p.xy,mid);return row(p.kind,p.label,p.sub,()=>!inside(p.xy,c)?goFar({label:p.label,sub:p.sub,xy:p.xy}):choose({label:p.label,sub:p.sub,xy:p.xy}),here()?el('span','away',m<950?Math.round(m/10)*10+' m':(m/1000).toFixed(1)+' km'):null);}));
    // Big cities go first, others after the closest local matches. The city you're already in is left out.
    const away=towns.filter(t=>!(t.label===cities[c].name&&inside(t.xy,c))),cityRow=t=>row('world',t.label,'City · '+t.sub,()=>openCity(t),here()?el('span','away',distance(meters(t.xy,here().xy))):null),big=away.filter(t=>t.exact&&(t.people>=50||t.code==='TW')),rest=away.filter(t=>!big.includes(t)).slice(0,2);
-   list.prepend(...big.map(cityRow));const local=list.querySelectorAll('.row'),spot=local[big.length+2];if(spot)spot.after(...rest.map(cityRow));else list.append(...rest.map(cityRow));
+   const top=all[0]?.waypoint||halls.length||show.length;if(top)list.append(...big.map(cityRow));else list.prepend(...big.map(cityRow));const lines=list.querySelectorAll('.row'),spot=lines[(top?0:big.length)+2];if(spot)spot.after(...rest.map(cityRow));else list.append(...rest.map(cityRow));
    if(!all.length&&!away.length)list.append(note(spots===null?'Search couldn’t load. Check your connection and try again.':'No match in '+cities[c].name+'. Try part of the name, or look in another city.'));
    if(!all.length&&!away.length&&far){const acts=el('div','acts');for(const [k,x] of Object.entries(cities))if(k!==c&&k!=='w')acts.append(button('second',()=>{const event=pendingEvent;cityChosen=true;setCity(k);pendingEvent=event;openSearch('to');const box=$('search').querySelector('input');box.value=q;box.dispatchEvent(new Event('input'));},'Search '+x.name));list.append(acts);}
    if(far)list.append(el('div','missing',note('Going somewhere else? This sends what you typed to Transitous, a free worldwide trip planner.'),button('primary',()=>worldSearch(q,job),icon('world'),'Search worldwide'),link('Look near '+cities[c].name+' in Google Maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q+' '+cities[c].name))));
    else list.append(el('div','missing',note('Not the place you want? Find it in Google Maps, copy its address, then tap Paste address on the home screen.'),link('Search in Google Maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q+' '+cities[c].name))));},cities[c].net?450:160);};
- const worldSearch=async(q,id)=>{list.replaceChildren(note('Searching worldwide…'));const [towns,spots]=await Promise.all([findCities(q).catch(()=>[]),globe.lookup(q,here()?.xy).catch(()=>null)]);if(id!==job||screen!=='search')return;
-  const pick=p=>side==='to'&&!saveAs&&!cameFromRoutes?goFar({label:p.label,sub:p.sub,xy:p.xy,...(pendingEvent?{event:pendingEvent}:{})}):choose({label:p.label,sub:p.sub,xy:p.xy}),n=p=>el('span','away',distance(meters(p.xy,here().xy)));
-  list.replaceChildren(...towns.filter(t=>t.exact).slice(0,2).map(t=>row('world',t.label,'City · '+t.sub,()=>pick(t),here()?n(t):null)),...(spots||[]).map(p=>row(p.kind,p.label,p.sub,()=>pick(p),here()?n(p):null)));
+ const worldSearch=async(q,id)=>{list.replaceChildren(note('Searching worldwide…'));const mid=here()?.xy||from?.xy,[towns,airports]=await Promise.all([findCities(q).catch(()=>[]),findAirports(q,mid,x=>c!=='w'&&inside(x,c)).catch(()=>[])]);if(id!==job||screen!=='search')return;
+  // An exact airport code/name does not need a network request or a possibly unrelated city/station.
+  const spots=airports.some(p=>p.match<=1.3)?[]:await globe.lookup(q,mid).catch(()=>null);if(id!==job||screen!=='search')return;
+  const pick=p=>side==='to'&&!saveAs&&!cameFromRoutes?goFar({label:p.label,sub:p.sub,xy:p.xy,...(pendingEvent?{event:pendingEvent}:{})}):choose({label:p.label,sub:p.sub,xy:p.xy}),n=p=>el('span','away',distance(meters(p.xy,here().xy))),all=rankWaypoints(q,[...airports,...spots||[]],mid),places=all.map(p=>row(p.kind,p.label,p.sub,()=>pick(p),here()?n(p):null)),townRows=towns.filter(t=>t.exact).slice(0,2).map(t=>row('world',t.label,'City · '+t.sub,()=>pick(t),here()?n(t):null));
+  rankedJob=id;chooseTerminal=airportIntent(q)&&!transitIntent(q)&&!facilityIntent(q)&&!all[0]?.waypoint||!!all[0]?.terminal&&all.some((p,i)=>i>0&&p.terminal&&p.group===all[0].group);list.replaceChildren(...(all[0]?.waypoint?[...places,...townRows]:[...townRows,...places]));
   if(!list.querySelector('.row'))list.append(note(spots?'Nothing found. Try adding the city, or check the spelling.':'Worldwide search couldn’t load. Check your connection and try again.'));list.append(el('div','missing',credit(),link('Find it in Google Maps',mapsTo(q))));};
- input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();list.querySelector('.row')&&input.value.trim().length>1&&list.querySelector('.row').click();}if(e.key==='ArrowDown'){e.preventDefault();list.querySelector('.row')?.focus();}if(e.key==='Escape')back();};
+ input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(rankedJob===job&&input.value.trim().length>1){const first=list.querySelector('.row');if(chooseTerminal)first?.focus();else first?.click();}}if(e.key==='ArrowDown'){e.preventDefault();list.querySelector('.row')?.focus();}if(e.key==='Escape')back();};
  start();input.focus();suggest=()=>{if(input.isConnected&&input.value.trim().length<2)start();};loadCalendar();
 }
 // Used by search, the map picker and stop pages. p===null means current location.
@@ -502,7 +508,8 @@ function enterRoutes(){
  if(!from&&cities[city].away&&!here()&&['elsewhere','outside'].includes(geoState)){const h=saved('home');if(h&&meters(h.xy,to.xy)>80)from=h;}
  if(planned!==planKey())moreRoutes=false;
  cameFromRoutes=false;place=null;trip=null;previewed='';map.setPin(to.xy);map.setRoute(null);map.setPath(null);map.setFocus([]);
- const box=el('div','ends'),a=button('end',()=>editEnd('from'),el('i','dot-from'),el('span','clip',from?from.label:hereLabel())),b=button('end',()=>editEnd('to'),el('i','dot-to'),el('span','clip',to.label));a.setAttribute('aria-label','From '+(from?from.label:hereLabel())+'. Change');b.setAttribute('aria-label','To '+to.label+'. Change');
+ const endName=p=>p?.label.replace(/^Taiwan Taoyuan International Airport, (Terminal [12])$/,'$1 · Taoyuan Airport');
+ const box=el('div','ends'),a=button('end',()=>editEnd('from'),el('i','dot-from'),el('span','clip',from?endName(from):hereLabel())),b=button('end',()=>editEnd('to'),el('i','dot-to'),el('span','clip',endName(to)));a.setAttribute('aria-label','From '+(from?from.label:hereLabel())+'. Change');b.setAttribute('aria-label','To '+to.label+'. Change');
  const swap=button('round',()=>{const f=from||(here()?{label:'Current location',sub:'',xy:here().xy}:null);if(!f)return;from=to.isMe?null:to;to=from===null?f:{...f,isMe:f.label==='Current location'};result=null;clearInterval(timer);enterRoutes();},icon('swap'));swap.setAttribute('aria-label','Swap start and destination');
  const bk=button('round',back,icon('back'));bk.setAttribute('aria-label','Back');box.append(a,b);$('top').replaceChildren(el('div','trip-bar',bk,box,swap));
  setSnap('tall',true);if(planned!==planKey())result=null;if(!cities[city].engine&&how==='transit')how='walk';openWay(how);timer=setInterval(()=>{if(!idle())return;if(how!=='transit'){freshBikes();return;}if(Date.now()-(result?.fetched||0)>fresh())runPlan();else drawRoutes();},10000);
@@ -593,6 +600,7 @@ function drawRoutes(){
    c.setAttribute('aria-label',(t.walkOnly?'Walk':t.legs.map(l=>l.name).join(', then '))+', '+mins(duration(t))+', arrive '+clock(t.arrive)+', '+leaveText(t));out.push(c);});
   const ride=bikeOption();if(ride)out.splice(out.length-Math.max(0,list.length-2),0,ride);
   if(result.note)out.push(note(result.note));
+  if(city==='tp'&&(airportArea(to.xy)||airportArea(result.a)))out.push(link('Timetable',airportTimetable,'second wide'),link('Compare in Google Maps',mapsCoords(to.xy,result.a),'second wide'));
   if(list.length===8&&!moreRoutes)out.push(button('second wide',()=>{moreRoutes=true;drawRoutes();},'Show more routes'));
   if(!list.length&&!/already there/.test(result.note))out.push(note(result.untimed.length?'No route has a time right now. These lines go there:':net()?'No transit route found. This area may not be covered yet. Try the Drive tab.':'No transit route found in the next hour or two. This app covers trips with up to one transfer.'));
   if(!list.some(t=>!t.walkOnly))for(const t of result.untimed)out.push(el('div','option plain',el('span','option-head',strip(t),el('small','',t.tooSoon?'Leaving too soon to catch':'No time available')),el('span','option-sub',el('span','','From '+t.legs[0].from.name+' to '+t.legs.at(-1).to.name))));

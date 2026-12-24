@@ -1,6 +1,7 @@
 // Trips anywhere in the world, from Transitous (https://transitous.org), a free community service.
 // It gets the start and destination of a trip, and nothing else. Inside Taipei the app's own planner does the first or last part.
-import * as tp from './tp.mjs?v=37';
+import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=1';
+import * as tp from './tp.mjs?v=41';
 import {wayFrom,metersApart as apart} from './walk.mjs?v=26';
 const API='https://api.transitous.org/api/',taipei=xy=>xy[0]>24.94&&xy[0]<25.21&&xy[1]>121.36&&xy[1]<121.68;
 export const taiwan=xy=>xy[0]>21.8&&xy[0]<25.4&&xy[1]>119.9&&xy[1]<122.1;
@@ -115,9 +116,10 @@ const country=new Intl.DisplayNames(['en'],{type:'region'});
 export async function lookup(text,near){
  const list=await ask('v1/geocode',{text:text.slice(0,160),...(near?{place:point(near),placeBias:1}:{})}),out=[];
  for(const p of list){const a=(p.areas||[]).filter(x=>x.adminLevel>2),town=a.find(x=>x.default)||a.find(x=>x.unique)||a.at(0);let land='';try{land=p.country?country.of(p.country):'';}catch{}
-  const xy=[p.lat,p.lon],name=p.type==='ADDRESS'&&p.street?(/^(US|CA|GB|AU|NZ|IE|FR)$/.test(p.country||'')?[p.houseNumber,p.street]:[p.street,p.houseNumber]).filter(Boolean).join(' '):label(p.name);if(!name||out.some(o=>o.label===name&&apart(o.xy,xy)<300))continue;
-  out.push({label:name,sub:[p.type==='STOP'?'Stop or station':'',town?.name,land].filter(Boolean).join(' · '),xy,kind:p.type==='STOP'?'rail':'pin',exact:p.type==='ADDRESS'&&!!p.houseNumber,number:p.houseNumber||'',street:p.street||''});}
- return out.slice(0,10);
+  const xy=[p.lat,p.lon],name=p.type==='ADDRESS'&&p.street?(/^(US|CA|GB|AU|NZ|IE|FR)$/.test(p.country||'')?[p.houseNumber,p.street]:[p.street,p.houseNumber]).filter(Boolean).join(' '):label(p.name);if(!name||!xy.every(Number.isFinite))continue;
+  const air=geocodedAirport({category:p.category,label:name},text);
+  out.push({label:name,...(air?{waypoint:'airport',match:1.3}:{}),sub:[p.type==='STOP'?'Stop or station':'',town?.name,land].filter(Boolean).join(' · '),xy,kind:air?'airport':p.type==='STOP'?'rail':'pin',exact:p.type==='ADDRESS'&&!!p.houseNumber,number:p.houseNumber||'',street:p.street||''});}
+ return rankWaypoints(text,out,near).slice(0,10);
 }
 // Some signs only say "202 Flamingo Westbound". Then the last stop tells you more.
 function heading(s){

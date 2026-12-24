@@ -1,3 +1,4 @@
+import {addAirportRail} from './airport-mrt.mjs?v=1';
 // Taipei transit engine: data loading, stop search, routing and departures. No screen code here.
 let dataset=null,load=null;
 const rad=x=>x*Math.PI/180;
@@ -5,7 +6,7 @@ const distance=(a,b)=>{const q=Math.sin(rad(b[0]-a[0])/2)**2+Math.cos(rad(a[0]))
 const walkMinutes=m=>m<32?0:Math.max(1,Math.ceil(m*1.24/74));
 // The city's English names run words together, such as "88Shuttle".
 const spaced=l=>String(l).replace(/([0-9A-Z])(Shuttle|Express|Night|Sub|East|South|Mingde|Zhongyang|Chengde|Chongqing|Xizang|Xintaiwu)/,'$1 $2');
-function graph(){ if(dataset)return Promise.resolve(dataset);if(!load)load=fetch('/taipei.bin?v=6').then(r=>{if(!r.ok)throw 0;return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json()}).then(d=>{for(const p of d.bus.paths)p[1]=spaced(p[1]);return dataset=d;}).catch(e=>{load=null;throw e});return load;}
+function graph(){ if(dataset)return Promise.resolve(dataset);if(!load)load=fetch('/taipei.bin?v=6').then(r=>{if(!r.ok)throw 0;return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json()}).then(d=>{for(const p of d.bus.paths)p[1]=spaced(p[1]);addAirportRail(d.rail);return dataset=d;}).catch(e=>{load=null;throw e});return load;}
 const streetWords=new Set(['and','intersection','junction','crossing','road','rd','street','st','avenue','ave','section','sec','lane','ln','the','of']);
 const simplify=v=>v.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/['’]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const tokens=v=>simplify(v).split(/\s+/).filter(w=>w&&!streetWords.has(w));
@@ -129,7 +130,7 @@ function save(legs,walkIn,walkOut){
  const access=1.5;const first=departures(graph,legs[0],part,walkIn+access), depart=first[0];
  let total=null,ride=legs.reduce((v,l)=>v+l.ride,0),change=0,transferWalk=0,wait=null,secondDeparture=null;
  if(depart!==undefined){wait=depart-walkIn;let arrive=depart+legs[0].ride;
-  if(legs.length===2){const inside=(transfers[legs[1].from]||transfers[legs[0].to]||4);transferWalk=inside;const onward=departures(graph,legs[1],part,arrive+inside+0.75)[0];if(onward!==undefined){secondDeparture=onward;change=onward-arrive;arrive=onward+legs[1].ride;}else arrive=null;}
+  if(legs.length===2){const inside=(legs.some(l=>l.route==='AIR')?8:transfers[legs[1].from]||transfers[legs[0].to]||4);transferWalk=inside;const onward=departures(graph,legs[1],part,arrive+inside+0.75)[0];if(onward!==undefined){secondDeparture=onward;change=onward-arrive;arrive=onward+legs[1].ride;}else arrive=null;}
   if(arrive!==null)total=arrive+walkOut;
  }
  const x={legs,walkIn,walkOut,wait,ride,change,transferWalk,depart,secondDeparture,total,mode:'rail',rank:total??(1000+walkIn+ride+walkOut+(legs.length-1)*8),schedule:first.slice(0,3).map(v=>shownTime(part,v))};
@@ -224,8 +225,8 @@ export function readLive(obj,events,now){
 }
 
 
-const railName={R:'Red Line',G:'Green Line',BL:'Blue Line',BR:'Brown Line',O:'Orange Line',Y:'Circular Line'};
-const railColor={R:'#d90023',G:'#00754a',BL:'#0067b3',BR:'#94641c',O:'#f5a81c',Y:'#ffdb00'};
+const railName={AIR:'Airport MRT Express',R:'Red Line',G:'Green Line',BL:'Blue Line',BR:'Brown Line',O:'Orange Line',Y:'Circular Line'};
+const railColor={AIR:'#76419b',R:'#d90023',G:'#00754a',BL:'#0067b3',BR:'#94641c',O:'#f5a81c',Y:'#ffdb00'};
 const darkText=new Set(['O','Y']);
 const lineKey=route=>route.split('-')[0];
 function look(leg){if(leg.mode==='rail'){const k=lineKey(leg.route);return {kind:'rail',name:railName[k]||k,color:railColor[k]||'#444',dark:darkText.has(k)};}return {kind:'bus',name:leg.label,color:'#22443a',dark:false};}
