@@ -18,3 +18,13 @@ of disk and 8 GB of memory. Run them from the same working folder, in this order
    Raise the number after `/poi-w.bin?v=` in `area.mjs` so phones fetch the new one.
 
 In each file, `weak` is 0 for a confirmed place, 2 for one with a single source and 1 for a doubtful one.
+
+# Neighborhood files
+
+`hoods.mjs` reads `/poi-h-<number>.bin` to know that "Ichiran Shibuya" means Ichiran in Shibuya. After steps 1 to 6:
+
+9. Download the one file of `theme=divisions/type=division` for the same release to `w/div.parquet`, then run
+   `9-outlines.py <release>` (sizes, read straight from the release) and `9-neighborhoods.py`: names, positions and sizes.
+10. `node 10-neighborhood-files.mjs`: merges doubles and writes `w/hoods/<number>.bin`, plus `poi-h.bin` (where each
+    file is) and `poi-h-top.bin` (well-known ones anywhere) in the root of this repo. Areas the release lacks are at
+    the top of the script. Raise both numbers after `?v=` in `hoods.mjs`.
