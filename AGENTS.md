@@ -118,6 +118,11 @@ require that the app stays open source and non-commercial, shows its sources lin
 and a contact link, and makes few requests. Keep those links, don't add automatic
 refreshes, and don't search it while someone is still typing outside Worldwide mode.
 
+Street maps: `poi-map-<area>.bin` holds the main roads and rails, and `poi-map-<area>-x-y.bin`
+the small streets in squares of 0.1 degrees, loaded when you zoom in. The Bay Area map covers more
+than the San Francisco screen, so Worldwide borrows it, and the other areas' maps, for trips
+there (`regions` in `map.mjs`).
+
 Tapping a line in a trip opens its next departures. Each engine has a `later(leg, after)`
 for that, which returns this line's `times` and the `others` that make the same ride.
 Transitous is asked once per tap (at most three pages at a busy stop), never on a timer.
