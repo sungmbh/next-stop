@@ -1,6 +1,6 @@
 // "Ichiran Shibuya", "鼎泰豐信義", "coffee in Kreuzberg": which part of town, and what's left to look for there.
 // Neighborhoods, districts, small towns and stations come in small files, one per area. What you type stays on the phone.
-import {key} from './waypoints.mjs?v=44';
+import {key} from './waypoints.mjs?v=45';
 const unzip=async u=>{const r=await fetch(u);if(!r.ok||!r.body)throw Error('Neighborhoods '+r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();};
 const apart=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180));
 // "Xinyi District", "Gangnam-gu", "the Mission" and "渋谷駅" are Xinyi, Gangnam, Mission and 渋谷.
@@ -11,10 +11,16 @@ let index=null,famous=null;const files=new Map();
 const areas=()=>index||=unzip('/poi-h.bin?v=1').catch(e=>{index=null;throw e;});
 const known=()=>famous||=unzip('/poi-h-top.bin?v=1').then(readHoods).catch(e=>{famous=null;throw e;});
 const file=(n,v)=>{if(!files.has(n)){files.set(n,unzip(`/poi-h-${n}.bin?v=${v}`).then(readHoods).catch(e=>{files.delete(n);throw e;}));if(files.size>60)files.delete(files.keys().next().value);}return files.get(n);};
-async function around(at){
+async function around(at,reach=30000,most=24){
  const d=await areas(),near=[];
- for(let i=0;i<d.s.length;i++){const s=d.s[i]/1e3,w=d.w[i]/1e3,y=Math.max(s-at[0],0,at[0]-s-d.t[i]/1e3),x=Math.min(...[-360,0,360].map(o=>Math.max(w-at[1]-o,0,at[1]+o-w-d.l[i]/1e3))),m=Math.hypot(y*111195,x*111195*Math.cos(at[0]*Math.PI/180));if(m<30000)near.push([m,i]);}
- const got=await Promise.allSettled(near.sort((a,b)=>a[0]-b[0]).slice(0,24).map(([,i])=>file(i,d.v)));if(near.length&&!got.some(g=>g.value))throw Error('Neighborhoods');return got.map(g=>g.value).filter(Boolean);
+ for(let i=0;i<d.s.length;i++){const s=d.s[i]/1e3,w=d.w[i]/1e3,y=Math.max(s-at[0],0,at[0]-s-d.t[i]/1e3),x=Math.min(...[-360,0,360].map(o=>Math.max(w-at[1]-o,0,at[1]+o-w-d.l[i]/1e3))),m=Math.hypot(y*111195,x*111195*Math.cos(at[0]*Math.PI/180));if(m<reach)near.push([m,i]);}
+ const got=await Promise.allSettled(near.sort((a,b)=>a[0]-b[0]).slice(0,most).map(([,i])=>file(i,d.v)));if(near.length&&!got.some(g=>g.value))throw Error('Neighborhoods');return got.map(g=>g.value).filter(Boolean);
+}
+// Borders aren't in the files, only centers and sizes. A place that sits deeper in a neighborhood of about the same
+// size next door belongs there: the Pret at Westfield is in Shepherd's Bush, not in Notting Hill.
+export async function nextDoor(h){
+ const peers=[];for(const f of await around(h.xy,h.km*2000+1500,8).catch(()=>[]))for(const o of f.list)if(o!==h&&o.km>=h.km*.6&&o.km<=h.km*1.7&&!o.keys.some(k=>h.keys.some(x=>k===x||k.startsWith(x+' ')||x.startsWith(k+' ')))&&apart(o.xy,h.xy)<h.km*2000+3000&&apart(o.xy,h.xy)>400)peers.push(o);
+ return xy=>{let best=null,least=apart(xy,h.xy)/h.km*.9;for(const o of peers){const d=apart(xy,o.xy)/o.km;if(d<least){least=d;best=o;}}return best;};
 }
 // Words that say what kind of thing it is. "Xinyi Road" isn't a place called Road in Xinyi.
 const plain=new Set('road rd street st avenue ave boulevard blvd lane drive way highway square station mrt metro subway bus stop airport river bridge city town county north south east west central center centre district village park the of de la 路 街 大道 站 車站 區 里 市 店'.split(' '));

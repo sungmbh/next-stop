@@ -1,5 +1,5 @@
-import {tidy} from './places.mjs?v=44';
-import {tr} from './i18n.mjs?v=44';
+import {tidy} from './places.mjs?v=45';
+import {tr} from './i18n.mjs?v=45';
 // Full-screen street map drawn on a canvas. It knows about stops, pins and routes, not about screens.
 const deg=Math.PI/180,E=100000;
 const files={sf:'sf-map.bin',tp:'tpe-map.bin',tc:'tc-map.bin',lv:'poi-map-lv.bin',la:'poi-map-la.bin'},smallest={w:.00002,la:.0012};
@@ -26,7 +26,10 @@ export function createMap(canvas,{onTap,onMove}){
  const toScreen=(la,lo)=>{const [mx,my]=middle();return [(lo-center[1])*E*scale*cos()+mx,(center[0]-la)*E*scale+my];};
  const toPoint=(x,y)=>{const [mx,my]=middle();return [center[0]-(y-my)/(E*scale),center[1]+(x-mx)/(E*scale*cos())];};
  const clampScale=v=>Math.min(4,Math.max(smallest[city]||.012,v));
- function clamp(){if(!data)return;const [w,s,e,n]=data.bounds;center=[Math.max(s,Math.min(n,center[0])),Math.max(w,Math.min(e,center[1]))];}
+ // A trip can start or end outside the street map. You can still drag along all of it.
+ let reach=null;const boxOf=points=>points.reduce((b,[la,lo])=>[Math.min(b[0],lo),Math.min(b[1],la),Math.max(b[2],lo),Math.max(b[3],la)],[Infinity,Infinity,-Infinity,-Infinity]);
+ const area=()=>{const b=data.bounds.slice();for(const x of [reach,me&&boxOf([me.xy]),pin&&boxOf([pin])])if(x){b[0]=Math.min(b[0],x[0]);b[1]=Math.min(b[1],x[1]);b[2]=Math.max(b[2],x[2]);b[3]=Math.max(b[3],x[3]);}return b;};
+ function clamp(){if(!data)return;const [w,s,e,n]=area();center=[Math.max(s,Math.min(n,center[0])),Math.max(w,Math.min(e,center[1]))];}
  function soon(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
  function dot(c,xy,r,fill,ring,w=2){const [x,y]=toScreen(...xy);c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=fill;c.fill();if(ring){c.strokeStyle=ring;c.lineWidth=w;c.stroke();}return [x,y];}
  // Train lines that share a track are drawn side by side.
@@ -101,9 +104,10 @@ export function createMap(canvas,{onTap,onMove}){
  canvas.onkeydown=e=>{const a={ArrowUp:[1,0],ArrowDown:[-1,0],ArrowRight:[0,1],ArrowLeft:[0,-1]}[e.key];if(a){e.preventDefault();center=[center[0]+a[0]*50/(scale*E),center[1]+a[1]*50/(scale*E*cos())];clamp();soon();onMove?.();}if(e.key==='+'||e.key==='=')moveTo(center,scale*1.5);if(e.key==='-')moveTo(center,scale/1.5);if(e.key==='Enter'){e.preventDefault();onTap?.(null,center.slice());}};
  new ResizeObserver(soon).observe(canvas);
  return {
-  async setCity(next,start){city=next;data=null;failed=false;stops=[];lines=[];focus=[];areas=[];pin=route=me=path=guide=null;center=start.slice();scale=.14;soon();loadAreas(next).then(a=>{if(city===next){areas=a;soon();}});try{const got=await loadMap(next);if(city===next){data=got;soon();}}catch{if(city===next){failed=true;soon();}}},
-  setStops(list){stops=list;soon();},setLines(list){lines=list;soon();},setFocus(list){focus=list;soon();},setPath(p){path=p;soon();},setMe(xy,acc){me=xy?{xy,acc}:null;soon();},setPin(xy){pin=xy;soon();},setRoute(r){route=r;soon();},setGuide(g){guide=g;soon();},setHeading(h){heading=h;soon();},setPad(p){pad={...pad,...p};soon();},
+  async setCity(next,start){city=next;data=null;failed=false;stops=[];lines=[];focus=[];areas=[];pin=route=me=path=guide=reach=null;center=start.slice();scale=.14;soon();loadAreas(next).then(a=>{if(city===next){areas=a;soon();}});try{const got=await loadMap(next);if(city===next){data=got;soon();}}catch{if(city===next){failed=true;soon();}}},
+  setStops(list){stops=list;soon();},setLines(list){lines=list;soon();},setFocus(list){focus=list;soon();},setPath(p){path=p;soon();},setMe(xy,acc){me=xy?{xy,acc}:null;soon();},setPin(xy){pin=xy;soon();},setRoute(r){route=r;reach=r?.length?boxOf(r.flatMap(x=>x.points)):null;soon();},setGuide(g){guide=g;if(g?.points?.length)reach=boxOf([...g.points,...(reach?[[reach[1],reach[0]],[reach[3],reach[2]]]:[])]);soon();},setHeading(h){heading=h;soon();},setPad(p){pad={...pad,...p};soon();},
   center:()=>center.slice(),scale:()=>scale,moveTo,near:xy=>moveTo(xy,Math.max(scale,.33)),zoom:f=>moveTo(center,scale*f),
+  onRoute:xy=>!!reach&&xy[0]>=reach[1]-.02&&xy[0]<=reach[3]+.02&&xy[1]>=reach[0]-.02&&xy[1]<=reach[2]+.02,
   covers:xy=>!data||(xy[0]>=data.bounds[1]&&xy[0]<=data.bounds[3]&&xy[1]>=data.bounds[0]&&xy[1]<=data.bounds[2]),
   fit(points,max=.8){const la=points.map(p=>p[0]),lo=points.map(p=>p[1]),a=[Math.min(...la),Math.max(...la)],b=[Math.min(...lo),Math.max(...lo)],mid=[(a[0]+a[1])/2,(b[0]+b[1])/2],edge=guide?116:60,w=Math.max(80,canvas.clientWidth-pad.left-pad.right-edge),h=Math.max(60,canvas.clientHeight-pad.top-pad.bottom-(guide?84:60));moveTo(mid,Math.min(max,w/Math.max(1,(b[1]-b[0])*E*Math.cos(mid[0]*deg)),h/Math.max(1,(a[1]-a[0])*E)));}
  };

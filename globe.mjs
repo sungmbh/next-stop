@@ -1,8 +1,8 @@
 // Trips anywhere in the world, from Transitous (https://transitous.org), a free community service.
 // It gets the start and destination of a trip, and nothing else. Inside Taipei the app's own planner does the first or last part.
-import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=44';
-import * as tp from './tp.mjs?v=44';
-import {wayFrom,metersApart as apart} from './walk.mjs?v=44';
+import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=45';
+import * as tp from './tp.mjs?v=45';
+import {wayFrom,metersApart as apart} from './walk.mjs?v=45';
 const API='https://api.transitous.org/api/',taipei=xy=>xy[0]>24.94&&xy[0]<25.21&&xy[1]>121.36&&xy[1]<121.68;
 export const taiwan=xy=>xy[0]>21.8&&xy[0]<25.4&&xy[1]>119.9&&xy[1]<122.1;
 export async function ask(path,params){
@@ -21,7 +21,7 @@ function look(l){
 }
 function ride(l){
  const stops=[l.from,...(l.intermediateStops||[]),l.to].map(s=>({name:label(s.name),xy:[s.lat,s.lon]}));
- return {...look(l),toward:label(l.headsign),from:stops[0],to:stops.at(-1),stops,count:stops.length-1,depart:Date.parse(l.startTime),arrive:Date.parse(l.endTime),live:!!l.realTime,long:far.has(l.mode),track:l.from.track||'',line:l.legGeometry?.points?decode(l.legGeometry.points,l.legGeometry.precision):null};
+ return {...look(l),toward:label(l.headsign),from:stops[0],to:stops.at(-1),stops,count:stops.length-1,depart:Date.parse(l.startTime),arrive:Date.parse(l.endTime),live:!!l.realTime,long:far.has(l.mode),mode:l.mode,stop:[l.from.stopId||'',l.to.stopId||''],track:l.from.track||'',line:l.legGeometry?.points?decode(l.legGeometry.points,l.legGeometry.precision):null};
 }
 function view(it){
  const legs=[],gaps=[{min:0,taxi:0,parts:[]}];
@@ -159,5 +159,25 @@ export async function onward(r){
   line=at[end]-at[on]>1?line.slice(at[on],at[end]+1):null;
  }
  return {stops,line};
+}
+// The next departures from the stop where a ride starts: this line first, then others that go to the same stop.
+// One request when someone asks for it, and more pages only at busy stops where this line hasn't come up yet.
+export async function later(l,after){
+ if(l.way?.line!==undefined&&taiwan(l.from.xy))return tp.later(l,after);
+ if(/^HSR \d/.test(l.name)){const d=await loadHsr(),at=n=>d.stations.findIndex(s=>place(s).name===n),a=at(l.from.name),b=at(l.to.name),v={kind:'rail',color:l.color,dark:false};
+  return {times:a<0||b<0?[]:fastTrains(d,a,b,after,12).map(t=>{const x=fastLeg(d,t);return {...v,name:x.name,toward:x.toward,at:t.depart,arrive:t.arrive,live:false};}),others:[],source:'timetable'};}
+ const usual=l.arrive-l.depart,q={center:point(l.from.xy),radius:60,n:40,mode:l.long?[...far].join():l.mode||'TRANSIT',time:new Date(after).toISOString(),fetchStops:true,withAlerts:false,...(l.stop?.[0]?{stopId:l.stop[0]}:{})},lines=new Map(),seen=new Set();
+ const there=s=>s.stopId&&s.stopId===l.stop?.[1]||apart([s.lat,s.lon],l.to.xy)<(label(s.name)===l.to.name?400:40);let live=false;
+ for(let page='',n=0;n<3;n++){
+  const d=await ask('v6/stoptimes',{...q,...(page?{pageCursor:page}:{})});
+  for(const s of d.stopTimes||[]){const p=s.place,at=Date.parse(p.departure||'');if(!at||at<after-20000||s.cancelled||s.tripCancelled||p.cancelled||p.pickupType==='NOT_ALLOWED'||seen.has(s.tripId+at))continue;seen.add(s.tripId+at);
+   const v=look(s),mine=l.long||v.name===l.name,stop=(s.nextStops||[]).find(there),arrive=stop?Date.parse(stop.arrival||'')||null:null;
+   // Without a list of stops, the same line with the same sign is taken to go there too. A line that gets there the long way round isn't offered.
+   if(s.nextStops?!stop||stop.cancelled||stop.dropoffType==='NOT_ALLOWED'||arrive&&arrive-at>usual*(mine?2.2:1.5)+600000:!mine||label(s.headsign)!==l.toward)continue;
+   const key=l.long?l.name:v.name;if(!lines.has(key))lines.set(key,{...v,name:key,times:[]});live||=mine&&!!s.realTime;lines.get(key).times.push({...(l.long?v:{}),at,arrive:arrive||at+usual,toward:label(s.headsign),track:p.track||'',live:!!s.realTime});}
+  page=d.nextPageCursor;if(!page||!d.stopTimes?.length||(lines.get(l.name)?.times.length||0)>=5)break;
+ }
+ const rows=[...lines.values()].map(x=>({...x,times:x.times.sort((a,b)=>a.at-b.at)}));
+ return {times:rows.find(x=>x.name===l.name)?.times||[],others:rows.filter(x=>x.name!==l.name),source:live?'some':'timetable',online:true};
 }
 export const findStops=async()=>[],mapData=async()=>({stops:[],lines:[]}),board=async()=>[];

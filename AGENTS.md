@@ -118,6 +118,10 @@ require that the app stays open source and non-commercial, shows its sources lin
 and a contact link, and makes few requests. Keep those links, don't add automatic
 refreshes, and don't search it while someone is still typing outside Worldwide mode.
 
+Tapping a line in a trip opens its next departures. Each engine has a `later(leg, after)`
+for that, which returns this line's `times` and the `others` that make the same ride.
+Transitous is asked once per tap (at most three pages at a busy stop), never on a timer.
+
 `street.mjs` gets walking, cycling and driving routes from Transitous too. Ask for
 one only when the owner opens that tab or leaves the route, never in a timer.
 `mix.mjs` plans YouBike plus MRT trips in and around Taipei. A ride is a normal leg
