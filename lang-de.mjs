@@ -1393,4 +1393,9 @@ export default {"Taipei":"Taipeh",
 "Times are from the timetable.":"Zeiten laut Fahrplan.",
 "Departures couldn’t load. Check your connection.":"Abfahrten konnten nicht geladen werden. Prüfe deine Verbindung.",
 "{0}, next departures":"{0}, nächste Abfahrten",
-"Live bus times aren’t coming through right now.":"Gerade kommen keine Live-Zeiten für Busse an."};
+"Live bus times aren’t coming through right now.":"Gerade kommen keine Live-Zeiten für Busse an.",
+"Arrive by":"Ankunft bis",
+"Arrive by {0}":"Ankunft bis {0}",
+"When do you arrive?":"Wann willst du da sein?",
+"No trip gets there by then.":"Keine Verbindung kommt bis dahin an. Wähle eine spätere Zeit.",
+"No trip gets there by then. Try a later time.":"Keine Verbindung kommt bis dahin an. Wähle eine spätere Zeit."};
