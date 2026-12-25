@@ -13,11 +13,11 @@ export function sensible(trips,now=Date.now()){
  const open=trips.filter(t=>!t.walkOnly&&t.legs?.length&&(t.flex||t.leaveBy>=now-MIN));
  const pointless=t=>{
   if(t.walkOnly||t.legs.length<2)return false;
-  if(twice(t)&&trips.some(u=>u.arrive<=t.arrive+10*MIN&&!twice(u)&&(u.walkOnly||open.includes(u))))return true;
+  if(twice(t)&&trips.some(u=>u.arrive<=t.arrive+10*MIN&&u.walk<=t.walk+2&&!twice(u)&&(u.walkOnly||open.includes(u))))return true;
   const same=new Set(pairs(t).flatMap(([a,b])=>through(a,b)));
   return open.some(u=>u.legs.length<t.legs.length&&(
    // The line you'd change to (or from) already runs the whole way.
-   !u.bike&&u.legs.some(l=>names(l).some(n=>same.has(n)))&&u.arrive<=t.arrive+5*MIN&&u.walk<=t.walk+6||
+   !u.bike&&u.legs.some(l=>names(l).some(n=>same.has(n)))&&u.arrive<=t.arrive+5*MIN&&u.walk<=t.walk+2||
    // Fewer changes, no more walking, leaves no earlier and arrives as early.
    !special(t)&&!special(u)&&u.walk<=t.walk+2&&chances(u).some(([leave,arrive])=>arrive<=t.arrive+MIN&&leave>=t.leaveBy-MIN)));
  };

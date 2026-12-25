@@ -1399,4 +1399,5 @@ export default {"Taipei":"台北",
 "When do you arrive?":"你想几点到达？",
 "No trip gets there by then.":"没有能在此时间前到达的路线，请选晚一点的时间。",
 "No trip gets there by then. Try a later time.":"没有能在此时间前到达的路线，请选晚一点的时间。",
-"Show {0} more lines":"再显示 {0} 条线路"};
+"Show {0} more lines":"再显示 {0} 条线路",
+"Looking for routes with less walking…":"正在寻找步行较少的路线…"};

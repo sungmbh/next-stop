@@ -1399,4 +1399,5 @@ export default {"Taipei":"Taipeh",
 "When do you arrive?":"Wann willst du da sein?",
 "No trip gets there by then.":"Keine Verbindung kommt bis dahin an. Wähle eine spätere Zeit.",
 "No trip gets there by then. Try a later time.":"Keine Verbindung kommt bis dahin an. Wähle eine spätere Zeit.",
-"Show {0} more lines":"{0} weitere Linien"};
+"Show {0} more lines":"{0} weitere Linien",
+"Looking for routes with less walking…":"Suche Verbindungen mit weniger Fußweg…"};

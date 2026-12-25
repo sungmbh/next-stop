@@ -1,31 +1,31 @@
 import {askWalks,timeRows,footSeconds} from './foot.mjs?v=2';
 import {latestPlan} from './arrive.mjs?v=1';
-import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=54';
+import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=55';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=54';
-import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=54';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=55';
+import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=55';
 import * as gcal from './calendar.mjs?v=31';
-import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=54';
-import * as area from './area.mjs?v=54';
+import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=55';
+import * as area from './area.mjs?v=55';
 import {findCities,loadWorld} from './world.mjs?v=20';
-import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=54';
+import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=55';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=54';
-import * as tp from './tp.mjs?v=54';
-import * as globe from './globe.mjs?v=54';
-import {street} from './street.mjs?v=54';
-import * as bikes from './bikes.mjs?v=54';
-import {mixed,worthIt} from './mix.mjs?v=54';
+import {createMap} from './map.mjs?v=55';
+import * as tp from './tp.mjs?v=55';
+import * as globe from './globe.mjs?v=55';
+import {street} from './street.mjs?v=55';
+import * as bikes from './bikes.mjs?v=55';
+import {mixed,worthIt} from './mix.mjs?v=55';
 import * as rides from './ride.mjs?v=33';
-import {sensible} from './trips.mjs?v=36';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=54';
-import * as sf from './sf.mjs?v=54';
-import * as bay from './bay.mjs?v=5';
-import * as la from './la.mjs?v=5';
-import * as vegas from './vegas.mjs?v=54';
+import {sensible} from './trips.mjs?v=55';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=55';
+import * as sf from './sf.mjs?v=55';
+import * as bay from './bay.mjs?v=6';
+import * as la from './la.mjs?v=6';
+import * as vegas from './vegas.mjs?v=55';
 import * as ces from './ces.mjs?v=31';
 import * as cesData from './cesdata.mjs?v=35';
-import {cesGuide,mark} from './cesguide.mjs?v=54';
+import {cesGuide,mark} from './cesguide.mjs?v=55';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -588,6 +588,13 @@ async function planFor(c,a,b){
  const r=await search(cities[c].engine);if(cities[c].net||r.trips.length||r.untimed.length||meters(a,b)<1500)return r;
  const g=await search(globe).catch(()=>null);return g?.trips.length?{...g,wide:true}:r;
 }
+// Where routes come from the trip service, Less walking runs its own searches too.
+const fromService=r=>r&&(r.city!=='tp'||r.wide)&&!!r.a;
+function shortFor(got){
+ const at=when,late=by(),want=new Set(modes),end=to.xy;
+ return got.short||=globe.shortWalks(got.a,end,want,at,late).then(found=>{got.trips=sensible([...got.trips,...found.filter(t=>t.leaveBy>=Date.now()-60000&&(!late||t.arrive<=at))]);got.walked=true;}).catch(()=>{got.short=null;});
+}
+function showShort(got){if(result!==got||screen!=='routes'||how!=='transit')return;drawRoutes();const best=ranked()[0];if(best&&signature(best)!==previewed)preview(best);}
 async function runPlan(){
  if(!cities[city].engine)return;const job=++planJob,key=planKey(),c=city;planState='loading';
  if(!from){await needLocation();if(job!==planJob)return;if(!here()){planState='nowhere';if(screen==='routes')drawRoutes();return;}}
@@ -595,7 +602,10 @@ async function runPlan(){
  try{if(meters(a,to.xy)<25){result={now:Date.now(),fetched:Date.now(),trips:[],untimed:[],note:'You’re already there.',a};}
   else{const mix=mixes(c,a,to.xy),held=mix&&planned===key&&result?.trips.some(t=>t.bike),r=await planFor(c,a,to.xy);if(job!==planJob)return;let w=walkTrip(a,to.xy,r.now);if(w&&by()){const leave=when-(w.arrive-w.leaveBy);w=leave>=Date.now()-60000?{...w,leaveBy:leave,arrive:when}:null;}if(r.tz&&c==='w')cities.w.tz=r.tz;const trips=sensible(w?[w,...r.trips]:r.trips);
    // The first list doesn't wait for the bikes. Later ones do, so those trips don't blink out and back.
-   if(held){trips.push(...worthIt(await mix,trips));if(job!==planJob)return;}const got=result={...r,fetched:Date.now(),trips,a};
+   if(held){trips.push(...worthIt(await mix,trips));if(job!==planJob)return;}const got={...r,fetched:Date.now(),trips,a,city:c};
+   // Same for the short-walk routes: a list that already has them doesn't lose them while it updates.
+   const short=pref==='walk'&&fromService(got);if(short&&planned===key&&result?.walked){await shortFor(got);if(job!==planJob)return;}result=got;
+   if(short&&!got.walked)shortFor(got).then(()=>showShort(got));
    if(mix&&!held)mix.then(l=>{const add=worthIt(l,got.trips);if(result!==got||!add.length)return;got.trips.push(...add);if(screen!=='routes')return;drawRoutes();if(how!=='transit')return;const best=ranked()[0];if(best&&signature(best)!==previewed)preview(best);});}
   planned=key;planState='ready';
  }catch{if(job!==planJob)return;planState=result?'ready':'error';}
@@ -613,7 +623,7 @@ const often=l=>l.loop?(l.opens>(when||Date.now())?'Opens '+clock(l.opens)+'. ':'
 const covers=(a,b)=>!a.walkOnly&&!b.walkOnly&&a.legs.length===b.legs.length&&b.legs.every((l,i)=>{const k=a.legs[i];return !(l.long&&Math.abs(k.depart-l.depart)>60000)&&k.kind===l.kind&&(k.name===l.name||others(k).some(x=>x.name===l.name))&&meters(k.from.xy,l.from.xy)<(i?400:160)&&meters(k.to.xy,l.to.xy)<400;});
 let moreRoutes=false;
 function ranked(){
- if(!result)return [];const base=t=>by()?when-t.leaveBy:t.arrive-result.now,cost={best:t=>base(t)/60000+(t.walkOnly?.35:.75)*t.walk+3*t.changes,fast:base,walk:t=>t.walk*1e6+base(t)/1000,stops:t=>(t.walkOnly?1e4:t.stops)*1e6+base(t)/1000}[pref];
+ if(!result)return [];const base=t=>by()?when-t.leaveBy:t.arrive-result.now,cost={best:t=>base(t)/60000+(t.walkOnly?.35:.75)*t.walk+3*t.changes,fast:base,walk:t=>Math.round(t.walk)*1e6+base(t)/1000,stops:t=>(t.walkOnly?1e4:t.stops)*1e6+base(t)/1000}[pref];
  const seen=new Set(),kept=[];return result.trips.map(slide).filter(running).filter(t=>(t.walkOnly||minutesTo(t.leaveBy)>=-1)&&(!by()||t.arrive<=when)).sort((a,b)=>cost(a)-cost(b)||a.arrive-b.arrive).filter(t=>{const k=t.walkOnly?'walk':t.legs.map(l=>l.name+l.toward+(l.long?l.depart:'')).join('>');if(seen.has(k)||kept.some(x=>covers(x,t)))return false;seen.add(k);kept.push(t);return true;}).slice(0,moreRoutes?24:8);
 }
 function shape(t){const end=to.xy,a=result.a;if(t.walkOnly)return [{walk:true,points:[a,end]}];
@@ -665,7 +675,7 @@ const taiwanTrip=()=>result?.a&&globe.taiwan(result.a)&&globe.taiwan(to.xy);
 function drawRoutes(){
  if(how!=='transit'){drawDirect();return;}
  const out=[wayTabs()],chips=el('div','quick prefs');chips.append(button('chip',pickTime,icon('clock'),when?(by()?'Arrive by ':'Leave ')+stamp(when):'Leave now'));chips.setAttribute('role','group');chips.setAttribute('aria-label','Sort routes');
- for(const [k,name] of [['best','Best'],['fast','Fastest'],['walk','Less walking'],['stops','Fewer stops']]){const b=button('chip',()=>{pref=k;drawRoutes();preview(ranked()[0]);},name);b.setAttribute('aria-pressed',String(pref===k));chips.append(b);}
+ for(const [k,name] of [['best','Best'],['fast','Fastest'],['walk','Less walking'],['stops','Fewer stops']]){const b=button('chip',()=>{pref=k;const got=result;if(k==='walk'&&fromService(got)&&!got.walked)shortFor(got).then(()=>showShort(got));drawRoutes();preview(ranked()[0]);},name);b.setAttribute('aria-pressed',String(pref===k));chips.append(b);}
  chips.append(el('span','gap'));if(to.event)out.push(el('div','event',icon('calendar'),el('span','clip',(to.event.title||'Calendar event')+(to.event.at?' at '+clock(to.event.at):''))));for(const [k,name] of [['bus','Bus'],['metro',cities[city].rail]]){const b=button('chip',()=>{if(modes.has(k)&&modes.size===1){toast('Keep at least one kind of transit on');return;}modes.has(k)?modes.delete(k):modes.add(k);result=null;drawRoutes();runPlan();},icon(k==='bus'?'bus':'rail'),name);b.setAttribute('aria-pressed',String(modes.has(k)));chips.append(b);}
  if(city==='tp'&&bikeCity()){const b=button('chip',()=>{store.put('bikes',!bikesOn());result=null;drawRoutes();runPlan();},icon('bike'),'YouBike');b.setAttribute('aria-pressed',String(bikesOn()));chips.append(b);}
  if(city==='lv'&&ces.showDay(when||Date.now())>=5){const b=button('chip',()=>{store.put('shuttles',!shuttlesOn());vegas.useShuttles(shuttlesOn());result=null;drawRoutes();runPlan();},icon('bus'),'CES shuttles');b.setAttribute('aria-pressed',String(shuttlesOn()));chips.append(b);}
@@ -677,6 +687,7 @@ function drawRoutes(){
   list.forEach((t,i)=>{const mode=t.walkOnly?`About ${t.meters<1000?t.meters+' m':(t.meters/1000).toFixed(1)+' km'}`:t.legs[0].kind==='bike'?(rack(t.legs[0].from.id,'bikes')||'YouBike')+' at '+t.legs[0].from.name:'From '+t.legs[0].from.name;
    const c=button('option'+(i?'':' top'),e=>{const chip=e.target.closest?.('[data-leg]');if(chip){openTimes(t,+chip.dataset.leg);return;}trip=t;go('trip');},el('span','option-head',strip(t),el('strong','big',mins(duration(t)))),el('span','option-sub',el('span','',(t.flex?'About ':'')+clock(Math.max(t.leaveBy,result.now,Date.now()))+' – '+clock(t.arrive)),el('span','',mode)),el('span','leave',leaveText(t),t.live?liveTag():null,onTime(t)),t.flex?el('span','also',often(t.legs[0])):alsoLine(t));
    c.setAttribute('aria-label',(t.walkOnly?'Walk':t.legs.map(l=>l.name).join(', then '))+', '+mins(duration(t))+', arrive '+clock(t.arrive)+', '+leaveText(t));out.push(c);});
+  if(pref==='walk'&&result.short&&!result.walked)out.push(note('Looking for routes with less walking…'));
   const ride=bikeOption();if(ride)out.splice(out.length-Math.max(0,list.length-2),0,ride);
   if(result.note)out.push(note(result.note));if(to.door&&result.trips.length)out.push(note('Trips to this airport end at '+to.door+'. Check which terminal your flight uses.'));
   const lax=result.trips.length&&laxStation(to.xy);if(lax)out.push(note('A free shuttle connects the LAX/Metro Transit Center with every terminal. It isn’t part of these trips.'),button('second wide',()=>{to={...lax};result=null;map.setPin(to.xy);go('routes',true);},'Show trips to the transit center'));
