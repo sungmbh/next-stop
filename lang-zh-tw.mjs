@@ -1393,4 +1393,9 @@ export default {"Taipei":"台北",
 "Times are from the timetable.":"時間來自時刻表。",
 "Departures couldn’t load. Check your connection.":"無法載入班次。請檢查網路連線。",
 "{0}, next departures":"{0}，接下來的班次",
-"Live bus times aren’t coming through right now.":"目前收不到公車即時資訊。"};
+"Live bus times aren’t coming through right now.":"目前收不到公車即時資訊。",
+"Arrive by":"抵達時間",
+"Arrive by {0}":"{0} 前抵達",
+"When do you arrive?":"你想幾點到達？",
+"No trip gets there by then.":"沒有能在此時間前抵達的路線，請選晚一點的時間。",
+"No trip gets there by then. Try a later time.":"沒有能在此時間前抵達的路線，請選晚一點的時間。"};

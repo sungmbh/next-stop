@@ -1,5 +1,5 @@
 // Walking directions along sidewalks, crosswalks, stairs and streets, worked out on this device.
-import {tidy} from './places.mjs?v=49';
+import {tidy} from './places.mjs?v=50';
 const E=1e5,CELL=5000,rad=Math.PI/180,M=1.11195;
 const gz=url=>fetch(url).then(r=>{if(!r.ok||!r.body)throw Error();return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();});
 const keep=(map,key,make)=>{if(!map.has(key))map.set(key,make().catch(e=>{map.delete(key);throw e;}));return map.get(key);};

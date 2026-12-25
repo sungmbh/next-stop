@@ -1,7 +1,8 @@
 // Los Angeles engine: the worldwide planner (live where the operator sends live data), plus the
 // operators it lacks from their published timetables.
-import * as globe from './globe.mjs?v=49';
+import * as globe from './globe.mjs?v=50';
 import * as local from './local.mjs?v=1';
+import {latest} from './arrive.mjs?v=1';
 export const findStops=globe.findStops,mapData=globe.mapData,board=globe.board;
 export async function nearbyLines(xy){
  const [far,near]=await Promise.all([globe.nearbyLines(xy).catch(e=>e),local.nearbyLines(xy).catch(()=>({rows:[],operators:[]}))]);
@@ -11,8 +12,10 @@ export async function nearbyLines(xy){
 }
 export const onward=r=>r.ref.local?local.onward(r):globe.onward(r);
 export const later=(l,after)=>l.way?.local?local.later(l,after):globe.later(l,after);
-export async function plan(from,to,modes,when=null){
- const [far,near]=await Promise.all([globe.plan(from,to,modes,when).catch(e=>e),local.plan(from,to,modes,when).catch(()=>[])]);
- if(far instanceof Error){if(!near.length)throw far;return {now:when||Date.now(),trips:near,untimed:[],tz:'America/Los_Angeles',note:'Only published bus timetables loaded just now.'};}
+const both=async(far,near,now)=>{
+ [far,near]=await Promise.all([far.catch(e=>e),near.catch(()=>[])]);
+ if(far instanceof Error){if(!near.length)throw far;return {now,trips:near,untimed:[],tz:'America/Los_Angeles',note:'Only published bus timetables loaded just now.'};}
  return {...far,trips:[...far.trips,...near]};
-}
+};
+export const plan=(from,to,modes,when=null)=>both(globe.plan(from,to,modes,when),local.plan(from,to,modes,when),when||Date.now());
+export const planBy=(from,to,modes,target)=>both(globe.planBy(from,to,modes,target),latest(at=>local.plan(from,to,modes,at),target),Date.now());

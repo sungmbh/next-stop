@@ -1393,4 +1393,9 @@ export default {"Taipei":"타이베이",
 "Times are from the timetable.":"시간표 기준 시간이에요.",
 "Departures couldn’t load. Check your connection.":"출발 정보를 불러오지 못했어요. 연결을 확인해 주세요.",
 "{0}, next departures":"{0}, 다음 출발",
-"Live bus times aren’t coming through right now.":"지금은 실시간 버스 정보를 받을 수 없어요."};
+"Live bus times aren’t coming through right now.":"지금은 실시간 버스 정보를 받을 수 없어요.",
+"Arrive by":"도착 시간",
+"Arrive by {0}":"{0}까지 도착",
+"When do you arrive?":"언제 도착해야 하나요?",
+"No trip gets there by then.":"그 시간까지 도착하는 경로가 없어요. 더 늦은 시간을 선택하세요.",
+"No trip gets there by then. Try a later time.":"그 시간까지 도착하는 경로가 없어요. 더 늦은 시간을 선택하세요."};
