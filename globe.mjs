@@ -1,8 +1,8 @@
 // Trips anywhere in the world, from Transitous (https://transitous.org), a free community service.
 // It gets the start and destination of a trip, and nothing else. Inside Taipei the app's own planner does the first or last part.
-import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=48';
-import * as tp from './tp.mjs?v=48';
-import {wayFrom,metersApart as apart} from './walk.mjs?v=48';
+import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=49';
+import * as tp from './tp.mjs?v=49';
+import {wayFrom,metersApart as apart} from './walk.mjs?v=49';
 const API='https://api.transitous.org/api/',taipei=xy=>xy[0]>24.94&&xy[0]<25.21&&xy[1]>121.36&&xy[1]<121.68;
 export const taiwan=xy=>xy[0]>21.8&&xy[0]<25.4&&xy[1]>119.9&&xy[1]<122.1;
 export async function ask(path,params){
@@ -16,7 +16,7 @@ const label=n=>english[n]?english[n]+' '+n:n||'';
 const kindOf=m=>m==='BUS'||m==='COACH'?'bus':'rail',far=new Set(['HIGHSPEED_RAIL','LONG_DISTANCE','NIGHT_RAIL','REGIONAL_RAIL','REGIONAL_FAST_RAIL','COACH','FERRY']);
 const plain={HIGHSPEED_RAIL:'High-speed train',LONG_DISTANCE:'Train',NIGHT_RAIL:'Night train',REGIONAL_RAIL:'Train',REGIONAL_FAST_RAIL:'Train',SUBURBAN:'Train',SUBWAY:'Subway',TRAM:'Tram',FERRY:'Ferry',BUS:'Bus',COACH:'Coach',FUNICULAR:'Funicular',AERIAL_LIFT:'Cable car'};
 function look(l){
- const kind=kindOf(l.mode),name=l.agencyId==='TRA'?'TRA train':(l.displayName||l.routeShortName||plain[l.mode]||'Transit').slice(0,24),hex=/^[0-9a-f]{6}$/i.test(l.routeColor||'')&&!/^f{6}$/i.test(l.routeColor)?'#'+l.routeColor:kind==='bus'?'#22443a':'#1d4f91';
+ const kind=kindOf(l.mode),short=l.displayName||l.routeShortName||plain[l.mode]||'Transit',name=l.agencyId==='TRA'?'TRA train':(l.agencyName==='Bay Area Rapid Transit'?'BART '+short.replace(/-[NSEW]$/,''):l.agencyName==='Caltrain'?'Caltrain '+short.replace(/ (Weekday|Weekend)$/,''):short).slice(0,24),hex=/^[0-9a-f]{6}$/i.test(l.routeColor||'')&&!/^f{6}$/i.test(l.routeColor)?'#'+l.routeColor:kind==='bus'?'#22443a':'#1d4f91';
  const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));return {kind,name,color:hex,dark:r*.299+g*.587+b*.114>165};
 }
 function ride(l){
@@ -140,8 +140,8 @@ function heading(s){
  const way=/\b(north|south|east|west)bound$/i.exec(s.headsign||''),last=s.tripTo?.name;if(!way||!last)return label(s.headsign);
  return last.replace(/^(NB|SB|EB|WB)\s+/,'').replace(/\s+(after|before|at)\s+(the\s+)?/i,' & ').replace(/\s+Bay \w+$/i,'')+' ('+way[0].toLowerCase()+')';
 }
-export async function nearbyLines(xy){
- const d=await ask('v6/stoptimes',{center:point(xy),radius:500,n:60}),rows=new Map();
+export async function nearbyLines(xy,ask_={}){
+ const d=await ask('v6/stoptimes',{center:point(xy),radius:500,n:60,...ask_}),rows=new Map();
  for(const s of d.stopTimes||[]){const p=s.place,at=Date.parse(p.departure||'');if(!at||s.cancelled||p.cancelled||p.pickupType==='NOT_ALLOWED')continue;const v=look(s),k=v.name+'|'+s.headsign,d=apart(xy,[p.lat,p.lon]);let r=rows.get(k);if(!r)rows.set(k,r={...v,toward:heading(s),stop:label(p.name),xy:[p.lat,p.lon],distance:d,ref:s.tripId?{trip:s.tripId,at,end:s.tripTo?.stopId||null}:null,times:[],live:!!s.realTime});if(r.times.length<3&&r.stop===label(p.name))r.times.push(at);}
  return {rows:[...rows.values()].sort((a,b)=>Math.round(a.distance/150)-Math.round(b.distance/150)||a.times[0]-b.times[0]),tz:d.stopTimes?.[0]?.place.tz||null,note:''};
 }
