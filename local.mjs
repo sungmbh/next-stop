@@ -1,5 +1,5 @@
 // Bus lines in the Los Angeles and Santa Barbara area that the worldwide planner doesn't have, from each
-// operator's own GTFS timetable (built by tools/timetables/ingest.py). Published times only, no live data.
+// operator's own GTFS timetable (built by tools/ingest-timetables.py). Published times only, no live data.
 import {optionsForSF} from './rank.mjs?v=13';
 import {sfRouteMode} from './entry.mjs?v=35';
 import {timetableFeed,serviceDays,runs} from './sf-schedule.mjs';
@@ -42,7 +42,8 @@ export async function nearbyLines(xy){
  for(const feed of await around(xy)){const {index}=feed,wanted=new Map(),info=new Map();
   index.patterns.forEach(([route,,to,stops],pi)=>{let best=null;for(let i=0;i<stops.length-1;i++){if(!stops[i][1])continue;const s=index.stops[stops[i][0]];if(!s)continue;const d=meters(xy,s.slice(1,3));if(d<=500&&(!best||d<best.d))best={d,i,s};}if(best){wanted.set(pi,best.i);info.set(pi,{...best,route,to,pi});}});
   for(const [pi,times] of upcoming(index,wanted,now,5400)){const x=info.get(pi),v=look(feed,x.route),key=feed.id+'|'+v.name+'|'+x.to,old=rows.get(key),d=Math.round(x.d);
-   if(old&&old.distance<d-1)continue;used.add(feed.name);const all=old&&Math.abs(old.distance-d)<=1?new Set([...old.all,...times]):times;
+   if(old&&old.distance<d-1)continue;used.add(feed.name);const same=old&&Math.abs(old.distance-d)<=1,all=same?new Set([...old.all,...times]):times;
+   if(same&&Math.min(...old.all)<=Math.min(...times)){old.all=all;continue;}
    rows.set(key,{...v,toward:x.to||'',stop:x.s[0],xy:x.s.slice(1,3),distance:d,ref:{local:feed.id,pattern:x.pi,from:x.i},all,live:false});}}
  return {rows:[...rows.values()].map(({all,...x})=>({...x,times:[...all].sort((a,b)=>a-b).slice(0,3).map(t=>t*1000)})),operators:[...used]};
 }
