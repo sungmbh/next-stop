@@ -64,7 +64,7 @@ def main(src, out, caltrain=False):
             seen[key] = len(patterns)
             patterns.append([trip['route_id'], trip.get('direction_id', ''), head, stops])
         used.update(s[1] for s in list_)
-        start = ev[0][0]
+        start = ev[0][1] if tid in frequencies else ev[0][0]  # headway starts count from the first departure
         offsets = [t - start for e in ev for t in e]
         entry = lambda begin: [seen[key], trip['service_id'], [s[0] for s in list_], begin, offsets]
         if tid in frequencies:
