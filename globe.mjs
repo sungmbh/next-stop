@@ -2,9 +2,9 @@
 // It gets the start and destination of a trip, and nothing else. Inside Taipei the app's own planner does the first or last part.
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {latestPlan} from './arrive.mjs?v=1';
-import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=53';
-import * as tp from './tp.mjs?v=53';
-import {wayFrom,metersApart as apart} from './walk.mjs?v=53';
+import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=54';
+import * as tp from './tp.mjs?v=54';
+import {wayFrom,metersApart as apart} from './walk.mjs?v=54';
 const API='https://api.transitous.org/api/',taipei=xy=>xy[0]>24.94&&xy[0]<25.21&&xy[1]>121.36&&xy[1]<121.68;
 export const taiwan=xy=>xy[0]>21.8&&xy[0]<25.4&&xy[1]>119.9&&xy[1]<122.1;
 export async function ask(path,params){
@@ -154,7 +154,7 @@ function heading(s){
 const byNearest=stops=>{const [first,...rest]=[...stops].sort((a,b)=>a.distance-b.distance);return {...first,alts:rest.filter(a=>a.distance<first.distance*1.7+200).slice(0,3).map(a=>({xy:a.xy,stop:a.stop,distance:a.distance,times:a.times,ref:a.ref,live:a.live}))};};
 function nearRows(xy,stopTimes){
  const lines=new Map();
- for(const s of stopTimes||[]){const p=s.place,at=Date.parse(p.departure||'');if(!at||s.cancelled||p.cancelled||p.pickupType==='NOT_ALLOWED')continue;const v=look(s),k=v.name+'|'+s.headsign,here=p.lat+','+p.lon;if(!lines.has(k))lines.set(k,new Map());const stops=lines.get(k);let r=stops.get(here);if(!r)stops.set(here,r={...v,line:(s.agencyId||'')+'|'+v.name,dir:s.directionId,toward:heading(s),stop:label(p.name),xy:[p.lat,p.lon],distance:apart(xy,[p.lat,p.lon]),ref:s.tripId?{trip:s.tripId,at,end:s.tripTo?.stopId||null}:null,times:[],live:!!s.realTime});if(r.times.length<3)r.times.push(at);}
+ for(const s of stopTimes||[]){const p=s.place,at=Date.parse(p.departure||'');if(!at||s.cancelled||p.cancelled||p.pickupType==='NOT_ALLOWED')continue;const v=look(s),k=v.name+'|'+s.headsign,here=p.lat+','+p.lon;if(!lines.has(k))lines.set(k,new Map());const stops=lines.get(k);let r=stops.get(here);if(!r)stops.set(here,r={...v,line:(s.agencyId||'')+'|'+v.name,dir:s.directionId,toward:heading(s),stop:label(p.name),xy:[p.lat,p.lon],distance:apart(xy,[p.lat,p.lon]),ref:s.tripId?{trip:s.tripId,at,end:s.tripTo?.stopId||null}:null,times:[],live:!!s.realTime});if(r.times.length<3&&!r.times.includes(at))r.times.push(at);}
  return [...lines.values()].map(stops=>byNearest(stops.values()));
 }
 const nearOrder=(a,b)=>Math.round(a.distance/150)-Math.round(b.distance/150)||a.times[0]-b.times[0];
@@ -165,7 +165,8 @@ export async function returns(xy,rows){
  const lone=oneWay(rows),more=extra=>ask('v6/stoptimes',{center:point(xy),radius:900,...extra}).then(d=>d.stopTimes||[],()=>[]);
  const train=rows.some(r=>r.kind==='rail'&&lone.has(r.line));
  const found=await Promise.all([more({n:600}),train?more({n:300,mode:'RAIL,SUBWAY,SUBURBAN,REGIONAL_RAIL,FERRY'}):[]]);
- const far=nearRows(xy,found.flat()),same=new Map(far.map(r=>[r.name+'|'+r.toward,r]));
+ // Both answers can list the same train, so they are put in time order and each time is counted once.
+ const far=nearRows(xy,found.flat().sort((a,b)=>Date.parse(a.place.departure||0)-Date.parse(b.place.departure||0))),same=new Map(far.map(r=>[r.name+'|'+r.toward,r]));
  const merged=rows.map(r=>{const f=same.get(r.name+'|'+r.toward);return f?byNearest(new Map([r,...(r.alts||[]).map(a=>({...r,...a})),f,...f.alts.map(a=>({...f,...a}))].map(x=>[x.xy.join(),x])).values()):r;});
  return addReturns(merged,far).sort(nearOrder);
 }
