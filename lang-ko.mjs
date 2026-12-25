@@ -1399,4 +1399,5 @@ export default {"Taipei":"타이베이",
 "When do you arrive?":"언제 도착해야 하나요?",
 "No trip gets there by then.":"그 시간까지 도착하는 경로가 없어요. 더 늦은 시간을 선택하세요.",
 "No trip gets there by then. Try a later time.":"그 시간까지 도착하는 경로가 없어요. 더 늦은 시간을 선택하세요.",
-"Show {0} more lines":"노선 {0}개 더 보기"};
+"Show {0} more lines":"노선 {0}개 더 보기",
+"Looking for routes with less walking…":"도보가 적은 경로를 찾는 중…"};

@@ -2,9 +2,9 @@
 // It gets the start and destination of a trip, and nothing else. Inside Taipei the app's own planner does the first or last part.
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {latestPlan} from './arrive.mjs?v=1';
-import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=54';
-import * as tp from './tp.mjs?v=54';
-import {wayFrom,metersApart as apart} from './walk.mjs?v=54';
+import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=55';
+import * as tp from './tp.mjs?v=55';
+import {wayFrom,metersApart as apart} from './walk.mjs?v=55';
 const API='https://api.transitous.org/api/',taipei=xy=>xy[0]>24.94&&xy[0]<25.21&&xy[1]>121.36&&xy[1]<121.68;
 export const taiwan=xy=>xy[0]>21.8&&xy[0]<25.4&&xy[1]>119.9&&xy[1]<122.1;
 export async function ask(path,params){
@@ -107,14 +107,27 @@ export async function planBy(from,to,modes,target){
  const got=await plan(from,to,modes,target,true);
  return {...got,now:Date.now(),trips:got.trips.filter(t=>t.arrive<=target&&t.leaveBy>=Date.now()-60000)};
 }
+function together(trips,arriveBy){
+ // The same ride at a later time is listed with the first one.
+ const seen=new Map(),kept=[];for(const t of trips.sort((a,b)=>arriveBy?b.leaveBy-a.leaveBy:a.leaveBy-b.leaveBy)){const l=t.legs[0],k=t.legs.some(x=>x.long)?null:t.legs.map(x=>[x.name,x.from.name,x.to.name].join('|')).join('>'),old=k&&seen.get(k);if(old){if(!old.legs[0].lines[0].times.some(x=>x.at===l.depart))old.legs[0].lines[0].times.push({at:l.depart,live:l.live});continue;}if(k){l.lines=[{name:l.name,times:[{at:l.depart,live:l.live}]}];seen.set(k,t);}kept.push(t);}
+ if(arriveBy)for(const t of kept)t.legs[0].lines?.[0].times.sort((a,b)=>a.at-b.at);
+ return kept;
+}
+// The trip service ranks routes by time and changes, never by walking, so one that walks far less but
+// gets there later is left out of its answer. Asking again for short walks only brings those in: short
+// at both ends first, then short at one end where the other has no stop close by.
+export async function shortWalks(from,to,modes,when=null,arriveBy=false){
+ const q={fromPlace:point(from),toPlace:point(to),time:new Date(when||Date.now()).toISOString(),numItineraries:8,transitModes:allowed(modes),...(arriveBy?{arriveBy:true}:{})};
+ const got=await Promise.all([[240,240],[240,900],[900,240],[600,600]].map(([a,b])=>ask('v6/plan',{...q,maxPreTransitTime:a,maxPostTransitTime:b}).then(d=>d.itineraries||[],()=>null)));
+ if(got.every(x=>!x))throw Error('Transitous');
+ return together(got.flatMap(x=>x||[]).map(view).filter(Boolean),arriveBy);
+}
 export async function plan(from,to,modes,when=null,arriveBy=false){
  const now=when||Date.now();let trips=null;const both=modes.has('metro')&&taiwan(from)&&taiwan(to),quick=both?fast(from,to,modes,now,when).catch(()=>null):null;
  if(modes.has('metro')&&taiwan(from)&&taiwan(to)){if(taipei(from)&&!taipei(to))trips=await outOfTaipei(from,to,modes,now,when);else if(taipei(to)&&!taipei(from))trips=await intoTaipei(from,to,modes,now);}
  if(!trips?.length)trips=await route(from,to,modes,now,8,true,true,arriveBy).catch(e=>{if(quick)return [];throw e;});
  const speedy=await quick;if(speedy?.length){const best=Math.min(...speedy.map(t=>t.arrive-t.leaveBy));trips=[...trips.filter(t=>t.arrive-t.leaveBy<best*2.5),...speedy];}
- // The same ride at a later time is listed with the first one.
- const seen=new Map(),kept=[];for(const t of trips.sort((a,b)=>arriveBy?b.leaveBy-a.leaveBy:a.leaveBy-b.leaveBy)){const l=t.legs[0],k=t.legs.some(x=>x.long)?null:t.legs.map(x=>[x.name,x.from.name,x.to.name].join('|')).join('>'),old=k&&seen.get(k);if(old){old.legs[0].lines[0].times.push({at:l.depart,live:l.live});continue;}if(k){l.lines=[{name:l.name,times:[{at:l.depart,live:l.live}]}];seen.set(k,t);}kept.push(t);}
- if(arriveBy)for(const t of kept)t.legs[0].lines?.[0].times.sort((a,b)=>a.at-b.at);
+ const kept=together(trips,arriveBy);
  const t=trips[0],away=t&&t.endTz&&t.tz&&t.endTz!==t.tz;
  return {now,trips:kept,untimed:[],tz:t?.tz||null,note:[speedy?.length?await hsrNote(speedy):'',taiwan(from)&&taiwan(to)?'City buses and metros outside Taipei aren’t included.':'',away?'All times are in the starting point’s time zone.':'',kept.some(x=>x.taxiIn||x.taxiOut)?'Taxi times are for driving only, without waiting.':''].filter(Boolean).join(' ')};
 }

@@ -188,7 +188,7 @@ function transferOptions(data,a,b,live){
      best.set(k,{rank,p,q,i:on.i,j,on,span,walkIn:on.walkIn,walkOut:q.out,transferWalk,secondDeparture:start,total,change});}}}
  });
  const all=[...best.values()].sort((x,y)=>x.total-y.total);
- return all.slice(0,60).map(x=>({mode:'mixed',first:leg(x.p,x.i,x.j,x.span),second:leg(x.q.p,x.q.i,x.q.j,x.q.span),walkIn:x.walkIn,walkOut:x.walkOut,transferWalk:x.transferWalk,change:x.change,depart:x.on.start,need:x.on.need,secondDeparture:x.secondDeparture,total:x.total,rank:x.total}));
+ return [...all.slice(0,60),...all.slice(60).sort((a,b)=>tripWalk(a)-tripWalk(b)).slice(0,20)].map(x=>({mode:'mixed',first:leg(x.p,x.i,x.j,x.span),second:leg(x.q.p,x.q.i,x.q.j,x.q.span),walkIn:x.walkIn,walkOut:x.walkOut,transferWalk:x.transferWalk,change:x.change,depart:x.on.start,need:x.on.need,secondDeparture:x.secondDeparture,total:x.total,rank:x.total}));
 }
 // Which lines go from one stop to another. This never changes, so it's worked out once.
 const rideCache=new WeakMap();
@@ -264,7 +264,7 @@ export async function plan(from,to,modes,when=null){
  const bus=modes.has('bus')?busOptions(g.bus,from,to,live):[],rail=modes.has('metro')?railOptions(g.rail,from,to,now):[],mixed=modes.has('bus')&&modes.has('metro')?mixedOptions(g,from,to,now,live):[],two=modes.has('bus')?transferOptions(g.bus,from,to,live):[];
  // Nothing within an easy walk: accept a longer walk to the MRT rather than show no route at all.
  if(modes.has('metro')&&!bus.length&&!rail.length&&!mixed.length&&!two.length)rail.push(...railOptions(g.rail,from,to,now,1800));
- const all=[...bus,...rail,...mixed.slice(0,80),...two];
+ const all=[...bus,...rail,...mixed.slice(0,80),...mixed.slice(80).sort((a,b)=>tripWalk(a)-tripWalk(b)).slice(0,20),...two];
  return {now:now.getTime(),trips:all.filter(x=>Number.isFinite(x.total)).map(x=>view(g,x,now,live)),untimed:[...(live?[]:bus),...rail].filter(x=>!Number.isFinite(x.total)).slice(0,6).map(x=>view(g,x,now)),
   note:modes.has('bus')&&when?'Live bus times only cover right now, so buses can’t be timed for a later trip. MRT is from the timetable.':modes.has('bus')&&!live?'Live bus times aren’t coming through right now, so buses are listed without times.':''};
 }
