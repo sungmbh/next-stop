@@ -16,7 +16,7 @@ Live at https://next-stop-quick-6g7d.pages.dev
 
 ## Privacy
 
-There are no accounts, analytics or servers of our own. Saved places, recent places, calendar events and the trip you're on stay on the device. For trips in Las Vegas, Los Angeles and worldwide, for driving, cycling and long walks, and when the built-in Taipei or San Francisco timetables have no route, the start and destination are sent to Transitous. So is your position for the list of lines near you, except in Taipei and San Francisco. So is the text of a worldwide search, or of an address search in Las Vegas and Los Angeles. Outside the five cities, the app downloads place lists for the area you're in or search in from its own site, and searches them on the device. For YouBike counts, the numbers of the stations near the start and destination are sent to YouBike. Google Calendar access is optional and read-only.
+There are no accounts, analytics or servers of our own. Saved places, recent places, calendar events and the trip you're on stay on the device. For trips in Las Vegas, Los Angeles and worldwide, for driving, cycling, long walks and walks outside the built-in street maps, and when the built-in Taipei or San Francisco timetables have no route, the start and destination are sent to Transitous. So is your position for the list of lines near you, except in Taipei and San Francisco. So is the text of a worldwide search, or of an address search in Las Vegas and Los Angeles. Outside the five cities, the app downloads place lists for the area you're in or search in from its own site, and searches them on the device. For YouBike counts, the numbers of the stations near the start and destination are sent to YouBike. Google Calendar access is optional and read-only.
 
 ## Running it
 
@@ -32,6 +32,8 @@ The code is under the [MIT License](LICENSE). The bundled data files (`*.bin`) a
 
 | Data | Source and terms |
 |---|---|
+| Bay Area walking paths (`poi-walk-sf-*.bin`) | [Overture Maps Foundation](https://docs.overturemaps.org/attribution/) transportation: © OpenStreetMap contributors, ODbL |
+| BART station entrances outside San Francisco (`poi-way-sf.bin`) | [511.org](https://www.511.org/), via the copy kept by [Transitous](https://transitous.org/) |
 | Street maps, walking paths, station exits, some places | © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright); [OpenMapTiles](https://www.openmaptiles.org/), [OpenFreeMap](https://openfreemap.org/) |
 | Places | [Overture Maps Foundation](https://docs.overturemaps.org/attribution/), with about 280 pins removed that carried the name of an airport, station or landmark in the wrong spot. The worldwide list (`poi-w*.bin`, about 72 million places) had about 2,400 such pins removed and about 140,000 mapped parks, schools, stadiums and similar places added from OpenStreetMap, ODbL |
 | City names | [GeoNames](https://www.geonames.org/), CC BY 4.0 |
