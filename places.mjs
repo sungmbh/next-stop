@@ -41,7 +41,7 @@ export function sfLocations(indexes){
  for(const {provider,index} of indexes){
   const routeStops=new Map();
   for(const [route,,headsign,stops] of index.patterns){const [short,mode]=index.routes[route]||[route,''];for(const [sid,on] of stops){if(!on)continue;let p=routeStops.get(sid);if(!p)routeStops.set(sid,p=new Set());p.add(short);}}
-  for(const [sid,rs] of routeStops){const x=index.stops[sid];if(!x)continue;places.push({id:sid,name:x[0],xy:x.slice(1,3),routes:[...rs],mode:provider==='BA'?'BART':'Muni'});}
+  for(const [sid,rs] of routeStops){const x=index.stops[sid];if(!x)continue;places.push({id:sid,name:x[0],xy:x.slice(1,3),routes:[...rs],mode:provider==='BA'?'BART':provider==='CT'?'Caltrain':'Muni'});}
  }
  sfMemo.set(indexes,places);return places;
 }

@@ -3,9 +3,9 @@
 A personal, non-commercial transit web app. It opens on a map, finds a place, and shows how to get there by public transport, including how to walk to the right stop or station exit.
 
 - **Taipei:** live city buses, checked against where each bus really is, and the MRT timetable, planned on the device.
-- **San Francisco:** Muni and BART timetables, planned on the device, on a street map of the whole Bay Area.
+- **San Francisco Bay Area:** live departures and trips for every operator (Muni, BART, Caltrain, AC Transit, SamTrans, VTA, Golden Gate, ferries and more) where the operator sends live data, from [Transitous](https://transitous.org/). Muni, BART and Caltrain timetables are built in for the map and for when that can't load.
 - **Las Vegas:** city buses, the Monorail and a CES 2027 guide: open a hall to see what's in it, find companies, booths and events, plan your day with travel times, and see the shuttle for your hotel. The guide's badge is our own drawing, not the show's logo.
-- **Los Angeles, Santa Barbara to Orange County:** street map, places, transit and driving routes.
+- **Los Angeles, Santa Barbara to Orange County:** street map, places, transit and driving routes, with live departures where the operator sends them. Published timetables are built in for West Hollywood Cityline and PickUp, Big Blue Bus, Culver CityBus, LADOT DASH and Commuter Express, Long Beach Transit, Montebello, Pasadena, Norwalk, Commerce, Beach Cities, Cerritos and Santa Barbara MTD. Torrance Transit and Glendale Beeline aren't included yet.
 - **Lines near you, anywhere:** tap the blue dot to see every line nearby with its next departures and where it goes.
 - **Walking, cycling and driving:** street routes with spoken directions, and live YouBike counts across Taiwan.
 - **On board:** the stops tick past as you ride, with an alert one stop before yours. It follows your GPS, or the timetable underground.
@@ -16,7 +16,7 @@ Live at https://next-stop-quick-6g7d.pages.dev
 
 ## Privacy
 
-There are no accounts, analytics or servers of our own. Saved places, recent places, calendar events and the trip you're on stay on the device. For trips in Las Vegas, Los Angeles and worldwide, for driving, cycling, long walks and walks outside the built-in street maps, and when the built-in Taipei or San Francisco timetables have no route, the start and destination are sent to Transitous. So is your position for the list of lines near you, except in Taipei and San Francisco. So is the text of a worldwide search, or of an address search in Las Vegas and Los Angeles. Outside the five cities, the app downloads place lists for the area you're in or search in from its own site, and searches them on the device. For YouBike counts, the numbers of the stations near the start and destination are sent to YouBike. Google Calendar access is optional and read-only.
+There are no accounts, analytics or servers of our own. Saved places, recent places, calendar events and the trip you're on stay on the device. For trips in the Bay Area, Las Vegas, Los Angeles and worldwide, for driving, cycling, long walks and walks outside the built-in street maps, and when the built-in Taipei timetables have no route, the start and destination are sent to Transitous. So is your position for the list of lines near you and for a stop's departures, except in Taipei. So is the text of a worldwide search, or of an address search in Las Vegas and Los Angeles. Outside the five cities, the app downloads place lists for the area you're in or search in from its own site, and searches them on the device. For YouBike counts, the numbers of the stations near the start and destination are sent to YouBike. Google Calendar access is optional and read-only.
 
 ## Running it
 
@@ -38,6 +38,8 @@ The code is under the [MIT License](LICENSE). The bundled data files (`*.bin`) a
 | Places | [Overture Maps Foundation](https://docs.overturemaps.org/attribution/), with about 280 pins removed that carried the name of an airport, station or landmark in the wrong spot. The worldwide list (`poi-w*.bin`, about 72 million places) had about 2,400 such pins removed and about 140,000 mapped parks, schools, stadiums and similar places added from OpenStreetMap, ODbL |
 | City names | [GeoNames](https://www.geonames.org/), CC BY 4.0 |
 | Muni and BART timetables (`sf-muni.bin`, `sf-ba.bin`) and the paths of their lines (`poi-paths-sf.bin`) | [511.org](https://www.511.org/), BART via the copy kept by [Transitous](https://transitous.org/) |
+| Caltrain timetable (`sf-ct.bin`) | [Caltrain GTFS](https://data.trilliumtransit.com/gtfs/caltrain-ca-us/caltrain-ca-us.zip), December 24, 2026 |
+| Los Angeles area and Santa Barbara bus timetables (`tt-*.bin`) | Each operator's GTFS feed as listed in the [Mobility Database](https://mobilitydatabase.org/), December 24, 2026: City of West Hollywood, Big Blue Bus, Culver CityBus, LADOT, Long Beach Transit, Montebello, City of Commerce, Pasadena Transit, Norwalk Transit, Beach Cities Transit, Cerritos, Santa Barbara MTD. Built with `tools/ingest-timetables.py` |
 | San Francisco addresses and streets | [DataSF](https://data.sf.gov/) |
 | Taipei transit, backup YouBike counts | [Taipei City open data](https://data.taipei/) |
 | YouBike stations (`poi-bikes.bin`) and live counts | [YouBike](https://www.youbike.com.tw/) |

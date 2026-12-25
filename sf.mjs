@@ -1,8 +1,8 @@
-// San Francisco engine: Muni and BART timetables, routing and departures. No screen code here.
+// San Francisco Bay timetables: Muni, BART and Caltrain, routing and departures. No screen code here.
 import {optionsForSF} from './rank.mjs?v=13';
 import {sfRouteMode,sfLegType} from './entry.mjs?v=35';
 import {timetableFeed,serviceDays,runs} from './sf-schedule.mjs';
-import {unpack} from './tp.mjs?v=48';
+import {unpack} from './tp.mjs?v=49';
 let indexesJob,worker,serial=0;
 const pending=new Map();
 function planSF(indexes,when,origin,destination,modes){
@@ -10,12 +10,13 @@ function planSF(indexes,when,origin,destination,modes){
  if(!worker){worker=new Worker(new URL('./sf-router-worker.mjs?v=35',import.meta.url),{type:'module'});worker.onmessage=e=>{const mark=pending.get(e.data.id);if(mark){pending.delete(e.data.id);clearTimeout(mark.timer);if(e.data.error)mark.error(Error('Route calculation failed'));else mark.done(e.data.trips);}};worker.onerror=()=>{for(const x of pending.values()){clearTimeout(x.timer);x.error(Error('Route calculation failed'));}pending.clear();worker.terminate();worker=null;};worker.postMessage({type:'init',indexes});}
  return new Promise((done,error)=>{const id=++serial,timer=setTimeout(()=>{pending.delete(id);error(Error('Routing timed out'));},18000);pending.set(id,{done,error,timer});worker.postMessage({type:'plan',id,when,origin,destination,modes});});
 }
-async function indexes(){if(indexesJob)return indexesJob; indexesJob=Promise.all([['SF','sf-muni.bin'],['BA','sf-ba.bin']].map(async ([provider,url])=>{const r=await fetch('/'+url);if(!r.ok||!r.body)throw Error('Schedule unavailable');const i=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();return {provider,index:i};})).catch(e=>{indexesJob=null;throw e;});return indexesJob;}
+async function indexes(){if(indexesJob)return indexesJob; indexesJob=Promise.all([['SF','sf-muni.bin'],['BA','sf-ba.bin'],['CT','sf-ct.bin?v=1']].map(async ([provider,url])=>{const r=await fetch('/'+url);if(!r.ok||!r.body)throw Error('Schedule unavailable');const i=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();return {provider,index:i};})).catch(e=>{indexesJob=null;throw e;});return indexesJob;}
 
 const muniColor={J:'#a96614',K:'#437c93',L:'#942d83',M:'#008547',N:'#005b95',T:'#bf2b45',F:'#8a6d1c'};
 const bartColor={Red:['#d3131b'],Orange:['#f28c1b',1],Yellow:['#ffd91a',1],Green:['#33863a'],Blue:['#0077b3'],Grey:['#6d7f86']};
 function look(provider,label,mode){
  if(provider==='BA'){const k=label.replace(/-[NSEW]$/,''),[color,dark]=bartColor[k]||['#0077b3'];return {kind:'rail',name:'BART '+k,color,dark:!!dark};}
+ if(provider==='CT')return {kind:'rail',name:'Caltrain '+label,color:'#b5121b',dark:false};
  const rail=sfLegType({mode})!=='bus';return {kind:rail?'rail':'bus',name:label,color:(rail&&muniColor[label])||(rail?'#7a3b52':'#22443a'),dark:false};
 }
 const meters=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180));
@@ -41,7 +42,7 @@ export async function plan(from,to,modes,when=null){
 export async function findStops(raw){
  // Station names have slashes and plus signs in them that nobody types.
  const plain=x=>x.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(),q=plain(raw);if(q.length<2)return [];const all=await indexes(),seen=new Set(),rows=[];
- for(const {provider,index} of all)for(const s of Object.values(index.stops)){const name=plain(s[0]);if(!name.includes(q))continue;const key=provider+name;if(seen.has(key))continue;seen.add(key);rows.push({label:s[0],xy:s.slice(1,3),kind:provider==='BA'?'rail':'bus',score:name===q?0:name.startsWith(q)?2:5,sub:provider==='BA'?'BART station':'Muni stop'});}
+ for(const {provider,index} of all)for(const s of Object.values(index.stops)){const name=plain(s[0]);if(!name.includes(q))continue;const key=provider+name;if(seen.has(key))continue;seen.add(key);rows.push({label:s[0],xy:s.slice(1,3),kind:provider==='SF'?'bus':'rail',score:name===q?0:name.startsWith(q)?2:5,sub:provider==='BA'?'BART station':provider==='CT'?'Caltrain station':'Muni stop'});}
  rows.sort((a,b)=>a.score-b.score||a.label.length-b.label.length);return [...rows.filter(x=>x.kind==='rail').slice(0,4),...rows.filter(x=>x.kind==='bus').slice(0,5)];
 }
 // Upcoming departures for a set of pattern positions: Map(patternIndex -> stop position).
@@ -53,7 +54,7 @@ function upcoming(index,wanted,now,horizon){
 }
 export async function nearbyLines(xy){
  const all=await indexes(),now=Math.floor(Date.now()/1000),rows=new Map();
- for(const {provider,index} of all){const max=provider==='BA'?1200:500,wanted=new Map(),info=new Map();
+ for(const {provider,index} of all){const max=provider==='SF'?500:1200,wanted=new Map(),info=new Map();
   index.patterns.forEach(([route,,to,stops],pi)=>{let best=null;for(let i=0;i<stops.length-1;i++){if(!stops[i][1])continue;const s=index.stops[stops[i][0]];if(!s)continue;const d=meters(xy,s.slice(1,3));if(d<=max&&(!best||d<best.d))best={d,i,s};}if(best){wanted.set(pi,best.i);info.set(pi,{...best,route,to,pi,id:stops[best.i][0]});}});
   for(const [pi,times] of upcoming(index,wanted,now,5400)){const x=info.get(pi),[label,mode]=index.routes[x.route]||[x.route,3],key=provider+'|'+label.replace(/-[NSEW]$/,'')+'|'+x.to,old=rows.get(key),d=Math.round(x.d);
    if(old&&old.distance<d-1)continue;const merged=old&&Math.abs(old.distance-d)<=1?new Set([...old.all,...times]):times;
@@ -69,7 +70,7 @@ export async function onward(r){
 }
 // The next departures from the stop where a ride starts: this line first, then others that go to the same stop.
 export async function later(l,after){
- const all=await indexes(),start=Math.floor(after/1000),bart=l.name.startsWith('BART '),{provider,index}=all.find(x=>x.provider===(bart?'BA':'SF')),lines=new Map(),days=serviceDays(start);
+ const all=await indexes(),start=Math.floor(after/1000),code=l.name.startsWith('BART ')?'BA':l.name.startsWith('Caltrain ')?'CT':'SF',{provider,index}=all.find(x=>x.provider===code),lines=new Map(),days=serviceDays(start);
  const same=(s,p)=>s&&(meters(s.slice(1,3),p.xy)<25||s[0]===p.name&&meters(s.slice(1,3),p.xy)<170),rides=new Map();
  index.patterns.forEach(([,,,seq],pi)=>{let i=-1;for(let k=0;k<seq.length;k++){const s=index.stops[seq[k][0]];if(seq[k][1]&&same(s,l.from))i=k;else if(i>=0&&same(s,l.to)){rides.set(pi,[i,k]);break;}}});
  for(const [pi,service,,begin,off] of Object.values(index.tripIndex)){const r=rides.get(pi);if(!r||!Number.isFinite(begin)||!Number.isFinite(off?.[2*r[0]+1]))continue;
@@ -79,8 +80,8 @@ export async function later(l,after){
  return {times:rows.find(x=>x.name===l.name)?.times||[],others:rows.filter(x=>x.name!==l.name),source:'timetable'};
 }
 export async function board(st){
- const all=await indexes(),now=Math.floor(Date.now()/1000),holder=all.find(x=>x.provider===(st.mode==='BART'?'BA':'SF')),out=[];if(!holder)return out;const {index,provider}=holder,wanted=new Map();
- index.patterns.forEach(([,,,stops],pi)=>{const i=stops.findIndex(([id,on])=>{const x=index.stops[id];return on&&x&&(id===st.id||(st.mode==='BART'&&x[0]===st.name&&meters(x.slice(1,3),st.xy)<170));});if(i>=0&&i<stops.length-1)wanted.set(pi,i);});
+ const all=await indexes(),now=Math.floor(Date.now()/1000),holder=all.find(x=>x.provider===(st.mode==='BART'?'BA':st.mode==='Caltrain'?'CT':'SF')),out=[];if(!holder)return out;const {index,provider}=holder,wanted=new Map();
+ index.patterns.forEach(([,,,stops],pi)=>{const i=stops.findIndex(([id,on])=>{const x=index.stops[id];return on&&x&&(id===st.id||(st.mode!=='Muni'&&x[0]===st.name&&meters(x.slice(1,3),st.xy)<170));});if(i>=0&&i<stops.length-1)wanted.set(pi,i);});
  for(const [pi,times] of upcoming(index,wanted,now,7200)){const [route,,to]=index.patterns[pi],[label,mode]=index.routes[route]||[route,3];for(const t of times)out.push({...look(provider,label,mode),toward:to||'',time:t*1000,live:false});}
  return out.sort((a,b)=>a.time-b.time);
 }
@@ -90,8 +91,8 @@ export async function mapData(){
  for(const {provider,index} of all){const rail=new Map(),bus=new Map();
   for(const [route,dir,,list] of index.patterns){const [label,mode]=index.routes[route]||[route,3],l=look(provider,label,mode),train=l.kind==='rail';let last=null;
    for(const [id] of list){const s=index.stops[id];if(!s)continue;const xy=s.slice(1,3);
-    if(train){const k=provider==='BA'?s[0]:id;if(!rail.has(k))rail.set(k,{name:s[0],xy,rail:true,colors:[]});const at=rail.get(k);if(!at.colors.includes(l.color))at.colors.push(l.color);
-     if(last&&(provider==='BA'||dir==='0')&&last.k!==k){const key=[last.k,k].sort().join('|')+provider;if(!tracks.has(key))tracks.set(key,{points:piece(p,route,last.id,id)||[last.xy,xy],colors:[]});const t=tracks.get(key);if(!t.colors.includes(l.color))t.colors.push(l.color);}last={k,xy,id};}
+    if(train){const k=provider==='SF'?id:s[0];if(!rail.has(k))rail.set(k,{name:s[0],xy,rail:true,colors:[]});const at=rail.get(k);if(!at.colors.includes(l.color))at.colors.push(l.color);
+     if(last&&(provider!=='SF'||dir==='0')&&last.k!==k){const key=[last.k,k].sort().join('|')+provider;if(!tracks.has(key))tracks.set(key,{points:piece(p,route,last.id,id)||[last.xy,xy],colors:[]});const t=tracks.get(key);if(!t.colors.includes(l.color))t.colors.push(l.color);}last={k,xy,id};}
     else if(!bus.has(id))bus.set(id,{name:s[0],xy,rail:false});}}
   stops.push(...rail.values(),...[...bus].filter(([id])=>!rail.has(id)).map(x=>x[1]));}
  return {stops,lines:[...tracks.values()].flatMap(t=>t.colors.sort().map((color,i)=>({points:t.points,color,shift:i-(t.colors.length-1)/2})))};
@@ -99,6 +100,6 @@ export async function mapData(){
 // The last day each timetable still covers every day of the week it runs.
 export async function timetableEnds(){
  const day=s=>`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6)}`;
- return (await indexes()).map(({provider,index})=>{const last={};for(const [week,,end] of Object.values(index.calendar))for(const [d,on] of Object.entries(week))if(on&&(!last[d]||last[d]<end))last[d]=end;return {name:provider==='BA'?'BART':'Muni',end:day(Object.values(last).sort()[0])};});
+ return (await indexes()).map(({provider,index})=>{const last={};for(const [week,,end] of Object.values(index.calendar))for(const [d,on] of Object.entries(week))if(on&&(!last[d]||last[d]<end))last[d]=end;return {name:provider==='BA'?'BART':provider==='CT'?'Caltrain':'Muni',end:day(Object.values(last).sort()[0])};});
 }
 export {indexes};

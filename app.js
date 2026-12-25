@@ -1,27 +1,29 @@
-import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=48';
+import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=49';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=48';
-import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=48';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=49';
+import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=49';
 import * as gcal from './calendar.mjs?v=31';
-import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=48';
-import * as area from './area.mjs?v=48';
+import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=49';
+import * as area from './area.mjs?v=49';
 import {findCities,loadWorld} from './world.mjs?v=20';
-import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=48';
+import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=49';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=48';
-import * as tp from './tp.mjs?v=48';
-import * as globe from './globe.mjs?v=48';
-import {street} from './street.mjs?v=48';
-import * as bikes from './bikes.mjs?v=48';
-import {mixed,worthIt} from './mix.mjs?v=48';
+import {createMap} from './map.mjs?v=49';
+import * as tp from './tp.mjs?v=49';
+import * as globe from './globe.mjs?v=49';
+import {street} from './street.mjs?v=49';
+import * as bikes from './bikes.mjs?v=49';
+import {mixed,worthIt} from './mix.mjs?v=49';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=36';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=48';
-import * as sf from './sf.mjs?v=48';
-import * as vegas from './vegas.mjs?v=48';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=49';
+import * as sf from './sf.mjs?v=49';
+import * as bay from './bay.mjs?v=1';
+import * as la from './la.mjs?v=1';
+import * as vegas from './vegas.mjs?v=49';
 import * as ces from './ces.mjs?v=31';
 import * as cesData from './cesdata.mjs?v=35';
-import {cesGuide,mark} from './cesguide.mjs?v=48';
+import {cesGuide,mark} from './cesguide.mjs?v=49';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -33,10 +35,10 @@ const icon=(name,cls='')=>{if(name==='ces')return mark();const ns='http://www.w3
 const cities={
  tp:{name:'Taipei',tz:'Asia/Taipei',bounds:[24.74,25.32,121.27,121.86],start:[25.0418,121.5355],engine:tp,rail:'MRT',locations:()=>tp.graph().then(taipeiLocations)},
  tc:{name:'Taichung',tz:'Asia/Taipei',bounds:[24.00,24.48,120.40,121.40],start:[24.1511,120.6723],engine:null},
- sf:{name:'San Francisco',tz:'America/Los_Angeles',bounds:[37.36,38.16,-123,-121.5],start:[37.7793,-122.4192],engine:sf,rail:'Metro & BART',locations:()=>sf.indexes().then(sfLocations)},
+ sf:{name:'San Francisco',tz:'America/Los_Angeles',bounds:[36.95,38.9,-123.1,-121.5],start:[37.7793,-122.4192],engine:bay,rail:'Rail',locations:()=>sf.indexes().then(sfLocations)},
  // These two use Transitous for routes. net: no timetable, address list or walking map on the phone. away: you're visiting, so Home is your hotel.
  lv:{name:'Las Vegas',tz:'America/Los_Angeles',bounds:[35.95,36.31,-115.36,-114.98],start:[36.1190,-115.1690],engine:vegas,rail:'Monorail',net:true,away:true,locations:async()=>[]},
- la:{name:'Los Angeles',tz:'America/Los_Angeles',bounds:[33.36,34.62,-119.95,-117.4],start:[34.0500,-118.2500],engine:globe,rail:'Rail',net:true,away:true,locations:async()=>[]},
+ la:{name:'Los Angeles',tz:'America/Los_Angeles',bounds:[33.36,34.62,-119.95,-117.4],start:[34.0500,-118.2500],engine:la,rail:'Rail',net:true,away:true,locations:async()=>[]},
  // Everywhere else. Keep this last: the others are matched first.
  w:{name:'Worldwide',tz:Intl.DateTimeFormat().resolvedOptions().timeZone,bounds:[-85,85,-180,180],start:[25.0418,121.5355],engine:globe,rail:'Rail',net:true,locations:async()=>[]}
 };
@@ -277,7 +279,7 @@ function enterHome(){
  place=from=saveAs=pendingEvent=null;cameFromRoutes=false;how='transit';direct={};map.setPin(null);map.setRoute(null);
  const chip=button('city',openMenu,cities[city].name,icon('down'));chip.setAttribute('aria-label','City: '+cities[city].name+'. Change city or see more');
  $('top').replaceChildren(el('div','pill',button('where',()=>openSearch('to'),icon('search'),'Where to?'),chip));
- setSnap('half',true);useNewer();drawHome();map.setPath(null);showNearest();if(here()&&follow==='off')map.near(here().xy);loadNear();if(cities[city].engine===sf)checkTimetable();timer=setInterval(()=>{if(idle()){if(Date.now()-(near?.at||0)>(net()?240000:40000))loadNear();else drawHome();}},15000);
+ setSnap('half',true);useNewer();drawHome();map.setPath(null);showNearest();if(here()&&follow==='off')map.near(here().xy);loadNear();if(city==='sf')checkTimetable();timer=setInterval(()=>{if(idle()){if(Date.now()-(near?.at||0)>(net()?240000:near?.online?90000:40000))loadNear();else drawHome();}},15000);
 }
 // ---------- Google Calendar ----------
 let events=null,eventsAt=0,calendarError=false,calendarJob=0;
@@ -323,7 +325,7 @@ function drawHome(){
    for(const r of rows.slice(0,nearAll?60:12))list.append(nearRow(r));
    if(!rows.length)list.append(note('Nothing is due to leave near you soon.'));
    if(rows.length>12&&!nearAll)list.append(button('text',()=>{nearAll=true;drawHome();},'Show '+(rows.length-12)+' more'));
-   if(near.note)list.append(note(near.note));if(net())list.append(credit());if(city==='sf')list.append(note('Times are from the published timetable.'+endsSoon));
+   if(near.note)list.append(note(near.note));if(net()||near.online)list.append(credit());else if(city==='sf')list.append(note('Times are from the published timetable.'+endsSoon));
   }else if(nearError)list.append(note('Departures couldn’t load.'),button('text',loadNear,'Try again'));else list.append(skeleton());
  }
  const guide=city==='lv'&&ces.on(Date.now())?button('event tap ces',openCes,icon('ces'),el('span','row-text',el('strong','','CES® 2027 guide'),el('small','','Companies, events, shuttles')),el('span','event-go','Open')):null;
@@ -360,7 +362,7 @@ let nearKind='all',nearSort='close',line=null;
 function enterNear(){
  place=null;map.setPin(null);map.setRoute(null);map.setPath(null);$('top').replaceChildren(header('Near you','Next departures and where they go'));setSnap('tall',true);
  if(here()){map.near(here().xy);showNearest();}drawNear();if(Date.now()-(near?.at||0)>20000||!cities[city].engine)loadNear();
- timer=setInterval(()=>{if(idle()){if(Date.now()-(near?.at||0)>(net()||!cities[city].engine?240000:40000))loadNear();else drawNear();}},15000);
+ timer=setInterval(()=>{if(idle()){if(Date.now()-(near?.at||0)>(net()||!cities[city].engine?240000:near?.online?90000:40000))loadNear();else drawNear();}},15000);
 }
 function drawNear(){
  const own=!cities[city].engine?[note('Taichung’s city buses aren’t in this app yet, so only trains are listed.'),link('Taichung buses','https://citybus.taichung.gov.tw/cms/en/')]:[];
@@ -373,7 +375,7 @@ function drawNear(){
  chip(nearSort==='close',()=>{nearSort='close';},'Closest first');chip(nearSort==='soon',()=>{nearSort='soon';},'Leaving first');
  if(kinds.size>1){chip(kind==='bus',()=>{nearKind=kind==='bus'?'all':'bus';},'Bus');chip(kind==='rail',()=>{nearKind=kind==='rail'?'all':'rail';},cities[city].rail||'Rail');}
  fill(chips,...groups.map(g=>el('section','near-line',lineChip(g[0]),...g.sort((a,b)=>a.distance-b.distance).map(r=>button('dep',()=>openLine(r),el('span','dep-main',el('strong','','to '+(r.toward||'end of line')),el('small','',r.stop+' · '+walkText(r.distance))),lineTime(r))))),
-  ...(groups.length?[]:[note('Nothing is due to leave near you soon.')]),...(near.note?[note(near.note)]:[]),...own,...(net()||!cities[city].engine?[credit()]:[]),city==='sf'?note('Times are from the published timetable.'+endsSoon):null);
+  ...(groups.length?[]:[note('Nothing is due to leave near you soon.')]),...(near.note?[note(near.note)]:[]),...own,...(net()||near.online||!cities[city].engine?[credit()]:[]),city==='sf'&&!near.online?note('Times are from the published timetable.'+endsSoon):null);
 }
 // One line: when it leaves, and every stop from yours to the end.
 function enterLine(){
@@ -381,7 +383,7 @@ function enterLine(){
  $('top').replaceChildren(header('to '+(r.toward||'end of line'),'from '+r.stop));setSnap('half',true);map.near(r.xy);drawLine();
  const load=()=>(cities[c].engine||globe).onward(r).then(w=>{r.way=w;if(ok()){drawLine();mapLine();}}).catch(()=>{r.way||={stops:[]};if(ok())drawLine();});if(!r.way)load();else mapLine();
  const own=here()?.xy,far=own?meters(own,r.xy):0;if(!r.walk&&far>=40&&far<2500)walkPath(c,own,r.xy).then(w=>{if(!w)return;r.walk=w;if(ok()){drawLine();mapLine();}}).catch(()=>{});
- timer=setInterval(()=>{if(!idle())return;const fresh=near?.rows.find(x=>x.name===r.name&&x.toward===r.toward&&x.stop===r.stop);if(fresh){const moved=fresh.ref?.trip?fresh.ref.trip!==r.ref.trip:fresh.times[0]!==r.times[0]&&r.way?.stops[1]?.at;r.times=fresh.times;r.live=fresh.live;r.ref=fresh.ref||r.ref;if(moved)load();}if(Date.now()-(near?.at||0)>(net()?240000:40000))loadNear();drawLine();},15000);
+ timer=setInterval(()=>{if(!idle())return;const fresh=near?.rows.find(x=>x.name===r.name&&x.toward===r.toward&&x.stop===r.stop);if(fresh){const moved=fresh.ref?.trip?fresh.ref.trip!==r.ref.trip:fresh.times[0]!==r.times[0]&&r.way?.stops[1]?.at;r.times=fresh.times;r.live=fresh.live;r.ref=fresh.ref||r.ref;if(moved)load();}if(Date.now()-(near?.at||0)>(net()?240000:near?.online?90000:40000))loadNear();drawLine();},15000);
 }
 function mapLine(){
  const r=line,stops=r.way?.stops||[],walk=r.walk?[{walk:true,points:r.walk.points}]:[];if(stops.length<2){if(walk.length){map.setPath(r.walk.points);if(follow==='off')map.fit(r.walk.points);}return;}
@@ -605,7 +607,7 @@ function ranked(){
 function shape(t){const end=to.xy,a=result.a;if(t.walkOnly)return [{walk:true,points:[a,end]}];
  const w=(i,points,x)=>{const k=t.walks?.[i];return {walk:true,points:k?.points||points,...(k?.way?{way:k.way,streets:k.way.streets}:{}),taxi:!!k?.taxi,...x};};
  const s=[w(0,[a,t.legs[0].from.xy],{on:t.legs[0]})];t.legs.forEach((l,i)=>{if(i)s.push(w(i,[t.legs[i-1].to.xy,l.from.xy],{off:t.legs[i-1],on:l}));s.push({color:l.color,points:l.line||l.stops.map(x=>x.xy),leg:l.way?l:null,dots:l.stops.map(x=>x.xy),ends:[l.from.name,l.to.name]});});s.push(w(t.legs.length,[t.legs.at(-1).to.xy,end],{off:t.legs.at(-1)}));return s;}
-const underground=l=>l?.kind==='rail'&&(city==='tp'||/station/i.test((l.from?.name||'')+(l.to?.name||''))||/^BART/.test(l.name));
+const underground=l=>l?.kind==='rail'&&(city==='tp'||/station/i.test((l.from?.name||'')+(l.to?.name||''))||/^BART/.test(l.name))&&!/^Caltrain/.test(l.name);
 // Walks to and from stations use the street exit that makes the shortest walk.
 async function realWalk(c,x){
  if(cities[c].net){if(x.taxi)return null;const [a,b]=[x.points[0],x.points.at(-1)];if(meters(a,b)<20||!inside(a,'tp')||!inside(b,'tp'))return null;const w=await walkPath('tp',a,b);return w&&{...w,out:null,into:null,exits:[]};}
@@ -670,7 +672,7 @@ function drawRoutes(){
   if(!list.some(t=>!t.walkOnly))for(const t of result.untimed)out.push(el('div','option plain',el('span','option-head',strip(t),el('small','',t.tooSoon?'Leaving too soon to catch':'No time available')),el('span','option-sub',el('span','','From '+t.legs[0].from.name+' to '+t.legs.at(-1).to.name))));
   if(result.wide)out.push(credit());
   if(net()){out.push(credit());if(taiwanTrip())out.push(link('HSR timetable and tickets','https://en.thsrc.com.tw/','second wide'));out.push(link('Compare in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+to.xy.map(v=>v.toFixed(6)).join('%2C')+(from?'&origin='+from.xy.map(v=>v.toFixed(6)).join('%2C'):''),'second wide'));}
-  else out.push(note(city==='sf'?'Muni and BART times are from the published timetable, from 511.org. Walking times are estimates.':'“Live” uses Taipei’s bus predictions; MRT times are from the timetable. Ride and walking times are estimates.'+(list.some(t=>t.bike)?' Bike and dock counts are live from YouBike.':'')));
+  else if(!result.wide)out.push(note(city==='sf'?'Muni, BART and Caltrain times are from the published timetable. Walking times are estimates.':'“Live” uses Taipei’s bus predictions; MRT times are from the timetable. Ride and walking times are estimates.'+(list.some(t=>t.bike)?' Bike and dock counts are live from YouBike.':'')));
  }
  fill(...out);
 }
@@ -815,7 +817,7 @@ function enterTrip(){if(result&&trip&&to)map.setFocus([]);map.setPin(to.xy);map.
 const racksOf=t=>t.legs.filter(l=>l.kind==='bike').flatMap(l=>[l.from.id,l.to.id]);
 const freshRacks=()=>{const ids=racksOf(trip);if(bikes.isOld(ids))bikes.refresh(ids).then(()=>{if(screen==='trip'&&trip?.bike)drawTrip();}).catch(()=>{});};
 const rackTag=(id,need)=>{const x=bikes.current(id),n=need==='docks'?x?.docks:x?.bikes;return x?el('span','rack'+(n<3?' low':''),rack(id,need)):null;};
-async function loadLater(){const l=trip.legs[0],k=signature(trip);later={key:k,times:[]};if(!l||l.live||l.every||trip.bike||net())return;try{const all=await cities[city].locations(),want=l.kind==='rail'&&city==='tp'?'MRT':l.name.startsWith('BART')?'BART':city==='sf'?'Muni':'Bus';const st=all.filter(s=>s.mode===want&&s.name===l.from.name).sort((a,b)=>meters(a.xy,l.from.xy)-meters(b.xy,l.from.xy))[0];if(!st)return;const b=await cities[city].engine.board(st);later={key:k,times:[...new Set(b.filter(d=>d.name===l.name&&d.toward===l.toward&&d.time>l.depart+30000).map(d=>d.time))].slice(0,3)};if(screen==='trip'&&later.times.length)drawTrip();}catch{}}
+async function loadLater(){const l=trip.legs[0],k=signature(trip);later={key:k,times:[]};if(!l||l.live||l.every||trip.bike||net())return;try{const all=await cities[city].locations(),want=l.kind==='rail'&&city==='tp'?'MRT':l.name.startsWith('BART')?'BART':l.name.startsWith('Caltrain')?'Caltrain':city==='sf'?'Muni':'Bus';const st=all.filter(s=>s.mode===want&&s.name===l.from.name).sort((a,b)=>meters(a.xy,l.from.xy)-meters(b.xy,l.from.xy))[0];if(!st)return;const b=await cities[city].engine.board(st);later={key:k,times:[...new Set(b.filter(d=>d.name===l.name&&d.toward===l.toward&&d.time>l.depart+30000).map(d=>d.time))].slice(0,3)};if(screen==='trip'&&later.times.length)drawTrip();}catch{}}
 function drawTrip(gone=false){
  const t=slide(trip),open=new Set([...$('body').querySelectorAll('details[open]')].map(d=>d.dataset.k));
  $('top').replaceChildren(header(mins(duration(t))+' to '+to.label,(t.bike&&t.legs.find(l=>l.kind!=='bike').depart<Date.now()?'Planned arrival ':'Arrive about ')+clock(t.arrive)));
@@ -1019,6 +1021,7 @@ function drawGuide(){
 // ---------- stops and pins ----------
 function tapMap(stop,xy,onMe){if(['pick','routes','trip','guide','ride','line'].includes(screen))return;if(onMe&&here()){if(screen!=='near')go('near');return;}if(stop){openStop({name:stop.name,xy:stop.xy,kind:stop.rail?'rail':'bus'});return;}if(!map.covers(xy)||!inside(xy,city))return;openPlace({name:'Dropped pin',label:'Dropped pin',xy});}
 function openPlace(p){const again=screen==='place';place=p;if(again)enterPlace();else go('place');}
+const railMode=s=>s.mode==='MRT'||s.mode==='BART'||s.mode==='Caltrain';
 const openStop=s=>openPlace({...s,label:s.name,stop:true});
 const compass={N:'Northbound',E:'Eastbound',S:'Southbound',W:'Westbound',NE:'Northeastbound',NW:'Northwestbound',SE:'Southeastbound',SW:'Southwestbound'};
 function enterPlace(){
@@ -1040,8 +1043,9 @@ async function fillPlace(p,list){
   const special=await cities[c].engine.stopInfo?.(p);if(!ok())return;
   if(special){list.replaceChildren(...(special.loop?loopStop(special):special.rail?[el('h2','','Las Vegas Monorail'),note(special.where+(special.open?.open?', until '+clock(special.open.until)+'.':'. Closed right now, opens at '+clock(special.open?.from)+'.')),note('$6.25 a ride at the station, less online.'),link('Tickets and hours','https://www.lvmonorail.com/')]:shuttleStop(special)));return;}
   if(cities[c].net){const got=await cities[c].engine.nearbyLines(p.xy);if(!ok())return;const mine=got.rows.filter(r=>r.stop===p.name&&meters(r.xy,p.xy)<60);list.replaceChildren(el('h2','','Departures'),...mine.map(nearRow),...(mine.length?[]:[note('Nothing is due to leave here soon.')]),credit());return;}
-  const all=await cities[c].locations(),simple=p.name.toLowerCase(),points=all.filter(s=>s.name.toLowerCase()===simple&&meters(s.xy,p.xy)<(s.mode==='MRT'||s.mode==='BART'?170:380)&&((s.mode==='MRT'||s.mode==='BART')===(p.kind==='rail')||c==='sf')).sort((a,b)=>meters(a.xy,p.xy)-meters(b.xy,p.xy));
-  const rail=points.filter(s=>s.mode==='MRT'||s.mode==='BART').slice(0,1),groups=[...rail,...points.filter(s=>s.mode==='Bus'||s.mode==='Muni').slice(0,6)],nodes=[];
+  if(c==='sf'){const got=await bay.nearbyLines(p.xy);if(!ok())return;const mine=got.online?got.rows.filter(r=>p.kind==='rail'?r.kind==='rail'&&meters(r.xy,p.xy)<220:meters(r.xy,p.xy)<45):[];if(mine.length){list.replaceChildren(el('h2','','Departures'),...mine.map(nearRow),credit());return;}}
+  const all=await cities[c].locations(),simple=p.name.toLowerCase(),points=all.filter(s=>s.name.toLowerCase()===simple&&meters(s.xy,p.xy)<(railMode(s)?170:380)&&(railMode(s)===(p.kind==='rail')||c==='sf')).sort((a,b)=>meters(a.xy,p.xy)-meters(b.xy,p.xy));
+  const rail=points.filter(railMode).slice(0,1),groups=[...rail,...points.filter(s=>s.mode==='Bus'||s.mode==='Muni').slice(0,6)],nodes=[];
   const boards=await Promise.all(groups.map(s=>cities[c].engine.board(s).catch(()=>null)));if(!ok())return;
   groups.forEach((s,i)=>{nodes.push(el('h2','',compass[s.bearing]||(s.mode==='Bus'||s.mode==='Muni'?(groups.length>1?'Stop '+(s.id||i+1):'Departures'):'Departures')));
    const by=new Map();for(const d of boards[i]||[]){const k=d.name+'|'+d.toward;if(!by.has(k))by.set(k,{...d,times:[]});by.get(k).times.push(d.time);}
@@ -1072,7 +1076,7 @@ function openMenu(){
  const m=$('menu'),shut=()=>m.close(),x=button('round',shut,icon('close'));x.setAttribute('aria-label','Close');
  const list=el('div','cities');for(const [k,c] of Object.entries(cities)){const b=button('row',()=>{shut();cityChosen=true;worldwide=k==='w';if(k!==city){pauseFollow(true);setCity(k);}},el('span','row-text',el('strong','',c.name),el('small','',k==='w'?'Trips anywhere, from Transitous':k==='lv'?'Buses, Monorail'+(ces.on(Date.now())?' and CES shuttles':''):k==='la'?'Santa Barbara to Orange County':k==='tc'?'Map only':k==='tp'?'Live buses and MRT timetable':'Muni and BART timetable')));b.setAttribute('aria-pressed',String(k===city));list.append(b);}
  const train=city==='sf'?[link('Caltrain','https://www.caltrain.com/')]:[link('Taiwan Railway (TRA)','https://www.railway.gov.tw/tra-tip-web/tip?lang=EN_US'),link('High Speed Rail','https://en.thsrc.com.tw/')];
- const src=city==='sf'?[link('511.org','https://www.511.org/'),link('DataSF addresses','https://data.sf.gov/Geographic-Locations-and-Boundaries/San-Francisco-Addresses-Enterprise-Addressing-Syst/3mea-di5p'),link('DataSF streets','https://data.sf.gov/Geographic-Locations-and-Boundaries/Streets-Active-and-Retired/3psu-pn9h')]:city==='lv'?[link('CES transportation',ces.TRANSPORT),link('Las Vegas Monorail','https://www.lvmonorail.com/')]:net()?[]:city==='tp'?[link('Taipei open data','https://data.taipei/'),link('Taipei city buses','https://data.taipei/dataset/detail?id=62bc76da-6e6b-46ee-8976-c1945092d504'),link('Taipei district boundaries','https://uptilev.gov.taipei/arcgis/rest/services/UrbanPlan2/UrbanPlan2/MapServer/3')]:[link('Taichung buses','https://citybus.taichung.gov.tw/cms/en/')];
+ const src=city==='sf'?[link('511.org','https://www.511.org/'),link('Caltrain','https://www.caltrain.com/'),link('Transitous and its sources','https://transitous.org/sources/'),link('DataSF addresses','https://data.sf.gov/Geographic-Locations-and-Boundaries/San-Francisco-Addresses-Enterprise-Addressing-Syst/3mea-di5p'),link('DataSF streets','https://data.sf.gov/Geographic-Locations-and-Boundaries/Streets-Active-and-Retired/3psu-pn9h')]:city==='lv'?[link('CES transportation',ces.TRANSPORT),link('Las Vegas Monorail','https://www.lvmonorail.com/')]:net()?[]:city==='tp'?[link('Taipei open data','https://data.taipei/'),link('Taipei city buses','https://data.taipei/dataset/detail?id=62bc76da-6e6b-46ee-8976-c1945092d504'),link('Taipei district boundaries','https://uptilev.gov.taipei/arcgis/rest/services/UrbanPlan2/UrbanPlan2/MapServer/3')]:[link('Taichung buses','https://citybus.taichung.gov.tw/cms/en/')];
  const tongues=el('div','tongues');for(const [k,name] of Object.entries(languages)){const b=asIs(button('chip',()=>{if(k!==lang)setLanguage(k);},name));b.lang=k;b.setAttribute('aria-pressed',String(k===lang));tongues.append(b);}
  m.replaceChildren(...[el('div','bar',el('div','bar-text',el('strong','','City')),x),list,el('h2','','Language'),tongues,...(lang==='en'?[]:[note('Company, booth, event, dish and most street names stay in their original language.')]),ces.on(Date.now())?button('second wide',openCes,icon('ces'),'CES® 2027 guide'):null,...(net()?[]:[el('h2','','Trains this app doesn’t plan'),el('div','links',...train)]),el('h2','','Data sources'),el('div','links',...src,link('Transitous (worldwide trips)','https://transitous.org/sources/'),link('High-speed rail times: MOTC TDX','https://tdx.transportdata.tw/'),link('City names: GeoNames (CC BY 4.0)','https://www.geonames.org/'),link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'),link('OpenMapTiles','https://www.openmaptiles.org/'),link('OpenFreeMap','https://openfreemap.org/'),link('Overture Maps places','https://overturemaps.org/'),link('ODbL license','https://opendatacommons.org/licenses/odbl/1-0/')),el('h2','','About'),el('div','links',link('Source code and contact','https://github.com/sungmbh/next-stop'),link('Support Transitous','https://transitous.org/donate/')),note('Your saved places and recent places stay on this phone. For trips in Las Vegas, Los Angeles and worldwide, your start and destination are sent to Transitous, and so are address searches there. In Taipei and San Francisco, that only happens for driving, cycling, long walks and when the built-in timetables have no route. The list of lines near you uses it too, except in Taipei and San Francisco.'),note('For places outside the five cities, the app downloads the lists for the area you’re in or search in from its own site.'),note('App version '+(new URL(import.meta.url).searchParams.get('v')||'')+'.')].filter(Boolean));
  m.onclick=e=>{if(e.target===m)shut();};if(!m.open)m.showModal();
