@@ -1,3 +1,4 @@
+import {oneWay,addReturns} from './both.mjs?v=1';
 import {addAirportRail} from './airport-mrt.mjs?v=1';
 // Taipei transit engine: data loading, stop search, routing and departures. No screen code here.
 let dataset=null,load=null;
@@ -287,9 +288,12 @@ export async function nearbyLines(xy){
   const leg=railLeg(g.rail,p,best.i,best.i+1),s=g.rail.stops[leg.from],times=departures(g.rail,leg,part,0).slice(0,3);if(!times.length)continue;
   const key=lineKey(p[0])+'|'+leg.end;const old=rows.get(key);if(old&&old.distance<=best.d)continue;
   rows.set(key,{...look(leg),toward:g.rail.stops[leg.end][0],stop:s[0],xy:s.slice(1,3),stopId:leg.from,distance:best.d,ref:{rail:true,line:n,from:best.i},times:times.map(x=>now.getTime()+x*60000),live:false});}
- if(live)for(const [n,path] of g.bus.paths.entries()){const [id,label,toward,seq]=path;for(const [at,raw] of seq.slice(0,-1).entries()){const sid=String(raw),d=near.get(sid);if(d===undefined)continue;const next=busesAt(g.bus,live,path,at);if(!next.length||next[0].s>3600)continue;
-  const key=label+'|'+toward,old=rows.get(key),s=g.bus.stops[sid];if(old&&old.distance<=d)continue;
-  rows.set(key,{kind:'bus',name:label,color:'#22443a',dark:false,toward,stop:s[0],xy:s.slice(1,3),distance:d,ref:{rail:false,line:n,from:at},times:next.slice(0,3).map(b=>now.getTime()+b.s*1000),live:true});}}
+ const buses=(near,into)=>{for(const [n,path] of g.bus.paths.entries()){const [id,label,toward,seq]=path;for(const [at,raw] of seq.slice(0,-1).entries()){const sid=String(raw),d=near.get(sid);if(d===undefined)continue;const next=busesAt(g.bus,live,path,at);if(!next.length||next[0].s>3600)continue;
+  const key=label+'|'+toward,old=into.get(key),s=g.bus.stops[sid];if(old&&old.distance<=d)continue;
+  into.set(key,{kind:'bus',name:label,color:'#22443a',dark:false,toward,stop:s[0],xy:s.slice(1,3),distance:d,ref:{rail:false,line:n,from:at},times:next.slice(0,3).map(b=>now.getTime()+b.s*1000),live:true});}}};
+ if(live){buses(near,rows);
+  // A line seen one way only: its way back may stop a bit farther off.
+  const found=[...rows.values()];if(oneWay(found).size){const wide=new Map();buses(nearby(g.bus.stops,xy,900),wide);for(const r of addReturns(found,[...wide.values()]).slice(found.length))rows.set(r.name+'|'+r.toward,r);}}
  return {rows:[...rows.values()].sort((a,b)=>a.distance-b.distance||a.times[0]-b.times[0]),note:live?'':'Live bus times aren’t coming through right now. MRT times are from the timetable.'};
 }
 // Where a line near you goes: the stops still ahead, and the road or track in between.

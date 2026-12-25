@@ -1,30 +1,30 @@
 import {latestPlan} from './arrive.mjs?v=1';
-import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=50';
+import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=52';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=50';
-import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=50';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=52';
+import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=52';
 import * as gcal from './calendar.mjs?v=31';
-import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=51';
-import * as area from './area.mjs?v=51';
+import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=52';
+import * as area from './area.mjs?v=52';
 import {findCities,loadWorld} from './world.mjs?v=20';
-import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=50';
+import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=52';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=50';
-import * as tp from './tp.mjs?v=50';
-import * as globe from './globe.mjs?v=50';
-import {street} from './street.mjs?v=50';
-import * as bikes from './bikes.mjs?v=50';
-import {mixed,worthIt} from './mix.mjs?v=50';
+import {createMap} from './map.mjs?v=52';
+import * as tp from './tp.mjs?v=52';
+import * as globe from './globe.mjs?v=52';
+import {street} from './street.mjs?v=52';
+import * as bikes from './bikes.mjs?v=52';
+import {mixed,worthIt} from './mix.mjs?v=52';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=36';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=50';
-import * as sf from './sf.mjs?v=50';
-import * as bay from './bay.mjs?v=2';
-import * as la from './la.mjs?v=2';
-import * as vegas from './vegas.mjs?v=50';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=52';
+import * as sf from './sf.mjs?v=52';
+import * as bay from './bay.mjs?v=3';
+import * as la from './la.mjs?v=3';
+import * as vegas from './vegas.mjs?v=52';
 import * as ces from './ces.mjs?v=31';
 import * as cesData from './cesdata.mjs?v=35';
-import {cesGuide,mark} from './cesguide.mjs?v=50';
+import {cesGuide,mark} from './cesguide.mjs?v=52';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -325,9 +325,9 @@ function drawHome(){
   list.append(el('div','head-row',el('h2','','Leaving near you'),near?.rows.length?button('text',()=>go('near'),'All lines'):null));
   if(here().acc>150)list.append(note('Your location is approximate (within about '+Math.round(here().acc)+' m).'));
   if(near){const rows=near.rows.map(r=>({...r,times:r.times.filter(t=>t>Date.now()-30000)})).filter(r=>r.times.length||r.every&&r.until>Date.now());
-   for(const r of rows.slice(0,nearAll?60:12))list.append(nearRow(r));
+   const groups=byLine(rows),shown=nearAll?groups:groups.slice(0,HOME_LINES);for(const g of shown)list.append(lineBlock(g));
    if(!rows.length)list.append(note('Nothing is due to leave near you soon.'));
-   if(rows.length>12&&!nearAll)list.append(button('text',()=>{nearAll=true;drawHome();},'Show '+(rows.length-12)+' more'));
+   if(groups.length>shown.length&&!nearAll)list.append(button('text',()=>{nearAll=true;drawHome();},'Show '+(groups.length-shown.length)+' more lines'));
    if(near.note)list.append(note(near.note));if(net()||near.online)list.append(credit());else if(city==='sf')list.append(note('Times are from the published timetable.'+endsSoon));
   }else if(nearError)list.append(note('Departures couldn’t load.'),button('text',loadNear,'Try again'));else list.append(skeleton());
  }
@@ -347,6 +347,10 @@ const lineTime=r=>{const [first,...later]=r.times;return r.every?el('span','dep-
 const stopOf=r=>({name:r.stop,xy:r.xy,stopId:r.stopId,kind:r.kind});
 // Tapping a line shows where it goes. Lines without a list of stops open the stop instead.
 const openLine=r=>{if(!r.ref){openStop(stopOf(r));return;}line={...r,city};go('line');};
+// Lines in the order their nearest departure came, each with all its directions together.
+const HOME_LINES=8;
+function byLine(rows){const lines=new Map();for(const r of rows){const k=r.kind+r.name;if(!lines.has(k))lines.set(k,[]);lines.get(k).push(r);}return [...lines.values()];}
+function lineBlock(g){return el('section','near-line',lineChip(g[0]),...[...g].sort((a,b)=>a.distance-b.distance).map(r=>button('dep',()=>openLine(r),el('span','dep-main',el('strong','','to '+(r.toward||'end of line')),el('small','',r.stop+' · '+walkText(r.distance))),lineTime(r))));}
 function nearRow(r){
  const b=button('dep',()=>openLine(r),el('span','dep-main',lineChip(r),el('strong','','to '+(r.toward||'end of line')),el('small','',r.stop+' · '+Math.max(1,Math.ceil(r.distance*1.24/74))+' min walk')),lineTime(r));return b;}
 const walkText=m=>m<40?'You’re here':Math.max(1,Math.ceil(m*1.24/74))+' min walk';
@@ -371,13 +375,12 @@ function drawNear(){
  const own=!cities[city].engine?[note('Taichung’s city buses aren’t in this app yet, so only trains are listed.'),link('Taichung buses','https://citybus.taichung.gov.tw/cms/en/')]:[];
  if(!here()){fill(el('div','ask',el('p','',geoState==='finding'?'Finding your location…':geoMessage()),geoState==='denied'||geoState==='finding'?null:button('primary',locate,'Use my location')));return;}
  if(!near){fill(...(nearError?[note('Departures couldn’t load.'),button('text',loadNear,'Try again')]:[skeleton()]),...own);return;}
- const now=Date.now(),all=near.rows.map(r=>({...r,times:r.times.filter(t=>t>now-30000)})).filter(r=>r.times.length||r.every&&r.until>now),kinds=new Set(all.map(r=>r.kind)),kind=kinds.has(nearKind)?nearKind:'all',lines=new Map();
- for(const r of all){if(kind!=='all'&&r.kind!==kind)continue;const k=r.kind+r.name;if(!lines.has(k))lines.set(k,[]);lines.get(k).push(r);}
- const groups=[...lines.values()],first=g=>Math.min(...g.map(r=>r.every?now+60000*(parseInt(r.every)||8)/2:r.times[0])),away=g=>Math.min(...g.map(r=>r.distance));groups.sort((a,b)=>nearSort==='soon'?first(a)-first(b):Math.round(away(a)/60)-Math.round(away(b)/60)||first(a)-first(b));
+ const now=Date.now(),all=near.rows.map(r=>({...r,times:r.times.filter(t=>t>now-30000)})).filter(r=>r.times.length||r.every&&r.until>now),kinds=new Set(all.map(r=>r.kind)),kind=kinds.has(nearKind)?nearKind:'all';
+ const groups=byLine(all.filter(r=>kind==='all'||r.kind===kind)),first=g=>Math.min(...g.map(r=>r.every?now+60000*(parseInt(r.every)||8)/2:r.times[0])),away=g=>Math.min(...g.map(r=>r.distance));groups.sort((a,b)=>nearSort==='soon'?first(a)-first(b):Math.round(away(a)/60)-Math.round(away(b)/60)||first(a)-first(b));
  const chips=el('div','quick prefs'),chip=(on,fn,t)=>{const b=button('chip',()=>{fn();drawNear();},t);b.setAttribute('aria-pressed',String(on));chips.append(b);};
  chip(nearSort==='close',()=>{nearSort='close';},'Closest first');chip(nearSort==='soon',()=>{nearSort='soon';},'Leaving first');
  if(kinds.size>1){chip(kind==='bus',()=>{nearKind=kind==='bus'?'all':'bus';},'Bus');chip(kind==='rail',()=>{nearKind=kind==='rail'?'all':'rail';},cities[city].rail||'Rail');}
- fill(chips,...groups.map(g=>el('section','near-line',lineChip(g[0]),...g.sort((a,b)=>a.distance-b.distance).map(r=>button('dep',()=>openLine(r),el('span','dep-main',el('strong','','to '+(r.toward||'end of line')),el('small','',r.stop+' · '+walkText(r.distance))),lineTime(r))))),
+ fill(chips,...groups.map(lineBlock),
   ...(groups.length?[]:[note('Nothing is due to leave near you soon.')]),...(near.note?[note(near.note)]:[]),...own,...(net()||near.online||!cities[city].engine?[credit()]:[]),city==='sf'&&!near.online?note('Times are from the published timetable.'+endsSoon):null);
 }
 // One line: when it leaves, and every stop from yours to the end.
@@ -1046,7 +1049,7 @@ function enterPlace(){
 async function fillPlace(p,list){
  const job=++boardJob,c=city,ok=()=>job===boardJob&&place===p&&screen==='place'&&c===city;if(!list.childNodes.length)list.append(skeleton());
  try{
-  if(!p.stop){const got=await cities[c].engine.nearbyLines(p.xy);if(!ok())return;list.replaceChildren(el('h2','','Leaving near here'),...got.rows.slice(0,15).map(nearRow),...(got.rows.length?[]:[note('Nothing is due to leave near here soon.')]),...(got.note?[note(got.note)]:[]));return;}
+  if(!p.stop){const got=await cities[c].engine.nearbyLines(p.xy);if(!ok())return;list.replaceChildren(el('h2','','Leaving near here'),...byLine(got.rows).slice(0,HOME_LINES).map(lineBlock),...(got.rows.length?[]:[note('Nothing is due to leave near here soon.')]),...(got.note?[note(got.note)]:[]));return;}
   const special=await cities[c].engine.stopInfo?.(p);if(!ok())return;
   if(special){list.replaceChildren(...(special.loop?loopStop(special):special.rail?[el('h2','','Las Vegas Monorail'),note(special.where+(special.open?.open?', until '+clock(special.open.until)+'.':'. Closed right now, opens at '+clock(special.open?.from)+'.')),note('$6.25 a ride at the station, less online.'),link('Tickets and hours','https://www.lvmonorail.com/')]:shuttleStop(special)));return;}
   if(cities[c].net){const got=await cities[c].engine.nearbyLines(p.xy);if(!ok())return;const mine=got.rows.filter(r=>r.stop===p.name&&meters(r.xy,p.xy)<60);list.replaceChildren(el('h2','','Departures'),...mine.map(nearRow),...(mine.length?[]:[note('Nothing is due to leave here soon.')]),credit());return;}

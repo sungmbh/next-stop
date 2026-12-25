@@ -1,6 +1,6 @@
 // YouBike stations across Taiwan (from a list kept in the app) with the bikes and empty docks they have right now.
 // Counts come from YouBike's own service, which only gets the station numbers. If it fails, Taipei City's open data is the backup.
-import {metersApart as apart} from './walk.mjs?v=50';
+import {metersApart as apart} from './walk.mjs?v=52';
 const LIVE='https://apis.youbike.com.tw/tw2/parkingInfo',FEED='https://tcgbusfs.blob.core.windows.net/dotapp/youbike/v2/youbike_immediate.json',PAGE=20,OLD=60000;
 let places=null;const counts=new Map();
 const load=()=>places||=fetch('/poi-bikes.bin?v=1').then(r=>{if(!r.ok)throw Error('Stations unavailable');return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(d=>new Map(d.stations.map(([id,name,sign,la,lo])=>[id,{id,name,sign,xy:[la/1e5,lo/1e5]}]))).catch(e=>{places=null;throw e;});

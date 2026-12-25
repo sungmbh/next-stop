@@ -1,8 +1,9 @@
 // San Francisco Bay timetables: Muni, BART and Caltrain, routing and departures. No screen code here.
+import {oneWay,addReturns} from './both.mjs?v=1';
 import {optionsForSF} from './rank.mjs?v=13';
 import {sfRouteMode,sfLegType} from './entry.mjs?v=35';
 import {timetableFeed,serviceDays,runs} from './sf-schedule.mjs';
-import {unpack} from './tp.mjs?v=50';
+import {unpack} from './tp.mjs?v=52';
 let indexesJob,worker,serial=0;
 const pending=new Map();
 function planSF(indexes,when,origin,destination,modes){
@@ -53,13 +54,17 @@ function upcoming(index,wanted,now,horizon){
  return found;
 }
 export async function nearbyLines(xy){
+ const rows=await linesWithin(xy,0),all=oneWay(rows).size?addReturns(rows,await linesWithin(xy,400)):rows;
+ return {rows:all.sort((a,b)=>a.distance-b.distance||a.times[0]-b.times[0]),note:''};
+}
+async function linesWithin(xy,extra){
  const all=await indexes(),now=Math.floor(Date.now()/1000),rows=new Map();
- for(const {provider,index} of all){const max=provider==='SF'?500:1200,wanted=new Map(),info=new Map();
+ for(const {provider,index} of all){const max=(provider==='SF'?500:1200)+extra,wanted=new Map(),info=new Map();
   index.patterns.forEach(([route,,to,stops],pi)=>{let best=null;for(let i=0;i<stops.length-1;i++){if(!stops[i][1])continue;const s=index.stops[stops[i][0]];if(!s)continue;const d=meters(xy,s.slice(1,3));if(d<=max&&(!best||d<best.d))best={d,i,s};}if(best){wanted.set(pi,best.i);info.set(pi,{...best,route,to,pi,id:stops[best.i][0]});}});
   for(const [pi,times] of upcoming(index,wanted,now,5400)){const x=info.get(pi),[label,mode]=index.routes[x.route]||[x.route,3],key=provider+'|'+label.replace(/-[NSEW]$/,'')+'|'+x.to,old=rows.get(key),d=Math.round(x.d);
    if(old&&old.distance<d-1)continue;const merged=old&&Math.abs(old.distance-d)<=1?new Set([...old.all,...times]):times;
    rows.set(key,{...look(provider,label,mode),toward:x.to||'',stop:x.s[0],xy:x.s.slice(1,3),stopId:x.id,distance:d,ref:{provider,pattern:x.pi,from:x.i},all:merged,live:false});}}
- return {rows:[...rows.values()].map(({all,...x})=>({...x,times:[...all].sort((a,b)=>a-b).slice(0,3).map(t=>t*1000)})).sort((a,b)=>a.distance-b.distance||a.times[0]-b.times[0]),note:''};
+ return [...rows.values()].map(({all,...x})=>({...x,times:[...all].sort((a,b)=>a-b).slice(0,3).map(t=>t*1000)}));
 }
 // Where a line near you goes, with the times of the next one.
 export async function onward(r){
