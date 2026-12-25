@@ -235,7 +235,7 @@ const serves=(p,leg)=>{const q=p[3].map(String),b=q.lastIndexOf(String(leg.to));
 // The road or track a line really follows, one piece per pair of stops. Where it isn't known the piece is straight.
 let paths=null;
 const loadPaths=()=>paths||=fetch('/poi-paths-tp.bin?v=1').then(r=>{if(!r.ok)throw Error();return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).catch(e=>{paths=null;throw e;});
-function unpack(t){const out=[];let i=0,a=0,b=0;const next=()=>{let shift=0,n=0,c;do{c=t.charCodeAt(i++)-63;n|=(c&31)<<shift;shift+=5;}while(c>=32);return n&1?~(n>>1):n>>1;};while(i<t.length){a+=next();b+=next();out.push([a/1e5,b/1e5]);}return out;}
+export function unpack(t){const out=[];let i=0,a=0,b=0;const next=()=>{let shift=0,n=0,c;do{c=t.charCodeAt(i++)-63;n|=(c&31)<<shift;shift+=5;}while(c>=32);return n&1?~(n>>1):n>>1;};while(i<t.length){a+=next();b+=next();out.push([a/1e5,b/1e5]);}return out;}
 export async function traced(leg){
  const w=leg.way;if(!w)return null;const d=await loadPaths(),refs=d[w.rail?'rail':'bus'][w.line];if(!refs)return null;const out=[];
  for(let i=w.from;i<w.to;i++){const t=d.shapes[refs[i]];out.push(...(t?unpack(t):[leg.stops[i-w.from].xy,leg.stops[i-w.from+1].xy]));}return out.length>1?out:null;

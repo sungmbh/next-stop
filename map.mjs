@@ -1,5 +1,5 @@
-import {tidy} from './places.mjs?v=46';
-import {tr} from './i18n.mjs?v=46';
+import {tidy} from './places.mjs?v=47';
+import {tr} from './i18n.mjs?v=47';
 // Full-screen street map drawn on a canvas. It knows about stops, pins and routes, not about screens.
 const deg=Math.PI/180,E=100000;
 const files={sf:'poi-map-sf.bin',tp:'tpe-map.bin',tc:'tc-map.bin',lv:'poi-map-lv.bin',la:'poi-map-la.bin'},smallest={w:.00002,la:.0012,sf:.002};
@@ -44,7 +44,16 @@ export function createMap(canvas,{onTap,onMove}){
  function soon(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
  function dot(c,xy,r,fill,ring,w=2){const [x,y]=toScreen(...xy);c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=fill;c.fill();if(ring){c.strokeStyle=ring;c.lineWidth=w;c.stroke();}return [x,y];}
  // Train lines that share a track are drawn side by side.
- function drawLines(c){const w=scale<.05?2.5:scale<.2?3.5:5;for(const s of lines){const [x,y]=toScreen(...s.a),[u,v]=toScreen(...s.b);if(Math.max(x,u)<-20||Math.min(x,u)>canvas.clientWidth+20||Math.max(y,v)<-20||Math.min(y,v)>canvas.clientHeight+20)continue;const d=Math.hypot(u-x,v-y)||1,o=s.shift*(w+.5),nx=-(v-y)/d*o,ny=(u-x)/d*o;c.beginPath();c.moveTo(x+nx,y+ny);c.lineTo(u+nx,v+ny);c.strokeStyle='#fff';c.lineWidth=w+2;c.stroke();c.strokeStyle=s.color;c.lineWidth=w;c.stroke();}}
+ function drawLines(c){
+  const w=scale<.05?2.5:scale<.2?3.5:5,[n,west]=toPoint(-20,-20),[south,e]=toPoint(canvas.clientWidth+20,canvas.clientHeight+20),drawn=[];
+  for(const s of lines){
+   const b=s.box||=boxOf(s.points||[s.a,s.b]);if(b[2]<west||b[0]>e||b[3]<south||b[1]>n)continue;
+   const q=[];for(const xy of s.points||[s.a,s.b]){const p=toScreen(...xy),l=q.at(-1);if(!l||Math.abs(p[0]-l[0])+Math.abs(p[1]-l[1])>1.5)q.push(p);}
+   if(q.length<2)continue;const o=s.shift*(w+.5);
+   drawn.push([s.color,o?q.map((p,i)=>{const a=q[i-1]||p,z=q[i+1]||p,d=Math.hypot(z[0]-a[0],z[1]-a[1])||1;return [p[0]-(z[1]-a[1])/d*o,p[1]+(z[0]-a[0])/d*o];}):q]);
+  }
+  for(const under of [true,false])for(const [color,q] of drawn){c.beginPath();q.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.strokeStyle=under?'#fff':color;c.lineWidth=under?w+2:w;c.stroke();}
+ }
  function box(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
  function busSign(c,x,y,r,strong,sign){const ink=sign?'#3a35c9':strong?'#07533f':'#4f7f70';box(c,x-r,y-r,r*2,r*2,r*.45);c.fillStyle=ink;c.fill();c.strokeStyle='#fff';c.lineWidth=strong?2.5:1.5;c.stroke();const k=r*.5;c.fillStyle='#fff';box(c,x-k,y-k*1.15,k*2,k*1.9,k*.35);c.fill();c.fillStyle=ink;c.fillRect(x-k*.7,y-k*.8,k*1.4,k*.7);c.fillStyle='#fff';c.fillRect(x-k*.75,y+k*.7,k*.45,k*.45);c.fillRect(x+k*.3,y+k*.7,k*.45,k*.45);}
  function station(c,x,y,r,colors){c.beginPath();c.arc(x,y,r,0,7);c.fillStyle='#fff';c.fill();c.lineWidth=r*.5;colors.forEach((k,i)=>{c.beginPath();c.arc(x,y,r,i/colors.length*2*Math.PI-Math.PI/2,(i+1)/colors.length*2*Math.PI-Math.PI/2);c.strokeStyle=k;c.stroke();});}
