@@ -57,6 +57,17 @@ export async function onward(r){
  for(const [pi,service,,begin,off] of Object.values(index.tripIndex)){if(pi!==pattern||!Number.isFinite(off?.[2*from+1]))continue;for(const day of serviceDays(first)){const base=day.base+begin;if(base+off[2*from+1]===first&&runs(index,service,day)){run=k=>base+off[2*k];break;}}if(run)break;}
  return {stops:seq.slice(from).map(([id],k)=>{const s=index.stops[id],t=k?run?.(from+k):first;return {name:s[0],xy:s.slice(1,3),at:Number.isFinite(t)?t*1000:null};}),line:null};
 }
+// The next departures from the stop where a ride starts: this line first, then others that go to the same stop.
+export async function later(l,after){
+ const all=await indexes(),start=Math.floor(after/1000),bart=l.name.startsWith('BART '),{provider,index}=all.find(x=>x.provider===(bart?'BA':'SF')),lines=new Map(),days=serviceDays(start);
+ const same=(s,p)=>s&&(meters(s.slice(1,3),p.xy)<25||s[0]===p.name&&meters(s.slice(1,3),p.xy)<170),rides=new Map();
+ index.patterns.forEach(([,,,seq],pi)=>{let i=-1;for(let k=0;k<seq.length;k++){const s=index.stops[seq[k][0]];if(seq[k][1]&&same(s,l.from))i=k;else if(i>=0&&same(s,l.to)){rides.set(pi,[i,k]);break;}}});
+ for(const [pi,service,,begin,off] of Object.values(index.tripIndex)){const r=rides.get(pi);if(!r||!Number.isFinite(begin)||!Number.isFinite(off?.[2*r[0]+1]))continue;
+  for(const day of days){const at=day.base+begin+off[2*r[0]+1],end=off[2*r[1]];if(at<start||at>start+64800||!runs(index,service,day))continue;
+   const [route,,to]=index.patterns[pi],[label,mode]=index.routes[route]||[route,3],v=look(provider,label,mode);if(!lines.has(v.name))lines.set(v.name,{...v,times:new Map()});lines.get(v.name).times.set(at+'|'+to,{at:at*1000,arrive:Number.isFinite(end)?(day.base+begin+end)*1000:null,toward:to||'',live:false});}}
+ const rows=[...lines.values()].map(x=>({...x,times:[...x.times.values()].sort((a,b)=>a.at-b.at)}));
+ return {times:rows.find(x=>x.name===l.name)?.times||[],others:rows.filter(x=>x.name!==l.name),source:'timetable'};
+}
 export async function board(st){
  const all=await indexes(),now=Math.floor(Date.now()/1000),holder=all.find(x=>x.provider===(st.mode==='BART'?'BA':'SF')),out=[];if(!holder)return out;const {index,provider}=holder,wanted=new Map();
  index.patterns.forEach(([,,,stops],pi)=>{const i=stops.findIndex(([id,on])=>{const x=index.stops[id];return on&&x&&(id===st.id||(st.mode==='BART'&&x[0]===st.name&&meters(x.slice(1,3),st.xy)<170));});if(i>=0&&i<stops.length-1)wanted.set(pi,i);});

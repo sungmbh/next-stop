@@ -1,9 +1,9 @@
 // Named places all over the world, searched on the phone. They come in thousands of small files, one per area,
 // so only the ones around you, or around the city you name, are loaded. What you type stays on the phone.
-import {openPlaces,searchPlaces,apart} from './venues.mjs?v=44';
+import {openPlaces,searchPlaces,apart} from './venues.mjs?v=45';
 import {findCities} from './world.mjs?v=20';
-import {rankWaypoints,nameMatch,key} from './waypoints.mjs?v=44';
-import {findHoods} from './hoods.mjs?v=44';
+import {rankWaypoints,nameMatch,key} from './waypoints.mjs?v=45';
+import {findHoods,nextDoor} from './hoods.mjs?v=45';
 const unzip=async u=>{const r=await fetch(u);if(!r.ok||!r.body)throw Error('Places '+r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();};
 let index=null;
 // Where each file is. "first" has places people travel to. "more" has shops, services and offices.
@@ -47,13 +47,15 @@ export function cityHits(named,spot,text,others=[]){
 export async function inHoods(text,at,{far=false,named=null,look=null,allow=()=>true}={}){
  const inTown=named?(await findHoods(named.rest,named.town.xy,false)).map(h=>({...h,score:h.score+6,town:true})):[],all=[...inTown,...await findHoods(text,at,far)].filter(h=>allow(h.hood.xy)).sort((a,b)=>b.score-a.score);
  let whole=all.filter(h=>!h.part);const tried=(whole.length?whole:all.slice(0,1)).slice(0,far?2:3);
- const search=look||(async(rest,xy)=>{const s=around(xy,700);await s.all.catch(()=>{});return searchPlaces(s.list.map(f=>f.places).filter(Boolean),rest,xy);});
+ const latin=/[A-Za-z]/.test(text),called=h=>latin?h.name.split('|').pop():h.name.split('|')[0],search=look||(async(rest,xy)=>{const s=around(xy,700);await s.all.catch(()=>{});return searchPlaces(s.list.map(f=>f.places).filter(Boolean),rest,xy);});
  const got=await Promise.all(tried.map(async h=>{
   const reach=Math.max(h.hood.km*1000,400)+300,all=(await search(h.rest,h.hood.xy).catch(()=>null)||[]).filter(p=>p.match<=1.6&&p.type!=='address'),within=m=>all.filter(p=>apart(p.xy,h.hood.xy)<=m);
   // Sizes aren't exact, so just outside is fine when there's none inside.
   let list=within(reach),out=0;if(!list.length){list=within(reach*1.6);out=3;}if(!list.length)return null;
-  const best=Math.min(...list.map(p=>p.match+(p.loose?.8:0))),name=/[A-Za-z]/.test(text)?h.hood.name.split('|').pop():h.hood.name.split('|')[0];
-  return {score:h.score-best*3-out,rest:h.rest,last:h.last,near:!h.far&&!h.town,list:list.slice(0,6).map(p=>({...p,sub:[p.sub,p.sub?.includes(name)?'':name].filter(Boolean).join(' · ')}))};
+  // One branch may be on file as "Pret", the rest as "Pret A Manger". They're the same chain, so only the spot counts.
+  const exact=new Set(list.filter(p=>p.match===0).map(p=>key(p.label))),door=await nextDoor(h.hood),best=Math.min(...list.map(p=>p.match+(p.loose?.8:0)));
+  list=list.map(p=>{const other=door(p.xy);return {p,other,cost:p.cost-(exact.has(key(p.label))?p.match*2.2:0)+(other?.7+reach*.00035:0)};}).sort((a,b)=>a.cost-b.cost);
+  return {score:h.score-best*3-out,rest:h.rest,last:h.last,near:!h.far&&!h.town,list:list.slice(0,6).map(({p,other})=>{const name=called(other||h.hood);return {...p,sub:[p.sub,p.sub?.includes(name)?'':name].filter(Boolean).join(' · ')};})};
  }));
  const good=got.filter(Boolean).sort((a,b)=>b.score-a.score);if(!good.length)return null;const list=[];
  good.forEach((g,i)=>{for(const p of g.list.slice(0,i?2:6))if(!list.some(o=>apart(o.xy,p.xy)<200&&key(o.label)===key(p.label)))list.push(p);});

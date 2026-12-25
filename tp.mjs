@@ -110,10 +110,10 @@ if(best){const key=label+'|'+toward;const other=routes.get(key);if(!other||best.
 return [...new Set([...routes.values(),...walking.values()])].sort((x,y)=>x.rank-y.rank);}
 function tpParts(date){const p=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Taipei',weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(date);const m=Object.fromEntries(p.map(x=>[x.type,x.value]));return {day:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].indexOf(m.weekday),minutes:+m.hour*60+ +m.minute+ +m.second/60};}
 const timeIndex=new WeakMap();
-function departures(graph,leg,part,earliest){
+function departures(graph,leg,part,earliest,most=120){
  let idx=timeIndex.get(graph);if(!idx){idx=new Map();for(const [key,times] of Object.entries(graph.times)){const i=key.lastIndexOf('|'),p=key.slice(0,i),flags=key.slice(i+1),old=idx.get(p)||[];old.push([flags,times]);idx.set(p,old);}timeIndex.set(graph,idx);}
  const rows=idx.get([leg.route,leg.dir,leg.from,leg.end].join('|'))||[], found=new Set();
- const origDay=part.day;for(const [flags,t] of rows)for(const off of [-1,0,1]){if(flags[(origDay+off+7)%7]!=='1')continue;for(const x of t){const minute=x+off*1440-part.minutes;if(minute>=earliest&&minute<=120)found.add(minute);}}
+ const origDay=part.day;for(const [flags,t] of rows)for(const off of [-1,0,1]){if(flags[(origDay+off+7)%7]!=='1')continue;for(const x of t){const minute=x+off*1440-part.minutes;if(minute>=earliest&&minute<=most)found.add(minute);}}
  return [...found].sort((a,b)=>a-b);
 }
 function shownTime(parts,delta){const t=(Math.round(parts.minutes+delta)+1440)%1440;return `${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;}
@@ -296,6 +296,22 @@ export async function nearbyLines(xy){
 export async function onward(r){
  const g=await graph(),{rail,line,from}=r.ref,data=rail?g.rail:g.bus,seq=data.paths[line][rail?2:3].map(String),stops=seq.slice(from).map((id,k)=>({name:data.stops[id][0],xy:data.stops[id].slice(1,3),at:rail?r.times[0]+railRide(g.rail,seq,from,from+k)*60000:null}));
  return {stops,line:await traced({way:{rail,line,from,to:seq.length-1},stops}).catch(()=>null)};
+}
+// The next departures from the stop where a ride starts: this line first, then others that go to the same stop.
+export async function later(l,after){
+ const g=await graph(),{rail,line,from,to}=l.way,data=rail?g.rail:g.bus,ids=data.paths[line][rail?2:3].map(String),a=ids[from],b=ids[to],lines=new Map();
+ const add=(v,toward,times)=>{if(!lines.has(v.name))lines.set(v.name,{...v,times:[]});lines.get(v.name).times.push(...times.map(x=>({...x,toward})));};
+ let live=null;
+ if(rail){
+  const name=id=>data.stops[id][0],same=(p,q)=>p===q||name(p)===name(q)&&distance(data.stops[p].slice(1,3),data.stops[q].slice(1,3))<250,now=new Date(after),part=tpParts(now);
+  for(const p of data.paths){const i=p[2].findIndex(id=>same(id,a)),j=p[2].findIndex((id,k)=>k>i&&same(id,b));if(i<0||j<0)continue;
+   const x=railLeg(data,p,i,j);add(look(x),name(x.end),departures(data,x,part,0,720).slice(0,14).map(t=>({at:now.getTime()+t*60000,arrive:now.getTime()+(t+x.ride)*60000,live:false})));}
+ }else{
+  live=await busLive().catch(()=>null);const now=Date.now();
+  if(live)for(const [p,i,,j] of rides(data,a,b))add({kind:'bus',name:p[1],color:'#22443a',dark:false},p[2],busesAt(data,live,p,i).filter(x=>now+x.s*1000>=after-20000).map(x=>({at:now+x.s*1000,arrive:now+x.s*1000+rideOf(data,live,p,i,j)*60000,live:true,est:x.est})));
+ }
+ const rows=[...lines.values()].filter(x=>x.times.length).map(x=>({...x,times:x.times.sort((p,q)=>p.at-q.at)}));
+ return {times:rows.find(x=>x.name===l.name)?.times||[],others:rows.filter(x=>x.name!==l.name),source:rail?'timetable':live?'live':'none'};
 }
 export async function board(st){
  const g=await graph(),now=new Date(),out=[];
