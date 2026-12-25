@@ -72,7 +72,7 @@ const branch=pin('Paul',[48.8606,2.3522]),others=[[48.87,2.30],[48.84,2.38],[48.
 assert.equal(rankWaypoints('Paul',[...others,pin('Paul',[48.87,2.30],{kind:'pin'}),branch],paris)[0],branch);
 assert.equal(rankWaypoints('Eiffel Tower',[stray],paris)[0],stray);
 // "Ichiran Shibuya": the neighborhood and the rest, with or without a space or a small word in between.
-const {cuts,bare}=await import('./hoods.mjs?v=46'),cut=(t,k,rest)=>assert(cuts(t).some(c=>c.k===k&&c.rest===rest),t);
+const {cuts,bare}=await import('./hoods.mjs?v=47'),cut=(t,k,rest)=>assert(cuts(t).some(c=>c.k===k&&c.rest===rest),t);
 cut('Ichiran Shibuya','shibuya','Ichiran');cut('coffee in Kreuzberg','kreuzberg','coffee');cut('一蘭渋谷店','渋谷','一蘭');cut('鼎泰豐 信義區','信義','鼎泰豐');cut('Starbucks Shibuya Station','shibuya','Starbucks');cut('tim ho wan mong kok','mong kok','tim ho wan');
 assert.equal(bare('Gangnam-gu'),'gangnam');assert.equal(bare('The Mission District'),'mission');assert.equal(bare("Da'an District"),'daan');
 for(const t of ['Xinyi Road','Shibuya Station','Starbucks','123 Main Street'])assert.equal(cuts(t).length,0,t);

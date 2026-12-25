@@ -1,27 +1,27 @@
-import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=46';
+import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=47';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=46';
-import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=46';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=47';
+import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=47';
 import * as gcal from './calendar.mjs?v=31';
-import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=46';
-import * as area from './area.mjs?v=46';
+import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=47';
+import * as area from './area.mjs?v=47';
 import {findCities,loadWorld} from './world.mjs?v=20';
-import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=46';
+import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=47';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=46';
-import * as tp from './tp.mjs?v=46';
-import * as globe from './globe.mjs?v=46';
-import {street} from './street.mjs?v=46';
-import * as bikes from './bikes.mjs?v=46';
-import {mixed,worthIt} from './mix.mjs?v=46';
+import {createMap} from './map.mjs?v=47';
+import * as tp from './tp.mjs?v=47';
+import * as globe from './globe.mjs?v=47';
+import {street} from './street.mjs?v=47';
+import * as bikes from './bikes.mjs?v=47';
+import {mixed,worthIt} from './mix.mjs?v=47';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=36';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=46';
-import * as sf from './sf.mjs?v=46';
-import * as vegas from './vegas.mjs?v=46';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=47';
+import * as sf from './sf.mjs?v=47';
+import * as vegas from './vegas.mjs?v=47';
 import * as ces from './ces.mjs?v=31';
 import * as cesData from './cesdata.mjs?v=35';
-import {cesGuide,mark} from './cesguide.mjs?v=46';
+import {cesGuide,mark} from './cesguide.mjs?v=47';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -619,7 +619,7 @@ async function realWalk(c,x){
 let previewed='';
 // Straight walking lines are swapped for street-following ones as soon as they're worked out.
 const walks=new Map();
-async function streetWalks(t){const c=city,s=shape(t),k=signature(t);await Promise.all([...s.filter(x=>x.leg).map(async x=>{x.points=await tp.traced(x.leg).catch(()=>null)||x.points;}),...s.filter(x=>x.walk&&!x.way).map(async x=>{const key=c+JSON.stringify([x.points[0],x.points.at(-1)].map(p=>p.map(v=>v.toFixed(5))));if(!walks.has(key)){if(walks.size>60)walks.clear();walks.set(key,await realWalk(c,x).catch(()=>null));}const w=walks.get(key);if(w){x.points=w.points;x.streets=w.streets;x.way=w;}})]);if(c!==city||previewed!==k||!['routes','trip'].includes(screen))return;map.setRoute(s);if(screen==='trip'&&trip&&signature(trip)===k){trip.drawn=s;drawTrip();}}
+async function streetWalks(t){const c=city,s=shape(t),k=signature(t);await Promise.all([...s.filter(x=>x.leg).map(async x=>{x.points=await (x.leg.way.ids?sf:tp).traced(x.leg).catch(()=>null)||x.points;}),...s.filter(x=>x.walk&&!x.way).map(async x=>{const key=c+JSON.stringify([x.points[0],x.points.at(-1)].map(p=>p.map(v=>v.toFixed(5))));if(!walks.has(key)){if(walks.size>60)walks.clear();walks.set(key,await realWalk(c,x).catch(()=>null));}const w=walks.get(key);if(w){x.points=w.points;x.streets=w.streets;x.way=w;}})]);if(c!==city||previewed!==k||!['routes','trip'].includes(screen))return;map.setRoute(s);if(screen==='trip'&&trip&&signature(trip)===k){trip.drawn=s;drawTrip();}}
 function preview(t){previewed=t?signature(t):'';if(t)streetWalks(t);if(!t){map.setRoute(null);return;}const s=t.drawn||shape(t);map.setRoute(s);if(follow==='off')map.fit(s.flatMap(x=>x.points));}
 const onTime=t=>{const at=to.event?.at;if(!at)return null;const m=Math.floor((at-t.arrive)/60000);return el('span',m<0?'tardy':'early',m<0?mins(-m)+' late':m<1?'Just on time':mins(m)+' early');};
 // The moment a clock time happens on a day in this city.
@@ -851,7 +851,8 @@ function openRide(i,replace=false){
 const railish=l=>l.kind==='rail';
 // The path a leg really drives, kept so it's worked out once.
 function trackOf(i){const l=trip.legs[i],seg=(trip.drawn||shape(trip)).filter(s=>!s.walk)[i],points=seg?.points||l.stops.map(s=>s.xy);if(l.track_?.of!==points)l.track_={of:points,...rides.track(points,l.stops)};return l.track_;}
-const reachOf=l=>l.every?350:l.way||l.line?75:170;
+// Close to the real path is a tighter test than close to a straight line between stops.
+const reachOf=l=>l.every?350:l.line||l.way&&(!l.way.ids||l.track_?.of.length>l.stops.length)?75:170;
 // Moving along the line faster than anyone walks, past the stop where you'd get on.
 function boarded(i){
  const h=here(),l=trip?.legs[i];if(!h||!l||l.kind==='bike'||l.stops.length<2||trip.auto?.has(i)||h.acc>65||Date.now()-h.at>15000)return false;

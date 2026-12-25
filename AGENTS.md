@@ -123,6 +123,10 @@ the small streets in squares of 0.1 degrees, loaded when you zoom in. The Bay Ar
 than the San Francisco screen, so Worldwide borrows it, and the other areas' maps, for trips
 there (`regions` in `map.mjs`).
 
+Line paths: `poi-paths-sf.bin` and `poi-paths-tp.bin` hold one encoded piece of track or street per
+pair of stops. `traced(leg)` in `sf.mjs` and `tp.mjs` joins them. Rebuild the San Francisco file with
+its timetables, because the stop numbers must match.
+
 Tapping a line in a trip opens its next departures. Each engine has a `later(leg, after)`
 for that, which returns this line's `times` and the `others` that make the same ride.
 Transitous is asked once per tap (at most three pages at a busy stop), never on a timer.

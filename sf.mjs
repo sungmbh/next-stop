@@ -2,6 +2,7 @@
 import {optionsForSF} from './rank.mjs?v=13';
 import {sfRouteMode,sfLegType} from './entry.mjs?v=35';
 import {timetableFeed,serviceDays,runs} from './sf-schedule.mjs';
+import {unpack} from './tp.mjs?v=47';
 let indexesJob,worker,serial=0;
 const pending=new Map();
 function planSF(indexes,when,origin,destination,modes){
@@ -18,10 +19,18 @@ function look(provider,label,mode){
  const rail=sfLegType({mode})!=='bus';return {kind:rail?'rail':'bus',name:label,color:(rail&&muniColor[label])||(rail?'#7a3b52':'#22443a'),dark:false};
 }
 const meters=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180));
+// The track or street a line really follows, one piece per pair of stops, from the agencies' own shapes. Straight where there is none.
+let paths=null;
+const loadPaths=()=>paths||=fetch('/poi-paths-sf.bin?v=1').then(r=>{if(!r.ok)throw Error();return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).catch(e=>{paths=null;throw e;});
+const piece=(p,route,a,b)=>{const t=p&&(p[route+'|'+a+'|'+b]||p[a+'|'+b]);return t?unpack(t):null;};
+export async function traced(l){
+ const w=l.way;if(!w?.ids)return null;const p=await loadPaths(),out=[];
+ for(let i=1;i<w.ids.length;i++)out.push(...(piece(p,w.route,w.ids[i-1],w.ids[i])||[l.stops[i-1].xy,l.stops[i].xy]));return out.length>1?out:null;
+}
 function legView(all,l){
  const index=all.find(x=>x.provider===l.provider).index,pattern=index.patterns[index.tripIndex[l.trip][0]];
- const stops=pattern[3].slice(l.i,l.j+1).map(([id])=>({name:index.stops[id][0],xy:index.stops[id].slice(1,3)}));
- return {...look(l.provider,l.label,l.mode),toward:l.headsign||'',from:stops[0],to:stops.at(-1),stops,count:l.stopsRidden,depart:l.start*1000,arrive:l.end*1000,live:false};
+ const ids=pattern[3].slice(l.i,l.j+1).map(x=>x[0]),stops=ids.map(id=>({name:index.stops[id][0],xy:index.stops[id].slice(1,3)}));
+ return {...look(l.provider,l.label,l.mode),toward:l.headsign||'',from:stops[0],to:stops.at(-1),stops,way:{route:pattern[0],ids},count:l.stopsRidden,depart:l.start*1000,arrive:l.end*1000,live:false};
 }
 export async function plan(from,to,modes,when=null){
  const all=await indexes(),now=Math.floor((when||Date.now())/1000),wanted=[...modes];if(modes.has('bus')&&modes.has('metro'))wanted.push('mixed');
@@ -55,7 +64,8 @@ export async function nearbyLines(xy){
 export async function onward(r){
  const {provider,pattern,from}=r.ref,{index}=(await indexes()).find(x=>x.provider===provider),seq=index.patterns[pattern][3],first=Math.round(r.times[0]/1000);let run=null;
  for(const [pi,service,,begin,off] of Object.values(index.tripIndex)){if(pi!==pattern||!Number.isFinite(off?.[2*from+1]))continue;for(const day of serviceDays(first)){const base=day.base+begin;if(base+off[2*from+1]===first&&runs(index,service,day)){run=k=>base+off[2*k];break;}}if(run)break;}
- return {stops:seq.slice(from).map(([id],k)=>{const s=index.stops[id],t=k?run?.(from+k):first;return {name:s[0],xy:s.slice(1,3),at:Number.isFinite(t)?t*1000:null};}),line:null};
+ const stops=seq.slice(from).map(([id],k)=>{const s=index.stops[id],t=k?run?.(from+k):first;return {name:s[0],xy:s.slice(1,3),at:Number.isFinite(t)?t*1000:null};});
+ return {stops,line:await traced({way:{route:index.patterns[pattern][0],ids:seq.slice(from).map(x=>x[0])},stops}).catch(()=>null)};
 }
 // The next departures from the stop where a ride starts: this line first, then others that go to the same stop.
 export async function later(l,after){
@@ -76,15 +86,15 @@ export async function board(st){
 }
 // Stops and train lines for the map. One direction per line keeps the drawing clean.
 export async function mapData(){
- const all=await indexes(),stops=[],tracks=new Map();
+ const [all,p]=await Promise.all([indexes(),loadPaths().catch(()=>null)]),stops=[],tracks=new Map();
  for(const {provider,index} of all){const rail=new Map(),bus=new Map();
   for(const [route,dir,,list] of index.patterns){const [label,mode]=index.routes[route]||[route,3],l=look(provider,label,mode),train=l.kind==='rail';let last=null;
    for(const [id] of list){const s=index.stops[id];if(!s)continue;const xy=s.slice(1,3);
     if(train){const k=provider==='BA'?s[0]:id;if(!rail.has(k))rail.set(k,{name:s[0],xy,rail:true,colors:[]});const at=rail.get(k);if(!at.colors.includes(l.color))at.colors.push(l.color);
-     if(last&&(provider==='BA'||dir==='0')&&last.k!==k){const key=[last.k,k].sort().join('|')+provider;if(!tracks.has(key))tracks.set(key,{a:last.xy,b:xy,colors:[]});const t=tracks.get(key);if(!t.colors.includes(l.color))t.colors.push(l.color);}last={k,xy};}
+     if(last&&(provider==='BA'||dir==='0')&&last.k!==k){const key=[last.k,k].sort().join('|')+provider;if(!tracks.has(key))tracks.set(key,{points:piece(p,route,last.id,id)||[last.xy,xy],colors:[]});const t=tracks.get(key);if(!t.colors.includes(l.color))t.colors.push(l.color);}last={k,xy,id};}
     else if(!bus.has(id))bus.set(id,{name:s[0],xy,rail:false});}}
   stops.push(...rail.values(),...[...bus].filter(([id])=>!rail.has(id)).map(x=>x[1]));}
- return {stops,lines:[...tracks.values()].flatMap(t=>t.colors.sort().map((color,i)=>({a:t.a,b:t.b,color,shift:i-(t.colors.length-1)/2})))};
+ return {stops,lines:[...tracks.values()].flatMap(t=>t.colors.sort().map((color,i)=>({points:t.points,color,shift:i-(t.colors.length-1)/2})))};
 }
 // The last day each timetable still covers every day of the week it runs.
 export async function timetableEnds(){

@@ -35,7 +35,7 @@ The code is under the [MIT License](LICENSE). The bundled data files (`*.bin`) a
 | Street maps, walking paths, station exits, some places | © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright); [OpenMapTiles](https://www.openmaptiles.org/), [OpenFreeMap](https://openfreemap.org/) |
 | Places | [Overture Maps Foundation](https://docs.overturemaps.org/attribution/), with about 280 pins removed that carried the name of an airport, station or landmark in the wrong spot. The worldwide list (`poi-w*.bin`, about 72 million places) had about 2,400 such pins removed and about 140,000 mapped parks, schools, stadiums and similar places added from OpenStreetMap, ODbL |
 | City names | [GeoNames](https://www.geonames.org/), CC BY 4.0 |
-| Muni and BART timetables (`sf-muni.bin`, `sf-ba.bin`) | [511.org](https://www.511.org/), BART via the copy kept by [Transitous](https://transitous.org/) |
+| Muni and BART timetables (`sf-muni.bin`, `sf-ba.bin`) and the paths of their lines (`poi-paths-sf.bin`) | [511.org](https://www.511.org/), BART via the copy kept by [Transitous](https://transitous.org/) |
 | San Francisco addresses and streets | [DataSF](https://data.sf.gov/) |
 | Taipei transit, backup YouBike counts | [Taipei City open data](https://data.taipei/) |
 | YouBike stations (`poi-bikes.bin`) and live counts | [YouBike](https://www.youbike.com.tw/) |
