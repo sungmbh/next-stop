@@ -1398,4 +1398,5 @@ export default {"Taipei":"Taipeh",
 "Arrive by {0}":"Ankunft bis {0}",
 "When do you arrive?":"Wann willst du da sein?",
 "No trip gets there by then.":"Keine Verbindung kommt bis dahin an. Wähle eine spätere Zeit.",
-"No trip gets there by then. Try a later time.":"Keine Verbindung kommt bis dahin an. Wähle eine spätere Zeit."};
+"No trip gets there by then. Try a later time.":"Keine Verbindung kommt bis dahin an. Wähle eine spätere Zeit.",
+"Show {0} more lines":"{0} weitere Linien"};

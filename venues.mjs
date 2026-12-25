@@ -1,6 +1,6 @@
 // Restaurants, cafés, shops and other named venues, searched on the device.
 import {places,crossStreet} from './entry.mjs?v=35';
-import {trad} from './waypoints.mjs?v=50';
+import {trad} from './waypoints.mjs?v=52';
 const cache=new Map();
 const fold=s=>trad(s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/臺/g,'台')).replace(/['’.]/g,'');
 const norm=s=>fold(String(s)).replace(/[^\p{L}\p{N}]+/gu,' ').trim();

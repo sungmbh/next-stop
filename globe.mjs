@@ -1,9 +1,10 @@
 // Trips anywhere in the world, from Transitous (https://transitous.org), a free community service.
 // It gets the start and destination of a trip, and nothing else. Inside Taipei the app's own planner does the first or last part.
+import {oneWay,addReturns} from './both.mjs?v=1';
 import {latestPlan} from './arrive.mjs?v=1';
-import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=50';
-import * as tp from './tp.mjs?v=50';
-import {wayFrom,metersApart as apart} from './walk.mjs?v=50';
+import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=52';
+import * as tp from './tp.mjs?v=52';
+import {wayFrom,metersApart as apart} from './walk.mjs?v=52';
 const API='https://api.transitous.org/api/',taipei=xy=>xy[0]>24.94&&xy[0]<25.21&&xy[1]>121.36&&xy[1]<121.68;
 export const taiwan=xy=>xy[0]>21.8&&xy[0]<25.4&&xy[1]>119.9&&xy[1]<122.1;
 export async function ask(path,params){
@@ -148,10 +149,25 @@ function heading(s){
  const way=/\b(north|south|east|west)bound$/i.exec(s.headsign||''),last=s.tripTo?.name;if(!way||!last)return label(s.headsign);
  return last.replace(/^(NB|SB|EB|WB)\s+/,'').replace(/\s+(after|before|at)\s+(the\s+)?/i,' & ').replace(/\s+Bay \w+$/i,'')+' ('+way[0].toLowerCase()+')';
 }
-export async function nearbyLines(xy,ask_={}){
- const d=await ask('v6/stoptimes',{center:point(xy),radius:500,n:60,...ask_}),rows=new Map();
- for(const s of d.stopTimes||[]){const p=s.place,at=Date.parse(p.departure||'');if(!at||s.cancelled||p.cancelled||p.pickupType==='NOT_ALLOWED')continue;const v=look(s),k=v.name+'|'+s.headsign,d=apart(xy,[p.lat,p.lon]);let r=rows.get(k);if(!r)rows.set(k,r={...v,toward:heading(s),stop:label(p.name),xy:[p.lat,p.lon],distance:d,ref:s.tripId?{trip:s.tripId,at,end:s.tripTo?.stopId||null}:null,times:[],live:!!s.realTime});if(r.times.length<3&&r.stop===label(p.name))r.times.push(at);}
- return {rows:[...rows.values()].sort((a,b)=>Math.round(a.distance/150)-Math.round(b.distance/150)||a.times[0]-b.times[0]),tz:d.stopTimes?.[0]?.place.tz||null,note:''};
+// Each direction is shown at its closest stop, with that stop's times.
+function nearRows(xy,stopTimes){
+ const rows=new Map();
+ for(const s of stopTimes||[]){const p=s.place,at=Date.parse(p.departure||'');if(!at||s.cancelled||p.cancelled||p.pickupType==='NOT_ALLOWED')continue;const v=look(s),k=v.name+'|'+s.headsign,d=apart(xy,[p.lat,p.lon]);let r=rows.get(k);if(!r||d<r.distance-1)rows.set(k,r={...v,line:(s.agencyId||'')+'|'+v.name,dir:s.directionId,toward:heading(s),stop:label(p.name),xy:[p.lat,p.lon],distance:d,ref:s.tripId?{trip:s.tripId,at,end:s.tripTo?.stopId||null}:null,times:[],live:!!s.realTime});if(r.times.length<3&&r.stop===label(p.name))r.times.push(at);}
+ return [...rows.values()];
+}
+const nearOrder=(a,b)=>Math.round(a.distance/150)-Math.round(b.distance/150)||a.times[0]-b.times[0];
+// One more question, only when a line showed up in one direction: the way back may stop farther off.
+export async function returns(xy,rows){
+ const lone=oneWay(rows);if(!lone.size)return rows;
+ // Trains are asked for on their own too: among frequent buses their way back can be hours down the list.
+ const more=extra=>ask('v6/stoptimes',{center:point(xy),radius:900,...extra}).then(d=>d.stopTimes||[],()=>[]);
+ const train=rows.some(r=>r.kind==='rail'&&lone.has(r.line));
+ const found=await Promise.all([more({n:600}),train?more({n:300,mode:'RAIL,SUBWAY,SUBURBAN,REGIONAL_RAIL,FERRY'}):[]]);
+ return addReturns(rows,nearRows(xy,found.flat())).sort(nearOrder);
+}
+export async function nearbyLines(xy,ask_){
+ const d=await ask('v6/stoptimes',{center:point(xy),radius:500,n:60,...ask_}),rows=nearRows(xy,d.stopTimes).sort(nearOrder);
+ return {rows:ask_?rows:await returns(xy,rows),tz:d.stopTimes?.[0]?.place.tz||null,note:''};
 }
 // Where a line near you goes: the next one's stops and times, from the stop you'd get on at.
 // Some agencies list a bus's whole day as one trip, so this keeps only the run you'd be on.

@@ -1398,4 +1398,5 @@ export default {"Taipei":"台北",
 "Arrive by {0}":"{0} 前抵達",
 "When do you arrive?":"你想幾點到達？",
 "No trip gets there by then.":"沒有能在此時間前抵達的路線，請選晚一點的時間。",
-"No trip gets there by then. Try a later time.":"沒有能在此時間前抵達的路線，請選晚一點的時間。"};
+"No trip gets there by then. Try a later time.":"沒有能在此時間前抵達的路線，請選晚一點的時間。",
+"Show {0} more lines":"再顯示 {0} 條路線"};
