@@ -1,11 +1,11 @@
 // Walking directions along sidewalks, crosswalks, stairs and streets, worked out on this device.
-import {tidy} from './places.mjs?v=47';
+import {tidy} from './places.mjs?v=48';
 const E=1e5,CELL=5000,rad=Math.PI/180,M=1.11195;
 const gz=url=>fetch(url).then(r=>{if(!r.ok||!r.body)throw Error();return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();});
 const keep=(map,key,make)=>{if(!map.has(key))map.set(key,make().catch(e=>{map.delete(key);throw e;}));return map.get(key);};
 const infos=new Map(),cells=new Map();
-const info=city=>keep(infos,city,()=>gz(`/poi-way-${city}.bin?v=1`).then(d=>({...d,cells:new Set(d.cells)})));
-const cell=(city,id)=>keep(cells,city+id,()=>gz(`/poi-walk-${city}-${id}.bin?v=1`).then(d=>{let at=0,x=0,y=0;return d.l.map((n,i)=>{const p=[];for(let k=0;k<n;k++){x+=d.xy[at++];y+=d.xy[at++];p.push([x,y]);}return {k:+d.k[i],name:tidy(d.names[d.n[i]]),p};});}));
+const info=city=>keep(infos,city,()=>gz(`/poi-way-${city}.bin?v=2`).then(d=>({...d,cells:new Set(d.cells)})));
+const cell=(city,id)=>keep(cells,city+id,()=>gz(`/poi-walk-${city}-${id}.bin?v=2`).then(d=>{let at=0,x=0,y=0;return d.l.map((n,i)=>{const p=[];for(let k=0;k<n;k++){x+=d.xy[at++];y+=d.xy[at++];p.push([x,y]);}return {k:+d.k[i],name:tidy(d.names[d.n[i]]),p};});}));
 const flat=(a,b)=>Math.hypot(a[0]-b[0],(a[1]-b[1])*Math.cos(a[0]*rad))*111195;
 export const metersApart=flat;
 // Kinds: 0 street, 1 footpath, 2 crosswalk, 3 stairs, 4 main road, 5 service lane.

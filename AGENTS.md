@@ -127,6 +127,11 @@ Line paths: `poi-paths-sf.bin` and `poi-paths-tp.bin` hold one encoded piece of 
 pair of stops. `traced(leg)` in `sf.mjs` and `tp.mjs` joins them. Rebuild the San Francisco file with
 its timetables, because the stop numbers must match.
 
+Walking maps: `poi-walk-<city>-<cell>.bin` holds sidewalks, paths and streets, and `poi-way-<city>.bin`
+lists the cells and station entrances. San Francisco's covers the city and about 3 km around every BART
+station. `walkLine()` in `app.js` tries the phone's own map first. Where there is none it asks Transitous
+once, only for a trip someone opens or a plain walk, never for every option in the list.
+
 Tapping a line in a trip opens its next departures. Each engine has a `later(leg, after)`
 for that, which returns this line's `times` and the `others` that make the same ride.
 Transitous is asked once per tap (at most three pages at a busy stop), never on a timer.
