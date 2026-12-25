@@ -3,7 +3,7 @@
 A personal, non-commercial transit web app. It opens on a map, finds a place, and shows how to get there by public transport, including how to walk to the right stop or station exit.
 
 - **Taipei:** live city buses, checked against where each bus really is, and the MRT timetable, planned on the device.
-- **San Francisco:** Muni and BART timetables, planned on the device.
+- **San Francisco:** Muni and BART timetables, planned on the device, on a street map of the whole Bay Area.
 - **Las Vegas:** city buses, the Monorail and a CES 2027 guide: open a hall to see what's in it, find companies, booths and events, plan your day with travel times, and see the shuttle for your hotel. The guide's badge is our own drawing, not the show's logo.
 - **Los Angeles, Santa Barbara to Orange County:** street map, places, transit and driving routes.
 - **Lines near you, anywhere:** tap the blue dot to see every line nearby with its next departures and where it goes.
@@ -41,7 +41,7 @@ The code is under the [MIT License](LICENSE). The bundled data files (`*.bin`) a
 | YouBike stations (`poi-bikes.bin`) and live counts | [YouBike](https://www.youbike.com.tw/) |
 | Taiwan High Speed Rail timetable (`poi-hsr.bin`), Taipei bus and MRT paths (`poi-paths-tp.bin`) | Ministry of Transportation and Communications, Taiwan, [TDX](https://tdx.transportdata.tw/), via [tdx-gtfs-mirror](https://github.com/jcanizalez/tdx-gtfs-mirror) |
 | Neighborhoods, districts and small towns (`poi-h*.bin`) | [Overture Maps Foundation](https://docs.overturemaps.org/attribution/) divisions: © OpenStreetMap contributors, ODbL; Esri Community Maps and geoBoundaries, CC BY 4.0. Doubles merged, stations added from the places above |
-| Las Vegas and Los Angeles maps, buildings and places (`poi-*-lv*.bin`, `poi-*-la*.bin`) | [Overture Maps Foundation](https://docs.overturemaps.org/attribution/), including © OpenStreetMap contributors, ODbL |
+| Bay Area, Las Vegas and Los Angeles maps (`poi-map-*.bin`, `poi-areas-*.bin`), buildings and places in Las Vegas and Los Angeles (`poi-*-lv*.bin`, `poi-*-la*.bin`) | [Overture Maps Foundation](https://docs.overturemaps.org/attribution/), including © OpenStreetMap contributors, ODbL |
 | CES 2027 shuttles, halls and badge pickup (`ces.mjs`, `poi-vegas.bin`) | Facts from the show's own [transportation flyer and pages](https://www.ces.tech/attendee-guides/transportation/), flyers of September 29 and October 22, 2026. Shuttle paths and stop pins are our own estimates. This app isn't affiliated with CES |
 | Vegas Loop stations (`vegas.mjs`) | The CES 2027 [transportation flyer](https://www.ces.tech/media/02tnll0c/final-ces-2027-transportation-flyer-10-5.pdf) for the stations, news reports for Fontainebleau, OpenStreetMap for the tunnels. Positions and CES hours are estimates |
 | How much slower driving is in cities (`app.js`) | Average speed and congestion from the [TomTom Traffic Index](https://www.tomtom.com/traffic-index/ranking/) 2025 |

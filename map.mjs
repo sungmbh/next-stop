@@ -1,8 +1,11 @@
-import {tidy} from './places.mjs?v=45';
-import {tr} from './i18n.mjs?v=45';
+import {tidy} from './places.mjs?v=46';
+import {tr} from './i18n.mjs?v=46';
 // Full-screen street map drawn on a canvas. It knows about stops, pins and routes, not about screens.
 const deg=Math.PI/180,E=100000;
-const files={sf:'sf-map.bin',tp:'tpe-map.bin',tc:'tc-map.bin',lv:'poi-map-lv.bin',la:'poi-map-la.bin'},smallest={w:.00002,la:.0012};
+const files={sf:'poi-map-sf.bin',tp:'tpe-map.bin',tc:'tc-map.bin',lv:'poi-map-lv.bin',la:'poi-map-la.bin'},smallest={w:.00002,la:.0012,sf:.002};
+// Worldwide borrows the streets of these areas [south, north, west, east] once you're close to them.
+const regions={sf:[37.1,38.36,-123.02,-121.45],la:[33.36,34.62,-119.95,-117.4],lv:[35.95,36.31,-115.36,-114.98],tp:[24.939,25.218,121.43,121.698],tc:[24.033,24.295,120.548,120.807]};
+const regionAt=([la,lo])=>Object.keys(regions).find(k=>{const b=regions[k];return la>=b[0]&&la<=b[1]&&lo>=b[2]&&lo<=b[3];});
 const cached=new Map();
 const unzip=async url=>{const r=await fetch(url);if(!r.ok)throw Error('Map unavailable');return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();};
 // Newer maps store each point as the step from the one before.
@@ -16,7 +19,7 @@ function loadCells(city,data,[w,s,e,n],done){
  return now;
 }
 const areaCache=new Map();
-function loadAreas(city){if(city==='w')return Promise.resolve([]);if(!areaCache.has(city))areaCache.set(city,fetch('/poi-areas-'+city+'.bin?v=1').then(r=>{if(!r.ok)throw Error();return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(d=>d.areas.map(([k,rings,name])=>{let a=Infinity,b=Infinity,c=-Infinity,e=-Infinity;const o=rings[0];for(let i=0;i<o.length;i+=2){a=Math.min(a,o[i]);c=Math.max(c,o[i]);b=Math.min(b,o[i+1]);e=Math.max(e,o[i+1]);}return {k,rings,name,a,b,c,d:e};})).catch(()=>{areaCache.delete(city);return [];}));return areaCache.get(city);}
+function loadAreas(city){if(city==='w')return Promise.resolve([]);if(!areaCache.has(city))areaCache.set(city,fetch('/poi-areas-'+city+'.bin?v='+(city==='sf'?2:1)).then(r=>{if(!r.ok)throw Error();return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(d=>d.areas.map(([k,rings,name])=>{let a=Infinity,b=Infinity,c=-Infinity,e=-Infinity;if(d.steps)for(const q of rings)for(let i=2;i<q.length;i++)q[i]+=q[i-2];const o=rings[0];for(let i=0;i<o.length;i+=2){a=Math.min(a,o[i]);c=Math.max(c,o[i]);b=Math.min(b,o[i+1]);e=Math.max(e,o[i+1]);}return {k,rings,name,a,b,c,d:e};})).catch(()=>{areaCache.delete(city);return [];}));return areaCache.get(city);}
 const fills=['#fbe7b2','#ffffff','#ffffff','#ffffff','#a9d6e8','#c3cac9'],edges=['#e3cc8f','#d3d9d4','#dde2dd','#e4e8e4'],widths=[4.5,3.5,2.5,1.3,3,1.4];
 export function createMap(canvas,{onTap,onMove}){
  let center=[25.04,121.534],scale=.09,data=null,failed=false,city='tp',stops=[],me=null,pin=null,route=null,lines=[],focus=[],path=null,guide=null,heading=null,areas=[],frame=0,pad={top:90,bottom:200,left:0,right:0},glide=0;
@@ -29,6 +32,14 @@ export function createMap(canvas,{onTap,onMove}){
  // A trip can start or end outside the street map. You can still drag along all of it.
  let reach=null;const boxOf=points=>points.reduce((b,[la,lo])=>[Math.min(b[0],lo),Math.min(b[1],la),Math.max(b[2],lo),Math.max(b[3],la)],[Infinity,Infinity,-Infinity,-Infinity]);
  const area=()=>{const b=data.bounds.slice();for(const x of [reach,me&&boxOf([me.xy]),pin&&boxOf([pin])])if(x){b[0]=Math.min(b[0],x[0]);b[1]=Math.min(b[1],x[1]);b[2]=Math.max(b[2],x[2]);b[3]=Math.max(b[3],x[3]);}return b;};
+ let under=null,ground=areas,gliding=false;
+ function borrowed(){
+  // Without a place to show, Worldwide is only waiting for your location.
+  if(city!=='w'||scale<.0015||!(me||route||pin||guide||path))return null;const k=regionAt(center);if(!k)return null;
+  // Not for places the map only slides past.
+  if(under?.city!==k){if(gliding)return null;const u=under={city:k,data:null,areas:[]};loadMap(k).then(d=>{u.data=d;soon();}).catch(()=>setTimeout(()=>{if(under===u)under=null;},5000));loadAreas(k).then(a=>{u.areas=a;soon();});}
+  return under;
+ }
  function clamp(){if(!data)return;const [w,s,e,n]=area();center=[Math.max(s,Math.min(n,center[0])),Math.max(w,Math.min(e,center[1]))];}
  function soon(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
  function dot(c,xy,r,fill,ring,w=2){const [x,y]=toScreen(...xy);c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=fill;c.fill();if(ring){c.strokeStyle=ring;c.lineWidth=w;c.stroke();}return [x,y];}
@@ -55,12 +66,15 @@ export function createMap(canvas,{onTap,onMove}){
   if(canvas.width!==Math.round(W*px)||canvas.height!==Math.round(H*px)){canvas.width=Math.round(W*px);canvas.height=Math.round(H*px);}
   const c=canvas.getContext('2d');c.setTransform(px,0,0,px,0,0);c.fillStyle='#eef1ec';c.fillRect(0,0,W,H);c.lineJoin=c.lineCap='round';
   const [n0,w0]=toPoint(-12,-12),[s0,e0]=toPoint(W+12,H+12);
-  for(const kind of [1,0,2]){if(kind===2&&scale<.05)continue;c.beginPath();for(const p of areas){if(p.k!==kind||p.c<w0*E||p.a>e0*E||p.d<s0*E||p.b>n0*E)continue;for(const q of p.rings){for(let i=0;i<q.length;i+=2){const [x,y]=toScreen(q[i+1]/E,q[i]/E);i?c.lineTo(x,y):c.moveTo(x,y);}c.closePath();}}c.fillStyle=['#b9dfee','#dbebd2','#e2ddd3'][kind];c.fill(kind===1?'nonzero':'evenodd');}
+  // Points closer than a pixel to the last one add nothing, so zoomed-out maps skip them.
+  const [mx,my]=middle(),ky=E*scale,kx=ky*cos(),[la0,lo0]=center,tiny=.9/scale,trace=q=>{const last=q.length-2;let a=0,b=0;for(let i=0;i<=last;i+=2){if(i&&i<last&&Math.abs(q[i]-a)<tiny&&Math.abs(q[i+1]-b)<tiny)continue;a=q[i];b=q[i+1];const x=(a/E-lo0)*kx+mx,y=(la0-b/E)*ky+my;i?c.lineTo(x,y):c.moveTo(x,y);}};
+  const loan=borrowed(),land=loan?.city||city,streets=loan?.data||data;ground=loan?loan.areas:areas;
+  for(const kind of [1,0,2]){if(kind===2&&scale<.05)continue;c.beginPath();for(const p of ground){if(p.k!==kind||(p.c-p.a)*scale<1.5||p.c<w0*E||p.a>e0*E||p.d<s0*E||p.b>n0*E)continue;for(const q of p.rings){trace(q);c.closePath();}}c.fillStyle=['#b9dfee','#dbebd2','#e2ddd3'][kind];c.fill(kind===1?'nonzero':'evenodd');}
   if(data){
-   const labels=[],cells=data.cells&&scale>=.085?loadCells(city,data,[w0,s0,e0,n0],soon):[];
-   for(const [k,ways] of data.layers){if(k===3&&scale<.15||k===2&&scale<.085||k===5&&scale<.05||k===4&&scale<.03||k===1&&scale<.008)continue;
+   const labels=[],cells=streets.cells&&scale>=.085?loadCells(land,streets,[w0,s0,e0,n0],soon):[];
+   for(const [k,ways] of streets.layers){if(k===3&&scale<(land==='sf'?.1:.15)||k===2&&scale<.085||k===5&&scale<.05||k===4&&scale<.03||k===1&&scale<.008)continue;
     const width=widths[k]*(scale<.05?.5:scale<.085?.72:scale>.3?1.6:1);c.beginPath();
-    for(const list of [ways,...cells.map(x=>x[k]||[])])for(const p of list){if(p.c<w0*E||p.a>e0*E||p.d<s0*E||p.b>n0*E)continue;const q=p.coords;for(let i=0;i<q.length;i+=2){const [x,y]=toScreen(q[i+1]/E,q[i]/E);i?c.lineTo(x,y):c.moveTo(x,y);}if(p.label&&(k<2&&scale>.05||scale>.2))labels.push(p);}
+    for(const list of [ways,...cells.map(x=>x[k]||[])])for(const p of list){if(p.c<w0*E||p.a>e0*E||p.d<s0*E||p.b>n0*E||p.c-p.a<tiny&&p.d-p.b<tiny)continue;trace(p.coords);if(p.label&&(k<2&&scale>.05||scale>.2))labels.push(p);}
     if(k<=3){c.strokeStyle=edges[k];c.lineWidth=width+1.4;c.stroke();}c.strokeStyle=fills[k];c.lineWidth=width;c.stroke();}
    if(!route){drawLines(c);drawPath(c);const taken=[];if(guide){drawGuide(c);for(let i=1;i<guide.points.length;i++){const [x,y]=toScreen(...guide.points[i]);taken.push([x-7,y-7,x+7,y+7]);}}
     if(me){const [x,y]=toScreen(...me.xy);taken.push([x-12,y-12,x+12,y+12]);}
@@ -81,7 +95,7 @@ export function createMap(canvas,{onTap,onMove}){
   if(pin){const [x,y]=toScreen(...pin);c.beginPath();c.moveTo(x,y);c.bezierCurveTo(x-4,y-9,x-12,y-14,x-12,y-23);c.arc(x,y-23,12,Math.PI,0);c.bezierCurveTo(x+12,y-14,x+4,y-9,x,y);c.fillStyle='#d4472a';c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.stroke();c.beginPath();c.arc(x,y-23,4.5,0,7);c.fillStyle='#fff';c.fill();}
  }
  // Names of large buildings such as resorts and halls, where they fit.
- function drawNames(c,taken){if(scale<.09)return;c.font='600 11px system-ui';c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';const W=canvas.clientWidth,H=canvas.clientHeight,seen=new Set();for(const p of areas){if(!p.name||seen.has(p.name))continue;const [x,y]=toScreen((p.b+p.d)/2/E,(p.a+p.c)/2/E),room=(p.c-p.a)*scale*cos(),text=p.name.replace(/^Hotel /,'').replace(/ (Resort|Spa|Hotel|Las Vegas|Casino|&|and|A Caesars.*|Expansion|- .*)(?= |$)/g,'').trim()||p.name,w=c.measureText(text).width;if(w>Math.max(room*1.5,64)||x-w/2<4||x+w/2>W-4||y<pad.top||y>H-pad.bottom||taken.some(b=>x-w/2<b[2]&&x+w/2>b[0]&&y-8<b[3]&&y+8>b[1]))continue;seen.add(p.name);taken.push([x-w/2-4,y-9,x+w/2+4,y+9]);c.strokeStyle='#ffffffd9';c.lineWidth=3;c.strokeText(text,x,y);c.fillStyle='#74654f';c.fillText(text,x,y);}}
+ function drawNames(c,taken){if(scale<.09)return;c.font='600 11px system-ui';c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';const W=canvas.clientWidth,H=canvas.clientHeight,seen=new Set();for(const p of ground){if(!p.name||seen.has(p.name))continue;const [x,y]=toScreen((p.b+p.d)/2/E,(p.a+p.c)/2/E),room=(p.c-p.a)*scale*cos(),text=p.name.replace(/^Hotel /,'').replace(/ (Resort|Spa|Hotel|Las Vegas|Casino|&|and|A Caesars.*|Expansion|- .*)(?= |$)/g,'').trim()||p.name,w=c.measureText(text).width;if(w>Math.max(room*1.5,64)||x-w/2<4||x+w/2>W-4||y<pad.top||y>H-pad.bottom||taken.some(b=>x-w/2<b[2]&&x+w/2>b[0]&&y-8<b[3]&&y+8>b[1]))continue;seen.add(p.name);taken.push([x-w/2-4,y-9,x+w/2+4,y+9]);c.strokeStyle='#ffffffd9';c.lineWidth=3;c.strokeText(text,x,y);c.fillStyle='#74654f';c.fillText(text,x,y);}}
  function drawPath(c){if(path){c.beginPath();path.forEach((p,i)=>{const [x,y]=toScreen(...p);i?c.lineTo(x,y):c.moveTo(x,y);});c.strokeStyle='#fff';c.lineWidth=9;c.stroke();c.setLineDash([1,10]);c.strokeStyle='#2f7bf6';c.lineWidth=6;c.stroke();c.setLineDash([]);}}
  // Walking guide: a solid line with the part already walked in grey, turns marked, and station exits numbered.
  function drawGuide(c){const line=(pts,color,w)=>{c.beginPath();pts.forEach((p,i)=>{const [x,y]=toScreen(...p);i?c.lineTo(x,y):c.moveTo(x,y);});c.strokeStyle=color;c.lineWidth=w;c.stroke();};line(guide.points,'#fff',13);line(guide.points,'#2f7bf6',8);if(guide.walked?.length>1)line(guide.walked,'#9db4c9',8);for(const t of guide.turns)dot(c,t,3.6,'#fff');}
@@ -90,10 +104,10 @@ export function createMap(canvas,{onTap,onMove}){
  function drawFacing(c){if(!me||heading===null)return;const [x,y]=toScreen(...me.xy),a=heading*deg-Math.PI/2,g=c.createRadialGradient(x,y,8,x,y,58);g.addColorStop(0,'#2f7bf680');g.addColorStop(1,'#2f7bf600');c.beginPath();c.moveTo(x,y);c.arc(x,y,58,a-.48,a+.48);c.closePath();c.fillStyle=g;c.fill();}
  function drawArrow(c){const [x,y]=toScreen(...me.xy);c.save();c.translate(x,y);c.rotate(heading*deg);c.beginPath();c.arc(0,0,13,0,7);c.fillStyle='#fff';c.shadowColor='#10302666';c.shadowBlur=6;c.fill();c.shadowBlur=0;c.beginPath();c.moveTo(0,-25);c.lineTo(9.5,-9.5);c.lineTo(-9.5,-9.5);c.closePath();c.fillStyle='#fff';c.fill();c.beginPath();c.arc(0,0,10.5,0,7);c.fillStyle='#2f7bf6';c.fill();c.beginPath();c.moveTo(0,-21.5);c.lineTo(6.6,-10);c.lineTo(-6.6,-10);c.closePath();c.fill();c.restore();}
  function visible(){const [n,w]=toPoint(-8,-8),[s,e]=toPoint(canvas.clientWidth+8,canvas.clientHeight+8);if(scale<.03)return [];return stops.filter(p=>(p.rail||p.sign&&scale>=.05||scale>=.2)&&(p.rail||p.sign||(scale>=.6?!p.group:!p.single))&&p.xy[0]<n&&p.xy[0]>s&&p.xy[1]>w&&p.xy[1]<e);}
- function moveTo(xy,to=scale,animate=true){cancelAnimationFrame(glide);const a=center.slice(),z=scale;to=clampScale(to);if(!animate||matchMedia('(prefers-reduced-motion: reduce)').matches){center=xy.slice();scale=to;clamp();soon();return;}const t0=performance.now();const tick=t=>{const f=Math.min(1,(t-t0)/280),k=1-(1-f)**3;center=[a[0]+(xy[0]-a[0])*k,a[1]+(xy[1]-a[1])*k];scale=z*(to/z)**k;draw();if(f<1)glide=requestAnimationFrame(tick);};glide=requestAnimationFrame(tick);}
+ function moveTo(xy,to=scale,animate=true){cancelAnimationFrame(glide);gliding=false;const a=center.slice(),z=scale;to=clampScale(to);if(!animate||matchMedia('(prefers-reduced-motion: reduce)').matches){center=xy.slice();scale=to;clamp();soon();return;}gliding=true;const t0=performance.now();const tick=t=>{const f=Math.min(1,(t-t0)/280),k=1-(1-f)**3;center=[a[0]+(xy[0]-a[0])*k,a[1]+(xy[1]-a[1])*k];scale=z*(to/z)**k;gliding=f<1;draw();if(f<1)glide=requestAnimationFrame(tick);};glide=requestAnimationFrame(tick);}
  const pointers=new Map();let old={},moved=false;const at=e=>{const r=canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];};
  const pinch=()=>{const [a,b]=[...pointers.values()];return {d:Math.hypot(a[0]-b[0],a[1]-b[1]),m:[(a[0]+b[0])/2,(a[1]+b[1])/2]};};
- canvas.onpointerdown=e=>{cancelAnimationFrame(glide);canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,at(e));if(pointers.size===1){moved=false;old={p:at(e),start:at(e)};}else if(pointers.size===2){moved=true;const {d,m}=pinch();old={d,scale,anchor:toPoint(...m)};}};
+ canvas.onpointerdown=e=>{cancelAnimationFrame(glide);gliding=false;canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,at(e));if(pointers.size===1){moved=false;old={p:at(e),start:at(e)};}else if(pointers.size===2){moved=true;const {d,m}=pinch();old={d,scale,anchor:toPoint(...m)};}};
  canvas.onpointermove=e=>{if(!pointers.has(e.pointerId))return;const p=at(e);pointers.set(e.pointerId,p);
   if(pointers.size>=2&&old.anchor){const {d,m}=pinch();scale=clampScale(old.scale*d/Math.max(1,old.d));const now=toPoint(...m);center=[center[0]+old.anchor[0]-now[0],center[1]+old.anchor[1]-now[1]];}
   else{if(!moved&&Math.hypot(p[0]-old.start[0],p[1]-old.start[1])<7)return;moved=true;center=[center[0]+(p[1]-old.p[1])/(E*scale),center[1]-(p[0]-old.p[0])/(E*scale*cos())];old.p=p;}
