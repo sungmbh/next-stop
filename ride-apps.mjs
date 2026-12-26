@@ -15,10 +15,12 @@ export function uberLink(a,b,from,to){
  const place=(xy,name)=>encodeURIComponent(JSON.stringify({latitude:+xy[0].toFixed(6),longitude:+xy[1].toFixed(6),addressLine1:name}));
  return 'https://m.uber.com/looking?pickup='+place(a,from)+'&drop%5B0%5D='+place(b,to);
 }
-// Parameters from Lyft's own iOS SDK (LyftDeepLink.swift).
-export function lyftLink(a,b){
+// Parameters from Lyft's own SDKs. On Android the plain web address can open inside the browser with no trip,
+// so hand the trip straight to the Lyft app (the Play Store opens if it isn't installed). Elsewhere, lyft.com/ride.
+export function lyftLink(a,b,android){
  const p=new URLSearchParams({id:'lyft','pickup[latitude]':a[0].toFixed(6),'pickup[longitude]':a[1].toFixed(6),'destination[latitude]':b[0].toFixed(6),'destination[longitude]':b[1].toFixed(6)});
- return 'https://ride.lyft.com/ride?'+p;
+ if(!android)return 'https://lyft.com/ride?'+p;
+ return 'intent://ridetype?'+p+'#Intent;scheme=lyft;package=me.lyft.android;S.browser_fallback_url='+encodeURIComponent('https://play.google.com/store/apps/details?id=me.lyft.android')+';end';
 }
 // Neither Waymo nor Obi publishes a link that fills in a trip, so these only open the app's page.
 export const storeLink=(app,apple)=>apple?{waymo:'https://apps.apple.com/us/app/waymo/id1343524838',obi:'https://apps.apple.com/us/app/obi-get-the-cheapest-ride/id1081008679'}[app]:'https://play.google.com/store/apps/details?id='+{waymo:'com.waymo.carapp',obi:'com.bellhop.app'}[app];

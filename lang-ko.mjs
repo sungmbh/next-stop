@@ -1418,4 +1418,8 @@ export default {"Taipei":"타이베이",
 "Destination copied. Paste it in Waymo.":"목적지를 복사했어요. Waymo에 붙여넣으세요.",
 "Waymo’s link can’t fill in the trip, so your destination is copied for you to paste. Waymo covers only parts of this area.":"Waymo 링크는 경로를 입력할 수 없어서 목적지를 붙여넣을 수 있게 복사해요. Waymo는 이 지역 일부에서만 운행해요.",
 "Compare prices in Obi":"Obi에서 요금 비교",
-"Obi is a separate free app that shows prices side by side. Enter the trip there.":"Obi는 요금을 나란히 보여주는 별도의 무료 앱이에요. 거기에서 경로를 입력하세요."};
+"Obi is a separate free app that shows prices side by side. Enter the trip there.":"Obi는 요금을 나란히 보여주는 별도의 무료 앱이에요. 거기에서 경로를 입력하세요.",
+"Time includes live traffic from TomTom, for its fastest route right now.":"시간은 TomTom의 실시간 교통 정보를 반영한, 지금 가장 빠른 경로 기준입니다.",
+"The line and turns shown here may differ.":"여기에 표시된 경로선과 회전 안내는 다를 수 있습니다.",
+"Driving times send your start and destination to TomTom.":"자동차 소요 시간을 계산할 때 출발지와 목적지가 TomTom에 전송됩니다.",
+"Live traffic from TomTom":"TomTom 실시간 교통 정보"};

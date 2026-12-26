@@ -1418,4 +1418,8 @@ export default {"Taipei":"台北",
 "Destination copied. Paste it in Waymo.":"目的地已複製，請貼到 Waymo。",
 "Waymo’s link can’t fill in the trip, so your destination is copied for you to paste. Waymo covers only parts of this area.":"Waymo 連結無法帶入行程，所以先複製目的地供你貼上。Waymo 只服務這個地區的部分範圍。",
 "Compare prices in Obi":"用 Obi 比價",
-"Obi is a separate free app that shows prices side by side. Enter the trip there.":"Obi 是另一個免費 App，可並排比較價格。請在那裡輸入行程。"};
+"Obi is a separate free app that shows prices side by side. Enter the trip there.":"Obi 是另一個免費 App，可並排比較價格。請在那裡輸入行程。",
+"Time includes live traffic from TomTom, for its fastest route right now.":"時間已包含 TomTom 的即時路況，依其目前最快路線計算。",
+"The line and turns shown here may differ.":"這裡顯示的路線和轉彎指引可能有所不同。",
+"Driving times send your start and destination to TomTom.":"計算開車時間時，起點和目的地會傳送給 TomTom。",
+"Live traffic from TomTom":"TomTom 即時路況"};

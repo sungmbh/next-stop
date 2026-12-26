@@ -66,10 +66,23 @@ async function taichungLive(env,ctx){
  const res=new Response(taichung.body,{headers:{'content-type':'application/json','cache-control':'public, max-age=60'}});
  if(cache)ctx.waitUntil(cache.put(key,res.clone()));return res;
 }
+// Relay for driving times with live traffic from TomTom. The key stays here (Pages secret KEY_TOMTOM). Only the two points
+// are passed on, sent here in the request body so they aren't part of any web address on this site, and nothing is kept.
+async function drive(request,env){
+ const no=status=>new Response('',{status,headers:{'cache-control':'no-store'}}),site=request.headers.get('sec-fetch-site');
+ if(request.method!=='POST'||site&&site!=='same-origin')return no(403);
+ if(!env.KEY_TOMTOM)return no(503);
+ const p=(await request.text()).split(',').map(Number);
+ if(p.length!==4||!p.every(Number.isFinite)||Math.abs(p[0])>90||Math.abs(p[2])>90||Math.abs(p[1])>180||Math.abs(p[3])>180)return no(400);
+ const r=await fetch('https://api.tomtom.com/routing/1/calculateRoute/'+p[0]+','+p[1]+':'+p[2]+','+p[3]+'/json?traffic=true&travelMode=car&routeRepresentation=summaryOnly&key='+encodeURIComponent(env.KEY_TOMTOM),{signal:AbortSignal.timeout(8000)});
+ if(!r.ok)return no(502);const s=(await r.json()).routes?.[0]?.summary;if(!s)return no(502);
+ return new Response(JSON.stringify({seconds:s.travelTimeInSeconds,meters:s.lengthInMeters}),{headers:{'content-type':'application/json','cache-control':'no-store'}});
+}
 export default {async fetch(request,env,ctx){
  const path=new URL(request.url).pathname;
  if(path==='/api/geo')try{return await addresses(request);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}
  if(path==='/api/tc'){if(!env.TDX_ID||!env.TDX_SECRET)return new Response('',{status:503});try{return await taichungLive(env,ctx);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}}
+ if(path==='/api/drive')try{return await drive(request,env);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}
  if(path!=='/api/rt')return env.ASSETS.fetch(request);
  if(!env.KEY_511)return new Response('',{status:503});
  try{return await predictions(env,ctx);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}
