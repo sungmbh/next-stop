@@ -3,7 +3,7 @@
 // Phrases live in lang-*.mjs: {"English with {0}":"Translation with {0}"}. What has no translation stays in English.
 const KEY='nextstop.lang';
 export const languages={en:'English','zh-TW':'繁體中文','zh-CN':'简体中文',de:'Deutsch',ko:'한국어'};
-const packs={'zh-TW':'./lang-zh-tw.mjs?v=57','zh-CN':'./lang-zh-cn.mjs?v=57',de:'./lang-de.mjs?v=57',ko:'./lang-ko.mjs?v=57'};
+const packs={'zh-TW':'./lang-zh-tw.mjs?v=58','zh-CN':'./lang-zh-cn.mjs?v=58',de:'./lang-de.mjs?v=58',ko:'./lang-ko.mjs?v=58'};
 export function guess(list){
  for(const l of list||[]){const s=String(l).toLowerCase();if(s.startsWith('en'))return 'en';if(s.startsWith('de'))return 'de';if(s.startsWith('ko'))return 'ko';if(s.startsWith('zh')||s.startsWith('yue'))return /hans|-cn|-sg/.test(s)||s==='zh'?'zh-CN':'zh-TW';}
  return 'en';
