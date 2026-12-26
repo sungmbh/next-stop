@@ -3,7 +3,7 @@
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {optionsForSF} from './rank.mjs?v=13';
 import {sfRouteMode} from './entry.mjs?v=35';
-import {timetableFeed,serviceDays,runs} from './sf-schedule.mjs';
+import {timetableFeed,serviceDays,runs} from './sf-schedule.mjs?v=3';
 
 // id, shown before the line number, operator, area covered [south, north, west, east]
 const feeds=[

@@ -1,0 +1,116 @@
+// San Francisco Bay timetables: Muni, BART and Caltrain, routing and departures. No screen code here.
+import {oneWay,addReturns} from './both.mjs?v=1';
+import {optionsForSF} from './rank.mjs?v=13';
+import {sfRouteMode,sfLegType} from './entry.mjs?v=35';
+import {timetableFeed,tripTimes,serviceDays,runs} from './sf-schedule.mjs?v=3';
+import {predictions} from './live.mjs?v=2';
+import {unpack} from './tp.mjs?v=57';
+let indexesJob,worker,serial=0;
+const pending=new Map();
+function planSF(indexes,when,origin,destination,modes,rt){
+ if(!globalThis.Worker)return Promise.resolve(optionsForSF(indexes.map(x=>({...x,feed:timetableFeed(x.index,when,rt?.trips[x.provider])})),origin,destination,when,x=>modes.includes(sfRouteMode(x))));
+ if(!worker){worker=new Worker(new URL('./sf-router-worker.mjs?v=37',import.meta.url),{type:'module'});worker.onmessage=e=>{const mark=pending.get(e.data.id);if(mark){pending.delete(e.data.id);clearTimeout(mark.timer);if(e.data.error)mark.error(Error('Route calculation failed'));else mark.done(e.data.trips);}};worker.onerror=()=>{for(const x of pending.values()){clearTimeout(x.timer);x.error(Error('Route calculation failed'));}pending.clear();worker.terminate();worker=null;};worker.postMessage({type:'init',indexes});}
+ return new Promise((done,error)=>{const id=++serial,timer=setTimeout(()=>{pending.delete(id);error(Error('Routing timed out'));},18000);pending.set(id,{done,error,timer});worker.postMessage({type:'plan',id,when,origin,destination,modes,rt});});
+}
+async function indexes(){if(indexesJob)return indexesJob; indexesJob=Promise.all([['SF','sf-muni.bin'],['BA','sf-ba.bin'],['CT','sf-ct.bin?v=1']].map(async ([provider,url])=>{const r=await fetch('/'+url);if(!r.ok||!r.body)throw Error('Schedule unavailable');const i=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();return {provider,index:i};})).catch(e=>{indexesJob=null;throw e;});return indexesJob;}
+
+const muniColor={J:'#a96614',K:'#437c93',L:'#942d83',M:'#008547',N:'#005b95',T:'#bf2b45',F:'#8a6d1c'};
+const bartColor={Red:['#d3131b'],Orange:['#f28c1b',1],Yellow:['#ffd91a',1],Green:['#33863a'],Blue:['#0077b3'],Grey:['#6d7f86']};
+function look(provider,label,mode){
+ if(provider==='BA'){const k=label.replace(/-[NSEW]$/,''),[color,dark]=bartColor[k]||['#0077b3'];return {kind:'rail',name:'BART '+k,color,dark:!!dark};}
+ if(provider==='CT')return {kind:'rail',name:'Caltrain '+label,color:'#b5121b',dark:false};
+ const rail=sfLegType({mode})!=='bus';return {kind:rail?'rail':'bus',name:label,color:(rail&&muniColor[label])||(rail?'#7a3b52':'#22443a'),dark:false};
+}
+const meters=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180));
+// The track or street a line really follows, one piece per pair of stops, from the agencies' own shapes. Straight where there is none.
+let paths=null;
+const loadPaths=()=>paths||=fetch('/poi-paths-sf.bin?v=1').then(r=>{if(!r.ok)throw Error();return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).catch(e=>{paths=null;throw e;});
+const piece=(p,route,a,b)=>{const t=p&&(p[route+'|'+a+'|'+b]||p[a+'|'+b]);return t?unpack(t):null;};
+export async function traced(l){
+ const w=l.way;if(!w?.ids)return null;const p=await loadPaths(),out=[];
+ for(let i=1;i<w.ids.length;i++)out.push(...(piece(p,w.route,w.ids[i-1],w.ids[i])||[l.stops[i-1].xy,l.stops[i].xy]));return out.length>1?out:null;
+}
+function legView(all,l,rt){
+ const index=all.find(x=>x.provider===l.provider).index,pattern=index.patterns[index.tripIndex[l.trip][0]];
+ const ids=pattern[3].slice(l.i,l.j+1).map(x=>x[0]),stops=ids.map(id=>({name:index.stops[id][0],xy:index.stops[id].slice(1,3)}));
+ return {...look(l.provider,l.label,l.mode),toward:l.headsign||'',from:stops[0],to:stops.at(-1),stops,way:{route:pattern[0],ids},count:l.stopsRidden,depart:l.start*1000,arrive:l.end*1000,live:!!rt?.trips[l.provider]?.[l.trip]};
+}
+export async function plan(from,to,modes,when=null){
+ const all=await indexes(),now=Math.floor((when||Date.now())/1000),wanted=[...modes];if(modes.has('bus')&&modes.has('metro'))wanted.push('mixed');
+ const rt=await predictions(),r=await planSF(all,now,from,to,wanted,rt),trips=[...new Set([r.recommended,r.fastest,r.leastWalking,r.fewestStops,...r.alternatives].filter(Boolean))].map(x=>{const legs=x.legs.map(l=>legView(all,l,rt)),first=x.legs[0];
+  return {legs,walkIn:x.walkIn/60,walkOut:x.walkOut/60,transferWalk:x.transferWalk/60,walk:x.walk/60,stops:legs.reduce((a,l)=>a+l.count,0),changes:x.changes,arrive:(x.legs.at(-1).end+x.walkOut)*1000,leaveBy:(first.start-x.walkIn-30)*1000,tooSoon:false,live:legs[0].live};});
+ return {now:now*1000,trips,untimed:[],note:'',realtime:!!rt};
+}
+export async function findStops(raw){
+ // Station names have slashes and plus signs in them that nobody types.
+ const plain=x=>x.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(),q=plain(raw);if(q.length<2)return [];const all=await indexes(),seen=new Set(),rows=[];
+ for(const {provider,index} of all)for(const s of Object.values(index.stops)){const name=plain(s[0]);if(!name.includes(q))continue;const key=provider+name;if(seen.has(key))continue;seen.add(key);rows.push({label:s[0],xy:s.slice(1,3),kind:provider==='SF'?'bus':'rail',score:name===q?0:name.startsWith(q)?2:5,sub:provider==='BA'?'BART station':provider==='CT'?'Caltrain station':'Muni stop'});}
+ rows.sort((a,b)=>a.score-b.score||a.label.length-b.label.length);return [...rows.filter(x=>x.kind==='rail').slice(0,4),...rows.filter(x=>x.kind==='bus').slice(0,5)];
+}
+// Upcoming departures for a set of pattern positions: Map(patternIndex -> stop position).
+// Each time is kept with whether it is a live prediction. A vehicle that has passed the stop isn't listed.
+function upcoming(index,wanted,now,horizon,rt){
+ const days=serviceDays(now),found=new Map();
+ for(const [id,[pi,service,,begin,off]] of Object.entries(index.tripIndex)){const pos=wanted.get(pi);if(pos===undefined||!Number.isFinite(begin)||!off)continue;
+  for(const day of days){if(!runs(index,service,day))continue;const due=day.base+begin+off[2*pos+1];if(!(due>=now-3600&&due<=now+horizon+3600))continue;
+   const x=tripTimes(index,id,day,rt);if(!x)continue;const t=x.at(pos,1);if(t>=now&&t<=now+horizon){if(!found.has(pi))found.set(pi,new Map());found.get(pi).set(t,x.live);}}}
+ return found;
+}
+export async function nearbyLines(xy){
+ const rows=await linesWithin(xy,0),all=oneWay(rows).size?addReturns(rows,await linesWithin(xy,400)):rows;
+ return {rows:all.sort((a,b)=>a.distance-b.distance||a.times[0]-b.times[0]),note:''};
+}
+async function linesWithin(xy,extra){
+ const all=await indexes(),now=Math.floor(Date.now()/1000),rows=new Map(),rt=await predictions();
+ for(const {provider,index} of all){const max=(provider==='SF'?500:1200)+extra,wanted=new Map(),info=new Map();
+  index.patterns.forEach(([route,,to,stops],pi)=>{let best=null;for(let i=0;i<stops.length-1;i++){if(!stops[i][1])continue;const s=index.stops[stops[i][0]];if(!s)continue;const d=meters(xy,s.slice(1,3));if(d<=max&&(!best||d<best.d))best={d,i,s};}if(best){wanted.set(pi,best.i);info.set(pi,{...best,route,to,pi,id:stops[best.i][0]});}});
+  for(const [pi,found] of upcoming(index,wanted,now,5400,rt?.trips[provider])){const times=[...found.keys()].sort((a,b)=>a-b),live=found.get(times[0]);const x=info.get(pi),[label,mode]=index.routes[x.route]||[x.route,3],key=provider+'|'+label.replace(/-[NSEW]$/,'')+'|'+x.to,old=rows.get(key),d=Math.round(x.d);
+   if(old&&old.distance<d-1)continue;const same=old&&Math.abs(old.distance-d)<=1,merged=same?new Set([...old.all,...times]):new Set(times);
+   rows.set(key,{...look(provider,label,mode),toward:x.to||'',stop:x.s[0],xy:x.s.slice(1,3),stopId:x.id,distance:d,ref:{provider,pattern:x.pi,from:x.i},all:merged,live:same?old.live||live:live});}}
+ return [...rows.values()].map(({all,...x})=>({...x,times:[...all].sort((a,b)=>a-b).slice(0,3).map(t=>t*1000)}));
+}
+// Where a line near you goes, with the times of the next one.
+export async function onward(r){
+ const {provider,pattern,from}=r.ref,{index}=(await indexes()).find(x=>x.provider===provider),seq=index.patterns[pattern][3],first=Math.round(r.times[0]/1000),rt=(await predictions())?.trips[provider];let run=null;
+ for(const [id,[pi,service]] of Object.entries(index.tripIndex)){if(pi!==pattern)continue;for(const day of serviceDays(first)){if(!runs(index,service,day))continue;const x=tripTimes(index,id,day,rt);if(x&&Math.abs(x.at(from,1)-first)<1){run=k=>x.at(from+k,0);break;}}if(run)break;}
+ const stops=seq.slice(from).map(([id],k)=>{const s=index.stops[id],t=k?run?.(k):first;return {name:s[0],xy:s.slice(1,3),at:Number.isFinite(t)?t*1000:null};});
+ return {stops,line:await traced({way:{route:index.patterns[pattern][0],ids:seq.slice(from).map(x=>x[0])},stops}).catch(()=>null)};
+}
+// The next departures from the stop where a ride starts: this line first, then others that go to the same stop.
+export async function later(l,after){
+ const all=await indexes(),start=Math.floor(after/1000),code=l.name.startsWith('BART ')?'BA':l.name.startsWith('Caltrain ')?'CT':'SF',{provider,index}=all.find(x=>x.provider===code),lines=new Map(),days=serviceDays(start),rt=(await predictions())?.trips[code];
+ const same=(s,p)=>s&&(meters(s.slice(1,3),p.xy)<25||s[0]===p.name&&meters(s.slice(1,3),p.xy)<170),rides=new Map();
+ index.patterns.forEach(([,,,seq],pi)=>{let i=-1;for(let k=0;k<seq.length;k++){const s=index.stops[seq[k][0]];if(seq[k][1]&&same(s,l.from))i=k;else if(i>=0&&same(s,l.to)){rides.set(pi,[i,k]);break;}}});
+ for(const [id,[pi,service,,begin,off]] of Object.entries(index.tripIndex)){const r=rides.get(pi);if(!r||!Number.isFinite(begin)||!off)continue;
+  for(const day of days){if(!runs(index,service,day))continue;const due=day.base+begin+off[2*r[0]+1];if(!(due>=start-3600&&due<=start+68400))continue;
+   const x=tripTimes(index,id,day,rt);if(!x)continue;const at=x.at(r[0],1),end=x.at(r[1],0);if(!(at>=start&&at<=start+64800))continue;
+   const [route,,to]=index.patterns[pi],[label,mode]=index.routes[route]||[route,3],v=look(provider,label,mode);if(!lines.has(v.name))lines.set(v.name,{...v,times:new Map()});lines.get(v.name).times.set(at+'|'+to,{at:at*1000,arrive:Number.isFinite(end)?end*1000:null,toward:to||'',live:x.live});}}
+ const rows=[...lines.values()].map(x=>({...x,times:[...x.times.values()].sort((a,b)=>a.at-b.at)}));
+ const mine=rows.find(x=>x.name===l.name)?.times||[],n=rows.flatMap(x=>x.times).filter(x=>x.live).length;
+ return {times:mine,others:rows.filter(x=>x.name!==l.name),source:n?'some':'timetable'};
+}
+export async function board(st){
+ const all=await indexes(),now=Math.floor(Date.now()/1000),holder=all.find(x=>x.provider===(st.mode==='BART'?'BA':st.mode==='Caltrain'?'CT':'SF')),out=[];if(!holder)return out;const {index,provider}=holder,wanted=new Map();
+ const rt=(await predictions())?.trips[provider];
+ index.patterns.forEach(([,,,stops],pi)=>{const i=stops.findIndex(([id,on])=>{const x=index.stops[id];return on&&x&&(id===st.id||(st.mode!=='Muni'&&x[0]===st.name&&meters(x.slice(1,3),st.xy)<170));});if(i>=0&&i<stops.length-1)wanted.set(pi,i);});
+ for(const [pi,times] of upcoming(index,wanted,now,7200,rt)){const [route,,to]=index.patterns[pi],[label,mode]=index.routes[route]||[route,3];for(const [t,live] of times)out.push({...look(provider,label,mode),toward:to||'',time:t*1000,live});}
+ return out.sort((a,b)=>a.time-b.time);
+}
+// Stops and train lines for the map. One direction per line keeps the drawing clean.
+export async function mapData(){
+ const [all,p]=await Promise.all([indexes(),loadPaths().catch(()=>null)]),stops=[],tracks=new Map();
+ for(const {provider,index} of all){const rail=new Map(),bus=new Map();
+  for(const [route,dir,,list] of index.patterns){const [label,mode]=index.routes[route]||[route,3],l=look(provider,label,mode),train=l.kind==='rail';let last=null;
+   for(const [id] of list){const s=index.stops[id];if(!s)continue;const xy=s.slice(1,3);
+    if(train){const k=provider==='SF'?id:s[0];if(!rail.has(k))rail.set(k,{name:s[0],xy,rail:true,colors:[]});const at=rail.get(k);if(!at.colors.includes(l.color))at.colors.push(l.color);
+     if(last&&(provider!=='SF'||dir==='0')&&last.k!==k){const key=[last.k,k].sort().join('|')+provider;if(!tracks.has(key))tracks.set(key,{points:piece(p,route,last.id,id)||[last.xy,xy],colors:[]});const t=tracks.get(key);if(!t.colors.includes(l.color))t.colors.push(l.color);}last={k,xy,id};}
+    else if(!bus.has(id))bus.set(id,{name:s[0],xy,rail:false});}}
+  stops.push(...rail.values(),...[...bus].filter(([id])=>!rail.has(id)).map(x=>x[1]));}
+ return {stops,lines:[...tracks.values()].flatMap(t=>t.colors.sort().map((color,i)=>({points:t.points,color,shift:i-(t.colors.length-1)/2})))};
+}
+// The last day each timetable still covers every day of the week it runs.
+export async function timetableEnds(){
+ const day=s=>`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6)}`;
+ return (await indexes()).map(({provider,index})=>{const last={};for(const [week,,end] of Object.values(index.calendar))for(const [d,on] of Object.entries(week))if(on&&(!last[d]||last[d]<end))last[d]=end;return {name:provider==='BA'?'BART':provider==='CT'?'Caltrain':'Muni',end:day(Object.values(last).sort()[0])};});
+}
+export {indexes};
