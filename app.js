@@ -2,7 +2,7 @@ import {askWalks,timeRows,footSeconds} from './foot.mjs?v=3';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=64';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=65';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
@@ -10,7 +10,7 @@ import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=63';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=64';
+import {createMap} from './map.mjs?v=65';
 import * as tp from './tp.mjs?v=64';
 import * as globe from './globe.mjs?v=64';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -21,13 +21,13 @@ import * as bikes from './bikes.mjs?v=63';
 import {mixed,worthIt} from './mix.mjs?v=64';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=64';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=65';
 import * as sf from './sf.mjs?v=64';
 import * as bay from './bay.mjs?v=9';
 import * as la from './la.mjs?v=8';
 import * as vegas from './vegas.mjs?v=64';
 import * as ces from './ces.mjs?v=31';
-import * as apps from './ride-apps.mjs?v=1';
+import * as apps from './ride-apps.mjs?v=2';
 import * as cesData from './cesdata.mjs?v=35';
 import {cesGuide,mark} from './cesguide.mjs?v=64';
 
@@ -728,7 +728,7 @@ const directKey=h=>JSON.stringify([h,from?.xy||'me',to?.xy]);
 const directNow=h=>direct[h]?.key===directKey(h)?direct[h]:null;
 function wayTabs(){
  const box=el('div','ways');box.setAttribute('role','group');box.setAttribute('aria-label','How to get there');
- for(const h of ['transit','bike','walk','car']){if(h==='transit'&&!cities[city].engine)continue;const best=h==='transit'&&result&&planned===planKey()?ranked()[0]:null,plain=directNow(h)?.data?.minutes,min=best?duration(best):h==='car'&&plain?driveTime(plain)?.[1]||plain:plain,b=button('way-tab',()=>openWay(h),icon(h==='transit'?'rail':h),el('span','',wayName(h)),el('small','',min?mins(min)+(h==='car'&&!slower[city]?'+':''):'·'));b.setAttribute('aria-pressed',String(how===h));if(!min)b.lastChild.setAttribute('aria-hidden','true');box.append(b);}
+ for(const h of ['transit','bike','walk','car']){if(h==='transit'&&!cities[city].engine)continue;const best=h==='transit'&&result&&planned===planKey()?ranked()[0]:null,data=directNow(h)?.data,plain=data?.minutes,min=best?duration(best):h==='car'&&plain?liveNow(data)?.minutes||driveTime(plain,data.meters)?.[1]||plain:plain,b=button('way-tab',()=>openWay(h),icon(h==='transit'?'rail':h),el('span','',wayName(h)),el('small','',min?mins(min)+(h==='car'&&!slower[city]&&!liveNow(data)?'+':''):'·'));b.setAttribute('aria-pressed',String(how===h));if(!min)b.lastChild.setAttribute('aria-hidden','true');box.append(b);}
  return box;
 }
 function openWay(h){
@@ -736,11 +736,13 @@ function openWay(h){
  previewed='';map.setRoute(null);loadDirect();
 }
 async function loadDirect(force=false){
- const h=how,key=directKey(h),old=directNow(h);if(old?.data&&!force&&Date.now()-old.at<600000||old?.state==='loading'){drawRoutes();if(old.data)showDirect();return;}
+ const h=how,key=directKey(h),old=directNow(h);if(old?.data&&!force&&Date.now()-old.at<(h==='car'?120000:600000)||old?.state==='loading'){drawRoutes();if(old.data)showDirect();return;}
  const d=direct[h]={key,state:'loading',at:Date.now(),data:force?old?.data:null};drawRoutes();
  if(!from){await needLocation();if(!here())d.state='nowhere';}
  const a=from?from.xy:here()?.xy;if(d.state!=='nowhere')try{d.data=meters(a,to.xy)<25?null:h==='bike'?await bikeRoute(a,to.xy):await streetRoute(h,a,to.xy);d.state=d.data?'ready':'none';}catch{d.state='error';}
  if(direct[h]!==d||screen!=='routes'||how!==h||key!==directKey(h))return;drawRoutes();showDirect();
+ if(h!=='car'||!d.data||by())return;const data=d.data,live=await liveDrive(a,to.xy);if(!live)return;data.live=live;
+ if(direct[h]===d&&screen==='routes'&&how===h&&key===directKey(h))drawRoutes();
 }
 const mapOf=(a,b)=>{const c=walkable(a);return c&&inside(b,c)?c:null;};
 const limit={walk:30000,bike:60000,car:600000};
@@ -770,24 +772,32 @@ async function freshBikes(){
 }
 function openLeg(i,replace=false){
  const d=directNow(how)?.data,l=d?.legs[i];if(!l)return;if(guide)closeGuide();
- guide={n:-1,mode:l.mode,rate:l.meters/(l.mode==='car'?driveTime(l.minutes)?.[1]||l.minutes:l.minutes),seg:{points:[l.a,l.b]},way:l.way||null,on:null,off:null,end:l.b,start:l.a,name:l.name,kind:'place',fromHere:!i&&!from,sign:l.station?bikes.current(l.station)?.sign||'':'',follow:false,leg:i,legs:d.legs.length,station:l.station||null,need:l.need};go('guide',replace);
+ guide={n:-1,mode:l.mode,rate:l.meters/(l.mode==='car'?liveNow(d)?.minutes||driveTime(l.minutes,l.meters)?.[1]||l.minutes:l.minutes),seg:{points:[l.a,l.b]},way:l.way||null,on:null,off:null,end:l.b,start:l.a,name:l.name,kind:'place',fromHere:!i&&!from,sign:l.station?bikes.current(l.station)?.sign||'':'',follow:false,leg:i,legs:d.legs.length,station:l.station||null,need:l.need};go('guide',replace);
 }
 // The router drives far too fast through cities: 52 km/h on average in Taipei, where TomTom's 2025 index measured 20.5.
 // So its time is stretched, first for a quiet road and then for average traffic, using TomTom's average speed and congestion for each city.
 // Only the first 25 minutes or so count as city driving; the rest of a long drive is on the freeway.
+// In California a route that's fast on average is mostly freeway, so it's stretched less: fully at 40 km/h, not at all at 100.
 const slower={tp:[1.65,2.5],sf:[1.27,1.9],la:[1.03,1.65],lv:[1,1.34]};
-const driveTime=m=>{const f=slower[city];return f?f.map((x,i)=>Math.max(1+i,Math.round(m+Math.min(m,25)*(x-1)))):null;};
+const driveTime=(m,meters)=>{const f=slower[city];if(!f)return null;const k=(city==='sf'||city==='la')&&meters?Math.min(1,Math.max(0,(100-meters/m*.06)/60)):1;return f.map((x,i)=>Math.max(1+i,Math.round(m+Math.min(m,25)*(x-1)*k)));};
+// Driving time with today's traffic, through this site's relay to TomTom. Without it the estimate above is shown.
+async function liveDrive(a,b){
+ try{const r=await fetch('/api/drive',{method:'POST',body:a.concat(b).map(v=>v.toFixed(5)).join(','),signal:AbortSignal.timeout(9000)});if(!r.ok)return null;const x=await r.json();
+  return x.seconds>0?{minutes:Math.max(1,Math.round(x.seconds/60)),meters:x.meters,at:Date.now()}:null;}catch{return null;}
+}
+// Live traffic is only for leaving now, and only while it's fresh.
+const liveNow=d=>d?.live&&!by()&&(!when||Math.abs(when-Date.now())<600000)&&Date.now()-d.live.at<600000?d.live:null;
 // Taxi and ride apps for the same start and destination. Prices show in each company's own app.
-const apple=/iPhone|iPad|Macintosh/.test(navigator.userAgent);
+const apple=/iPhone|iPad|Macintosh/.test(navigator.userAgent),android=/Android/.test(navigator.userAgent);
 function rideApps(d){
  const a=from?.xy||here()?.xy;if(!a||!to)return null;
- const on=apps.services(local(a),a,to.xy),taxi=d&&apps.sfTaxi(a,to.xy,d.meters,Math.max(0,(driveTime(d.minutes)?.[1]||d.minutes)-d.minutes));
+ const on=apps.services(local(a),a,to.xy),taxi=d&&apps.sfTaxi(a,to.xy,d.meters,Math.max(0,(liveNow(d)?.minutes||driveTime(d.minutes,d.meters)?.[1]||d.minutes)-d.minutes));
  if(!on.uber&&!on.lyft&&!on.waymo&&!taxi)return null;
  const box=el('section','rides',el('h2','','Taxi and ride apps')),open=(text,href)=>link(text,href,'second wide');
  if(taxi)box.append(el('div','taxi',el('span','','SF taxi meter estimate'),el('strong','',taxi.low===taxi.high?'$'+taxi.low:'$'+taxi.low+'–$'+taxi.high)),
   note('Our estimate from the city’s meter rates, not a quote. Bridge tolls and tip are extra.'+(taxi.airport?' Includes the $6 SFO pickup fee.':'')+(taxi.far?' Includes the 150% rate for long trips out of town.':'')),el('p','note',link('SF taxi rates',apps.taxiRates)));
  if(on.uber)box.append(open('Open in Uber',apps.uberLink(a,to.xy,from?.label||'Pickup',to.label)));
- if(on.lyft)box.append(open('Open in Lyft',apps.lyftLink(a,to.xy)));
+ if(on.lyft){const l=open('Open in Lyft',apps.lyftLink(a,to.xy,android));if(android)l.removeAttribute('target');box.append(l);}
  if(on.uber||on.lyft)box.append(note('The trip is filled in, and the price shows in their app.'));
  if(on.waymo){const w=open('Open Waymo',apps.storeLink('waymo',apple)),near=(to.sub||'').split(' · ').pop().replace(/^near /,''),where=/^(Dropped pin|Home|Hotel|Office)$/.test(to.label)?to.xy.map(v=>v.toFixed(6)).join(', '):[to.label,near,local(to.xy)?cities[local(to.xy)].name:''].filter(Boolean).join(', ');
   w.onclick=()=>{navigator.clipboard?.writeText(where).then(()=>toast('Destination copied. Paste it in Waymo.')).catch(()=>{});};box.append(w,note('Waymo’s link can’t fill in the trip, so your destination is copied for you to paste. Waymo covers only parts of this area.'));}
@@ -801,17 +811,17 @@ function drawDirect(){
  else if(s?.state==='none')out.push(note(to&&meters(from?.xy||here()?.xy||to.xy,to.xy)<25?'You’re already there.':how==='car'?'No driving route found.':'That’s too far, or there’s no route for this.'));
  else if(!d)out.push(el('p','note','Working out the route…'),skeleton());
  else{
-  const span=how==='car'?driveTime(d.minutes):null,at=Math.max((by()?when-(span?span[1]:d.minutes)*60000:when)||0,Date.now()),go=el('div','go',el('strong','',span?span[1]<60?span[0]+'–'+span[1]+' min':mins(span[0])+' – '+mins(span[1]):(how==='car'?'At least ':'')+mins(d.minutes)),el('span','',metric(d.meters)+(span?' · arrive '+clock(at+span[0]*60000)+' to '+clock(at+span[1]*60000):(how==='car'?' · arrive after ':' · arrive about ')+clock(at+d.minutes*60000))));
+  const live=how==='car'?liveNow(d):null,span=how==='car'&&!live?driveTime(d.minutes,d.meters):null,takes=live?.minutes||d.minutes,at=Math.max((by()?when-(span?span[1]:takes)*60000:when)||0,Date.now()),go=el('div','go',el('strong','',span?span[1]<60?span[0]+'–'+span[1]+' min':mins(span[0])+' – '+mins(span[1]):(how==='car'&&!live?'At least ':'')+mins(takes)),el('span','',metric(live?.meters||d.meters)+(span?' · arrive '+clock(at+span[0]*60000)+' to '+clock(at+span[1]*60000):(how==='car'&&!live?' · arrive after ':' · arrive about ')+clock(at+takes*60000))));if(live)go.append(el('span','','Live traffic from TomTom'));
   go.append(button('find-go',()=>openLeg(0),icon(d.you?'walk':how),d.you?'Start: walk to the bikes':how==='car'?'Start driving':how==='bike'?'Start riding':'Start walking'));out.push(go);if(how==='car'){const r=rideApps(d);if(r)out.push(r);}
   if(by())out.push(el('p','leave','Leave by '+stamp(at)));
-  if(to.event?.at)out.push(el('p','leave',onTime({arrive:at+d.minutes*60000})));
+  if(to.event?.at)out.push(el('p','leave',onTime({arrive:at+takes*60000})));
   if(d.why)out.push(note(d.why));
   if(d.you){const list=el('ol','steps'),step=(kind,title,...more)=>{const li=el('li',kind,el('span','when',''),el('i','node'),el('div','what',el('strong','',title),...more));list.append(li);return li;},[a,b,c]=d.legs,low=(id,need)=>{const x=bikes.current(id),n=need==='docks'?x?.docks:x?.bikes;return el('span','rack'+(n<3?' low':''),rack(id,need));};
    step('point',from?from.label:hereLabel());step('walk','Walk '+a.minutes+' min',el('small','','to YouBike '+a.name),low(a.station,'bikes'),button('second find',()=>openLeg(0),icon('map'),'Find the bikes'));
    step('ride','Ride '+b.minutes+' min',el('small','',metric(b.meters)+' to YouBike '+b.name),low(b.station,'docks'),button('second find',()=>openLeg(1),icon('bike'),'Ride directions')).style.setProperty('--line',wayColor.bike);
    step('off','Return the bike at '+b.name).style.setProperty('--line',wayColor.bike);step('walk','Walk '+c.minutes+' min',el('small','','to '+to.label),button('second find',()=>openLeg(2),icon('map'),'Show the way'));step('point end',to.label);out.push(list,bikeCredit());
   }else{const w=d.legs[0].way,list=el('ol','turns');for(const x of w.steps)list.append(el('li','',icon(x.icon),el('span','',x.text),el('small','',metric(x.meters))));list.append(el('li','last',icon('flag'),el('span','',to.label+(w.side?' on your '+w.side:''))));out.push(list);}
-  if(how==='car')out.push(link('Check live traffic in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+to.xy.map(v=>v.toFixed(6)).join('%2C')+(from?'&origin='+from.xy.map(v=>v.toFixed(6)).join('%2C'):''),'second wide'),note((span?'The first time is for quiet roads, the second for average traffic. Rush hour can take longer. ':'')+'This app has no live traffic, so allow extra time in the city. Obey road signs; mapped turns can be out of date.'));
+  if(how==='car')out.push(link('Check live traffic in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+to.xy.map(v=>v.toFixed(6)).join('%2C')+(from?'&origin='+from.xy.map(v=>v.toFixed(6)).join('%2C'):''),'second wide'),note(live?'Time includes live traffic from TomTom, for its fastest route right now. The line and turns shown here may differ. Obey road signs; mapped turns can be out of date.':(span?'The first time is for quiet roads, the second for average traffic. Rush hour can take longer. ':'')+'This app has no live traffic, so allow extra time in the city. Obey road signs; mapped turns can be out of date.'));
   out.push(el('p','note','Streets from OpenStreetMap, routes from ',link('Transitous and its sources','https://transitous.org/sources/'),'.'));
  }
  fill(...out);
@@ -1170,7 +1180,7 @@ function openMenu(){
  const train=city==='sf'?[link('Caltrain','https://www.caltrain.com/')]:[link('Taiwan Railway (TRA)','https://www.railway.gov.tw/tra-tip-web/tip?lang=EN_US'),link('High Speed Rail','https://en.thsrc.com.tw/')];
  const src=city==='tc'?[link('TDX transport data','https://tdx.transportdata.tw/'),link('Taichung City open data','https://opendata.taichung.gov.tw/')]:city==='sf'?[link('511.org','https://www.511.org/'),link('Caltrain','https://www.caltrain.com/'),link('Transitous and its sources','https://transitous.org/sources/'),link('DataSF addresses','https://data.sf.gov/Geographic-Locations-and-Boundaries/San-Francisco-Addresses-Enterprise-Addressing-Syst/3mea-di5p'),link('DataSF streets','https://data.sf.gov/Geographic-Locations-and-Boundaries/Streets-Active-and-Retired/3psu-pn9h')]:city==='lv'?[link('CES transportation',ces.TRANSPORT),link('Las Vegas Monorail','https://www.lvmonorail.com/')]:net()?[]:city==='tp'?[link('Taipei open data','https://data.taipei/'),link('Taipei city buses','https://data.taipei/dataset/detail?id=62bc76da-6e6b-46ee-8976-c1945092d504'),link('Taipei district boundaries','https://uptilev.gov.taipei/arcgis/rest/services/UrbanPlan2/UrbanPlan2/MapServer/3')]:[link('Taichung buses','https://citybus.taichung.gov.tw/cms/en/')];
  const tongues=el('div','tongues');for(const [k,name] of Object.entries(languages)){const b=asIs(button('chip',()=>{if(k!==lang)setLanguage(k);},name));b.lang=k;b.setAttribute('aria-pressed',String(k===lang));tongues.append(b);}
- m.replaceChildren(...[el('div','bar',el('div','bar-text',el('strong','','City')),x),list,el('h2','','Language'),tongues,...(lang==='en'?[]:[note('Company, booth, event, dish and most street names stay in their original language.')]),ces.on(Date.now())?button('second wide',openCes,icon('ces'),'CES® 2027 guide'):null,...(net()?[]:[el('h2','','Trains this app doesn’t plan'),el('div','links',...train)]),el('h2','','Data sources'),el('div','links',...src,link('Transitous (worldwide trips)','https://transitous.org/sources/'),link('High-speed rail times: MOTC TDX','https://tdx.transportdata.tw/'),link('City names: GeoNames (CC BY 4.0)','https://www.geonames.org/'),link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'),link('OpenMapTiles','https://www.openmaptiles.org/'),link('OpenFreeMap','https://openfreemap.org/'),link('Overture Maps places','https://overturemaps.org/'),link('ODbL license','https://opendatacommons.org/licenses/odbl/1-0/')),el('h2','','About'),el('div','links',link('Source code and contact','https://github.com/sungmbh/next-stop'),link('Support Transitous','https://transitous.org/donate/')),note('Your saved places and recent places stay on this phone. For trips in the Bay Area, Las Vegas, Los Angeles and worldwide, your start and destination are sent to Transitous, and so are address searches in Las Vegas, Los Angeles and worldwide. In Taipei, that only happens for driving, cycling, long walks and when the built-in timetables have no route. The list of lines near you and a stop’s departures use it too, except in Taipei.'),note('For places outside the five cities, the app downloads the lists for the area you’re in or search in from its own site.'),note('App version '+(new URL(import.meta.url).searchParams.get('v')||'')+'.')].filter(Boolean));
+ m.replaceChildren(...[el('div','bar',el('div','bar-text',el('strong','','City')),x),list,el('h2','','Language'),tongues,...(lang==='en'?[]:[note('Company, booth, event, dish and most street names stay in their original language.')]),ces.on(Date.now())?button('second wide',openCes,icon('ces'),'CES® 2027 guide'):null,...(net()?[]:[el('h2','','Trains this app doesn’t plan'),el('div','links',...train)]),el('h2','','Data sources'),el('div','links',...src,link('Transitous (worldwide trips)','https://transitous.org/sources/'),link('High-speed rail times: MOTC TDX','https://tdx.transportdata.tw/'),link('City names: GeoNames (CC BY 4.0)','https://www.geonames.org/'),link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'),link('OpenMapTiles','https://www.openmaptiles.org/'),link('OpenFreeMap','https://openfreemap.org/'),link('Overture Maps places','https://overturemaps.org/'),link('ODbL license','https://opendatacommons.org/licenses/odbl/1-0/')),el('h2','','About'),el('div','links',link('Source code and contact','https://github.com/sungmbh/next-stop'),link('Support Transitous','https://transitous.org/donate/')),note('Your saved places and recent places stay on this phone. For trips in the Bay Area, Las Vegas, Los Angeles and worldwide, your start and destination are sent to Transitous, and so are address searches in Las Vegas, Los Angeles and worldwide. In Taipei, that only happens for driving, cycling, long walks and when the built-in timetables have no route. The list of lines near you and a stop’s departures use it too, except in Taipei. Driving times send your start and destination to TomTom.'),note('For places outside the five cities, the app downloads the lists for the area you’re in or search in from its own site.'),note('App version '+(new URL(import.meta.url).searchParams.get('v')||'')+'.')].filter(Boolean));
  m.onclick=e=>{if(e.target===m)shut();};if(!m.open)m.showModal();
 }
 function setCity(c){
