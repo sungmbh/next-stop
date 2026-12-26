@@ -22,7 +22,10 @@ export function lyftLink(a,b,android){
  if(!android)return 'https://lyft.com/ride?'+p;
  return 'intent://ridetype?'+p+'#Intent;scheme=lyft;package=me.lyft.android;S.browser_fallback_url='+encodeURIComponent('https://play.google.com/store/apps/details?id=me.lyft.android')+';end';
 }
-// Neither Waymo nor Obi publishes a link that fills in a trip, so these only open the app's page.
+// Obi's Android app answers obi://widget/search (its home screen widget's link) by opening its own search.
+// It takes no start or destination. The Play Store opens if Obi isn't installed.
+export const obiLink=android=>android?'intent://widget/search#Intent;scheme=obi;package=com.bellhop.app;S.browser_fallback_url='+encodeURIComponent('https://play.google.com/store/apps/details?id=com.bellhop.app')+';end':null;
+// Neither Waymo nor Obi publishes a link that fills in a trip. Waymo's button only opens its page.
 export const storeLink=(app,apple)=>apple?{waymo:'https://apps.apple.com/us/app/waymo/id1343524838',obi:'https://apps.apple.com/us/app/obi-get-the-cheapest-ride/id1081008679'}[app]:'https://play.google.com/store/apps/details?id='+{waymo:'com.waymo.carapp',obi:'com.bellhop.app'}[app];
 // San Francisco's meter rates, https://www.sfmta.com/getting-around/taxi/taxi-fares (checked December 26, 2026).
 export const taxiRates='https://www.sfmta.com/getting-around/taxi/taxi-fares';
