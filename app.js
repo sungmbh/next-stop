@@ -2,7 +2,7 @@ import {askWalks,timeRows,footSeconds} from './foot.mjs?v=3';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=65';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=66';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
@@ -10,7 +10,7 @@ import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=63';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=65';
+import {createMap} from './map.mjs?v=66';
 import * as tp from './tp.mjs?v=64';
 import * as globe from './globe.mjs?v=64';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -21,13 +21,13 @@ import * as bikes from './bikes.mjs?v=63';
 import {mixed,worthIt} from './mix.mjs?v=64';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=65';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=66';
 import * as sf from './sf.mjs?v=64';
 import * as bay from './bay.mjs?v=9';
 import * as la from './la.mjs?v=8';
 import * as vegas from './vegas.mjs?v=64';
 import * as ces from './ces.mjs?v=31';
-import * as apps from './ride-apps.mjs?v=2';
+import * as apps from './ride-apps.mjs?v=3';
 import * as cesData from './cesdata.mjs?v=35';
 import {cesGuide,mark} from './cesguide.mjs?v=64';
 
@@ -794,14 +794,18 @@ function rideApps(d){
  const on=apps.services(local(a),a,to.xy),taxi=d&&apps.sfTaxi(a,to.xy,d.meters,Math.max(0,(liveNow(d)?.minutes||driveTime(d.minutes,d.meters)?.[1]||d.minutes)-d.minutes));
  if(!on.uber&&!on.lyft&&!on.waymo&&!taxi)return null;
  const box=el('section','rides',el('h2','','Taxi and ride apps')),open=(text,href)=>link(text,href,'second wide');
+ // For apps whose link can't take a trip: the destination goes on the clipboard, ready to paste.
+ const copyTo=(button,done)=>{const near=(to.sub||'').split(' · ').pop().replace(/^near /,''),where=/^(Dropped pin|Home|Hotel|Office)$/.test(to.label)?to.xy.map(v=>v.toFixed(6)).join(', '):[to.label,near,local(to.xy)?cities[local(to.xy)].name:''].filter(Boolean).join(', ');
+  button.onclick=()=>{navigator.clipboard?.writeText(where).then(()=>toast(done)).catch(()=>{});};};
  if(taxi)box.append(el('div','taxi',el('span','','SF taxi meter estimate'),el('strong','',taxi.low===taxi.high?'$'+taxi.low:'$'+taxi.low+'–$'+taxi.high)),
   note('Our estimate from the city’s meter rates, not a quote. Bridge tolls and tip are extra.'+(taxi.airport?' Includes the $6 SFO pickup fee.':'')+(taxi.far?' Includes the 150% rate for long trips out of town.':'')),el('p','note',link('SF taxi rates',apps.taxiRates)));
  if(on.uber)box.append(open('Open in Uber',apps.uberLink(a,to.xy,from?.label||'Pickup',to.label)));
  if(on.lyft){const l=open('Open in Lyft',apps.lyftLink(a,to.xy,android));if(android)l.removeAttribute('target');box.append(l);}
  if(on.uber||on.lyft)box.append(note('The trip is filled in, and the price shows in their app.'));
- if(on.waymo){const w=open('Open Waymo',apps.storeLink('waymo',apple)),near=(to.sub||'').split(' · ').pop().replace(/^near /,''),where=/^(Dropped pin|Home|Hotel|Office)$/.test(to.label)?to.xy.map(v=>v.toFixed(6)).join(', '):[to.label,near,local(to.xy)?cities[local(to.xy)].name:''].filter(Boolean).join(', ');
-  w.onclick=()=>{navigator.clipboard?.writeText(where).then(()=>toast('Destination copied. Paste it in Waymo.')).catch(()=>{});};box.append(w,note('Waymo’s link can’t fill in the trip, so your destination is copied for you to paste. Waymo covers only parts of this area.'));}
- if(on.obi)box.append(open('Compare prices in Obi',apps.storeLink('obi',apple)),note('Obi is a separate free app that shows prices side by side. Enter the trip there.'));
+ if(on.waymo){const w=open('Open Waymo',apps.storeLink('waymo',apple));copyTo(w,'Destination copied. Paste it in Waymo.');box.append(w,note('Waymo’s link can’t fill in the trip, so your destination is copied for you to paste. Waymo covers only parts of this area.'));}
+ if(on.obi){const app=apps.obiLink(android),o=open('Compare prices in Obi',app||apps.storeLink('obi',apple));
+  if(app){o.removeAttribute('target');copyTo(o,'Destination copied. Paste it in Obi.');}
+  box.append(o,note(app?'Obi is a separate free app that shows prices side by side. Its link can’t fill in the trip, so your destination is copied for you to paste.':'Obi is a separate free app that shows prices side by side. Enter the trip there.'));}
  return box;
 }
 function drawDirect(){
