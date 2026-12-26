@@ -1,5 +1,5 @@
 import {optionsForSF} from './rank.mjs?v=13';
-import {timetableFeed} from './sf-schedule.mjs?v=3';
+import {timetableFeed} from './sf-schedule.mjs?v=4';
 import {sfRouteMode} from './entry.mjs?v=35';
 let indexes=[];
 let cache={at:0,data:[]};

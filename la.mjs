@@ -1,7 +1,7 @@
 // Los Angeles engine: the worldwide planner (live where the operator sends live data), plus the
 // operators it lacks from their published timetables.
-import * as globe from './globe.mjs?v=64';
-import * as local from './local.mjs?v=6';
+import * as globe from './globe.mjs?v=65';
+import * as local from './local.mjs?v=7';
 import {latest} from './arrive.mjs?v=1';
 export const findStops=globe.findStops,mapData=globe.mapData,board=globe.board;
 export async function nearbyLines(xy){

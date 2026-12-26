@@ -29,6 +29,7 @@ export function liveTimes(updates,stopIds,seqs,sched){
 // The trip service names a Bay Area trip "..._us-ca-SF-bayarea_AC:9529010" or "..._us-ca-SFMTA_12110376", and its
 // stops the same way. These give the names the live feed uses.
 const tripOf=id=>{const m=/us-ca-SF-bayarea_([A-Z0-9]{2}):(.+)$/.exec(id||'')||/us-ca-(SFMTA)_(.+)$/.exec(id||'');return m&&[m[1]==='SFMTA'?'SF':m[1],m[2]];};
+export const feedTrip=id=>tripOf(id),feedStop=id=>stopOf(id);
 const stopOf=id=>/us-ca-(?:SF-bayarea|SFMTA)_(.+)$/.exec(id||'')?.[1];
 // These agencies list every stop still ahead, so a stop that's missing has been passed.
 const whole=new Set(['SF','AC','SC','SM','BA','CT']);
