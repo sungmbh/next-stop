@@ -2,14 +2,17 @@
 // It gets the start and destination of a trip, and nothing else. Inside Taipei the app's own planner does the first or last part.
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {latestPlan} from './arrive.mjs?v=1';
-import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=55';
-import * as tp from './tp.mjs?v=55';
-import {wayFrom,metersApart as apart} from './walk.mjs?v=55';
+import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=56';
+import {predictions,fix} from './live.mjs?v=1';
+import * as tp from './tp.mjs?v=56';
+import {wayFrom,metersApart as apart} from './walk.mjs?v=56';
 const API='https://api.transitous.org/api/',taipei=xy=>xy[0]>24.94&&xy[0]<25.21&&xy[1]>121.36&&xy[1]<121.68;
 export const taiwan=xy=>xy[0]>21.8&&xy[0]<25.4&&xy[1]>119.9&&xy[1]<122.1;
 export async function ask(path,params){
  // The service asks apps to say which site a request comes from. Only the site's address is sent.
- const r=await fetch(API+path+'?'+new URLSearchParams({...params,language:'en'}),{referrerPolicy:'origin',credentials:'omit',signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error('Transitous '+r.status);return r.json();
+ const r=await fetch(API+path+'?'+new URLSearchParams({...params,language:'en'}),{referrerPolicy:'origin',credentials:'omit',signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error('Transitous '+r.status);const data=await r.json();
+ // Around the Bay, the agencies' own live feed overrides the trip service's times.
+ return /stoptimes|plan|trip/.test(path)&&JSON.stringify(data).includes('us-ca-SF')?fix(data,await predictions()):data;
 }
 const point=xy=>xy.map(v=>v.toFixed(5)).join(',');
 export function decode(text,precision=6){const out=[],f=10**precision;let i=0,a=0,b=0;const next=()=>{let shift=0,n=0,c;do{c=text.charCodeAt(i++)-63;n+=(c&31)*2**shift;shift+=5;}while(c>=32);return n%2?-(n+1)/2:n/2;};while(i<text.length){a+=next();b+=next();out.push([a/f,b/f]);}return out;}
@@ -21,6 +24,15 @@ function look(l){
  const kind=kindOf(l.mode),short=l.displayName||l.routeShortName||plain[l.mode]||'Transit',name=l.agencyId==='TRA'?'TRA train':(l.agencyName==='Bay Area Rapid Transit'?'BART '+short.replace(/-[NSEW]$/,''):l.agencyName==='Caltrain'?'Caltrain '+short.replace(/ (Weekday|Weekend)$/,''):short).slice(0,24),hex=/^[0-9a-f]{6}$/i.test(l.routeColor||'')&&!/^f{6}$/i.test(l.routeColor)?'#'+l.routeColor:kind==='bus'?'#22443a':'#1d4f91';
  const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));return {kind,name,color:hex,dark:r*.299+g*.587+b*.114>165};
 }
+// The trip service sometimes squashes the stops ahead of an early vehicle onto one time, which makes rides
+// look instant and connections look possible when they aren't. Such a ride can't be trusted at all: the
+// timetable is no substitute, because the vehicle is not running to it.
+export function squashed(l){
+ const at=(s,k)=>Date.parse(s[k]||''),stops=[[at(l,'startTime'),at(l,'scheduledStartTime')],...(l.intermediateStops||[]).map(s=>[at(s,'arrival'),at(s,'scheduledArrival')]),[at(l,'endTime'),at(l,'scheduledEndTime')]].filter(x=>x.every(Number.isFinite));
+ if(stops.length<2)return false;
+ for(let i=0;i<stops.length;i++)for(let j=i+1;j<stops.length;j++)if(stops[j][0]<=stops[i][0]&&stops[j][1]-stops[i][1]>=120000)return true;
+ const took=stops.at(-1)[0]-stops[0][0],due=stops.at(-1)[1]-stops[0][1];return took<due-Math.max(150000,due/2);
+}
 function ride(l){
  const stops=[l.from,...(l.intermediateStops||[]),l.to].map(s=>({name:label(s.name),xy:[s.lat,s.lon]}));
  return {...look(l),toward:label(l.headsign),from:stops[0],to:stops.at(-1),stops,count:stops.length-1,depart:Date.parse(l.startTime),arrive:Date.parse(l.endTime),live:!!l.realTime,long:far.has(l.mode),mode:l.mode,stop:[l.from.stopId||'',l.to.stopId||''],track:l.from.track||'',line:l.legGeometry?.points?decode(l.legGeometry.points,l.legGeometry.precision):null};
@@ -28,7 +40,7 @@ function ride(l){
 function view(it){
  const legs=[],gaps=[{min:0,taxi:0,parts:[]}];
  for(const l of it.legs){const min=l.duration/60;if(l.mode==='WALK'||l.mode==='CAR'){const g=gaps.at(-1);g.min+=min;if(l.mode==='CAR')g.taxi+=min;g.parts.push(l);}else{legs.push(ride(l));gaps.push({min:0,taxi:0,parts:[]});}}
- if(!legs.length||it.legs.some(l=>l.cancelled))return null;
+ if(!legs.length||it.legs.some(l=>l.cancelled||l.mode!=='WALK'&&l.mode!=='CAR'&&squashed(l)))return null;
  const walks=gaps.map(g=>{const pts=g.parts.flatMap(l=>decode(l.legGeometry.points,l.legGeometry.precision));if(pts.length<2)return null;const way=g.taxi?null:wayFrom(g.parts.flatMap(l=>(l.steps||[]).map(s=>({name:s.streetName||'',stairs:s.relativeDirection==='STAIRS',points:decode(s.polyline.points,s.polyline.precision)}))));return {points:pts,way,taxi:g.taxi>0};});
  const on=gaps.map(g=>g.min-g.taxi),inner=gaps.slice(1,-1);
  return {legs,walks,between:gaps.map(g=>g.min),taxiIn:gaps[0].taxi,taxiOut:gaps.at(-1).taxi,walkIn:gaps[0].min,walkOut:gaps.at(-1).min,transferWalk:Math.max(0,...inner.map(g=>g.min)),walk:on.reduce((a,b)=>a+b,0),stops:legs.reduce((a,l)=>a+l.count,0),changes:legs.length-1,arrive:Date.parse(it.endTime),leaveBy:Date.parse(it.startTime),tooSoon:false,live:legs[0].live,tz:it.legs[0].from.tz,endTz:it.legs.at(-1).to.tz};

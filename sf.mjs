@@ -2,14 +2,15 @@
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {optionsForSF} from './rank.mjs?v=13';
 import {sfRouteMode,sfLegType} from './entry.mjs?v=35';
-import {timetableFeed,serviceDays,runs} from './sf-schedule.mjs';
-import {unpack} from './tp.mjs?v=55';
+import {timetableFeed,tripTimes,serviceDays,runs} from './sf-schedule.mjs?v=2';
+import {predictions} from './live.mjs?v=1';
+import {unpack} from './tp.mjs?v=56';
 let indexesJob,worker,serial=0;
 const pending=new Map();
-function planSF(indexes,when,origin,destination,modes){
- if(!globalThis.Worker)return Promise.resolve(optionsForSF(indexes.map(x=>({...x,feed:timetableFeed(x.index,when)})),origin,destination,when,x=>modes.includes(sfRouteMode(x))));
- if(!worker){worker=new Worker(new URL('./sf-router-worker.mjs?v=35',import.meta.url),{type:'module'});worker.onmessage=e=>{const mark=pending.get(e.data.id);if(mark){pending.delete(e.data.id);clearTimeout(mark.timer);if(e.data.error)mark.error(Error('Route calculation failed'));else mark.done(e.data.trips);}};worker.onerror=()=>{for(const x of pending.values()){clearTimeout(x.timer);x.error(Error('Route calculation failed'));}pending.clear();worker.terminate();worker=null;};worker.postMessage({type:'init',indexes});}
- return new Promise((done,error)=>{const id=++serial,timer=setTimeout(()=>{pending.delete(id);error(Error('Routing timed out'));},18000);pending.set(id,{done,error,timer});worker.postMessage({type:'plan',id,when,origin,destination,modes});});
+function planSF(indexes,when,origin,destination,modes,rt){
+ if(!globalThis.Worker)return Promise.resolve(optionsForSF(indexes.map(x=>({...x,feed:timetableFeed(x.index,when,rt?.trips[x.provider])})),origin,destination,when,x=>modes.includes(sfRouteMode(x))));
+ if(!worker){worker=new Worker(new URL('./sf-router-worker.mjs?v=36',import.meta.url),{type:'module'});worker.onmessage=e=>{const mark=pending.get(e.data.id);if(mark){pending.delete(e.data.id);clearTimeout(mark.timer);if(e.data.error)mark.error(Error('Route calculation failed'));else mark.done(e.data.trips);}};worker.onerror=()=>{for(const x of pending.values()){clearTimeout(x.timer);x.error(Error('Route calculation failed'));}pending.clear();worker.terminate();worker=null;};worker.postMessage({type:'init',indexes});}
+ return new Promise((done,error)=>{const id=++serial,timer=setTimeout(()=>{pending.delete(id);error(Error('Routing timed out'));},18000);pending.set(id,{done,error,timer});worker.postMessage({type:'plan',id,when,origin,destination,modes,rt});});
 }
 async function indexes(){if(indexesJob)return indexesJob; indexesJob=Promise.all([['SF','sf-muni.bin'],['BA','sf-ba.bin'],['CT','sf-ct.bin?v=1']].map(async ([provider,url])=>{const r=await fetch('/'+url);if(!r.ok||!r.body)throw Error('Schedule unavailable');const i=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();return {provider,index:i};})).catch(e=>{indexesJob=null;throw e;});return indexesJob;}
 
@@ -29,16 +30,16 @@ export async function traced(l){
  const w=l.way;if(!w?.ids)return null;const p=await loadPaths(),out=[];
  for(let i=1;i<w.ids.length;i++)out.push(...(piece(p,w.route,w.ids[i-1],w.ids[i])||[l.stops[i-1].xy,l.stops[i].xy]));return out.length>1?out:null;
 }
-function legView(all,l){
+function legView(all,l,rt){
  const index=all.find(x=>x.provider===l.provider).index,pattern=index.patterns[index.tripIndex[l.trip][0]];
  const ids=pattern[3].slice(l.i,l.j+1).map(x=>x[0]),stops=ids.map(id=>({name:index.stops[id][0],xy:index.stops[id].slice(1,3)}));
- return {...look(l.provider,l.label,l.mode),toward:l.headsign||'',from:stops[0],to:stops.at(-1),stops,way:{route:pattern[0],ids},count:l.stopsRidden,depart:l.start*1000,arrive:l.end*1000,live:false};
+ return {...look(l.provider,l.label,l.mode),toward:l.headsign||'',from:stops[0],to:stops.at(-1),stops,way:{route:pattern[0],ids},count:l.stopsRidden,depart:l.start*1000,arrive:l.end*1000,live:!!rt?.trips[l.provider]?.[l.trip]};
 }
 export async function plan(from,to,modes,when=null){
  const all=await indexes(),now=Math.floor((when||Date.now())/1000),wanted=[...modes];if(modes.has('bus')&&modes.has('metro'))wanted.push('mixed');
- const r=await planSF(all,now,from,to,wanted),trips=[...new Set([r.recommended,r.fastest,r.leastWalking,r.fewestStops,...r.alternatives].filter(Boolean))].map(x=>{const legs=x.legs.map(l=>legView(all,l)),first=x.legs[0];
-  return {legs,walkIn:x.walkIn/60,walkOut:x.walkOut/60,transferWalk:x.transferWalk/60,walk:x.walk/60,stops:legs.reduce((a,l)=>a+l.count,0),changes:x.changes,arrive:(x.legs.at(-1).end+x.walkOut)*1000,leaveBy:(first.start-x.walkIn-30)*1000,tooSoon:false,live:false};});
- return {now:now*1000,trips,untimed:[],note:''};
+ const rt=await predictions(),r=await planSF(all,now,from,to,wanted,rt),trips=[...new Set([r.recommended,r.fastest,r.leastWalking,r.fewestStops,...r.alternatives].filter(Boolean))].map(x=>{const legs=x.legs.map(l=>legView(all,l,rt)),first=x.legs[0];
+  return {legs,walkIn:x.walkIn/60,walkOut:x.walkOut/60,transferWalk:x.transferWalk/60,walk:x.walk/60,stops:legs.reduce((a,l)=>a+l.count,0),changes:x.changes,arrive:(x.legs.at(-1).end+x.walkOut)*1000,leaveBy:(first.start-x.walkIn-30)*1000,tooSoon:false,live:legs[0].live};});
+ return {now:now*1000,trips,untimed:[],note:'',realtime:!!rt};
 }
 export async function findStops(raw){
  // Station names have slashes and plus signs in them that nobody types.
@@ -47,10 +48,12 @@ export async function findStops(raw){
  rows.sort((a,b)=>a.score-b.score||a.label.length-b.label.length);return [...rows.filter(x=>x.kind==='rail').slice(0,4),...rows.filter(x=>x.kind==='bus').slice(0,5)];
 }
 // Upcoming departures for a set of pattern positions: Map(patternIndex -> stop position).
-function upcoming(index,wanted,now,horizon){
+// Each time is kept with whether it is a live prediction. A vehicle that has passed the stop isn't listed.
+function upcoming(index,wanted,now,horizon,rt){
  const days=serviceDays(now),found=new Map();
- for(const [pi,service,,begin,off] of Object.values(index.tripIndex)){const pos=wanted.get(pi);if(pos===undefined||!Number.isFinite(begin)||!Number.isFinite(off?.[2*pos+1]))continue;
-  for(const day of days){const t=day.base+begin+off[2*pos+1];if(t>=now&&t<=now+horizon&&runs(index,service,day)){if(!found.has(pi))found.set(pi,new Set());found.get(pi).add(t);}}}
+ for(const [id,[pi,service,,begin,off]] of Object.entries(index.tripIndex)){const pos=wanted.get(pi);if(pos===undefined||!Number.isFinite(begin)||!off)continue;
+  for(const day of days){if(!runs(index,service,day))continue;const due=day.base+begin+off[2*pos+1];if(!(due>=now-3600&&due<=now+horizon+3600))continue;
+   const x=tripTimes(index,id,day,rt);if(!x)continue;const t=x.at(pos,1);if(t>=now&&t<=now+horizon){if(!found.has(pi))found.set(pi,new Map());found.get(pi).set(t,x.live);}}}
  return found;
 }
 export async function nearbyLines(xy){
@@ -58,36 +61,39 @@ export async function nearbyLines(xy){
  return {rows:all.sort((a,b)=>a.distance-b.distance||a.times[0]-b.times[0]),note:''};
 }
 async function linesWithin(xy,extra){
- const all=await indexes(),now=Math.floor(Date.now()/1000),rows=new Map();
+ const all=await indexes(),now=Math.floor(Date.now()/1000),rows=new Map(),rt=await predictions();
  for(const {provider,index} of all){const max=(provider==='SF'?500:1200)+extra,wanted=new Map(),info=new Map();
   index.patterns.forEach(([route,,to,stops],pi)=>{let best=null;for(let i=0;i<stops.length-1;i++){if(!stops[i][1])continue;const s=index.stops[stops[i][0]];if(!s)continue;const d=meters(xy,s.slice(1,3));if(d<=max&&(!best||d<best.d))best={d,i,s};}if(best){wanted.set(pi,best.i);info.set(pi,{...best,route,to,pi,id:stops[best.i][0]});}});
-  for(const [pi,times] of upcoming(index,wanted,now,5400)){const x=info.get(pi),[label,mode]=index.routes[x.route]||[x.route,3],key=provider+'|'+label.replace(/-[NSEW]$/,'')+'|'+x.to,old=rows.get(key),d=Math.round(x.d);
-   if(old&&old.distance<d-1)continue;const merged=old&&Math.abs(old.distance-d)<=1?new Set([...old.all,...times]):times;
-   rows.set(key,{...look(provider,label,mode),toward:x.to||'',stop:x.s[0],xy:x.s.slice(1,3),stopId:x.id,distance:d,ref:{provider,pattern:x.pi,from:x.i},all:merged,live:false});}}
+  for(const [pi,found] of upcoming(index,wanted,now,5400,rt?.trips[provider])){const times=[...found.keys()].sort((a,b)=>a-b),live=found.get(times[0]);const x=info.get(pi),[label,mode]=index.routes[x.route]||[x.route,3],key=provider+'|'+label.replace(/-[NSEW]$/,'')+'|'+x.to,old=rows.get(key),d=Math.round(x.d);
+   if(old&&old.distance<d-1)continue;const same=old&&Math.abs(old.distance-d)<=1,merged=same?new Set([...old.all,...times]):new Set(times);
+   rows.set(key,{...look(provider,label,mode),toward:x.to||'',stop:x.s[0],xy:x.s.slice(1,3),stopId:x.id,distance:d,ref:{provider,pattern:x.pi,from:x.i},all:merged,live:same?old.live||live:live});}}
  return [...rows.values()].map(({all,...x})=>({...x,times:[...all].sort((a,b)=>a-b).slice(0,3).map(t=>t*1000)}));
 }
 // Where a line near you goes, with the times of the next one.
 export async function onward(r){
- const {provider,pattern,from}=r.ref,{index}=(await indexes()).find(x=>x.provider===provider),seq=index.patterns[pattern][3],first=Math.round(r.times[0]/1000);let run=null;
- for(const [pi,service,,begin,off] of Object.values(index.tripIndex)){if(pi!==pattern||!Number.isFinite(off?.[2*from+1]))continue;for(const day of serviceDays(first)){const base=day.base+begin;if(base+off[2*from+1]===first&&runs(index,service,day)){run=k=>base+off[2*k];break;}}if(run)break;}
- const stops=seq.slice(from).map(([id],k)=>{const s=index.stops[id],t=k?run?.(from+k):first;return {name:s[0],xy:s.slice(1,3),at:Number.isFinite(t)?t*1000:null};});
+ const {provider,pattern,from}=r.ref,{index}=(await indexes()).find(x=>x.provider===provider),seq=index.patterns[pattern][3],first=Math.round(r.times[0]/1000),rt=(await predictions())?.trips[provider];let run=null;
+ for(const [id,[pi,service]] of Object.entries(index.tripIndex)){if(pi!==pattern)continue;for(const day of serviceDays(first)){if(!runs(index,service,day))continue;const x=tripTimes(index,id,day,rt);if(x&&Math.abs(x.at(from,1)-first)<1){run=k=>x.at(from+k,0);break;}}if(run)break;}
+ const stops=seq.slice(from).map(([id],k)=>{const s=index.stops[id],t=k?run?.(k):first;return {name:s[0],xy:s.slice(1,3),at:Number.isFinite(t)?t*1000:null};});
  return {stops,line:await traced({way:{route:index.patterns[pattern][0],ids:seq.slice(from).map(x=>x[0])},stops}).catch(()=>null)};
 }
 // The next departures from the stop where a ride starts: this line first, then others that go to the same stop.
 export async function later(l,after){
- const all=await indexes(),start=Math.floor(after/1000),code=l.name.startsWith('BART ')?'BA':l.name.startsWith('Caltrain ')?'CT':'SF',{provider,index}=all.find(x=>x.provider===code),lines=new Map(),days=serviceDays(start);
+ const all=await indexes(),start=Math.floor(after/1000),code=l.name.startsWith('BART ')?'BA':l.name.startsWith('Caltrain ')?'CT':'SF',{provider,index}=all.find(x=>x.provider===code),lines=new Map(),days=serviceDays(start),rt=(await predictions())?.trips[code];
  const same=(s,p)=>s&&(meters(s.slice(1,3),p.xy)<25||s[0]===p.name&&meters(s.slice(1,3),p.xy)<170),rides=new Map();
  index.patterns.forEach(([,,,seq],pi)=>{let i=-1;for(let k=0;k<seq.length;k++){const s=index.stops[seq[k][0]];if(seq[k][1]&&same(s,l.from))i=k;else if(i>=0&&same(s,l.to)){rides.set(pi,[i,k]);break;}}});
- for(const [pi,service,,begin,off] of Object.values(index.tripIndex)){const r=rides.get(pi);if(!r||!Number.isFinite(begin)||!Number.isFinite(off?.[2*r[0]+1]))continue;
-  for(const day of days){const at=day.base+begin+off[2*r[0]+1],end=off[2*r[1]];if(at<start||at>start+64800||!runs(index,service,day))continue;
-   const [route,,to]=index.patterns[pi],[label,mode]=index.routes[route]||[route,3],v=look(provider,label,mode);if(!lines.has(v.name))lines.set(v.name,{...v,times:new Map()});lines.get(v.name).times.set(at+'|'+to,{at:at*1000,arrive:Number.isFinite(end)?(day.base+begin+end)*1000:null,toward:to||'',live:false});}}
+ for(const [id,[pi,service,,begin,off]] of Object.entries(index.tripIndex)){const r=rides.get(pi);if(!r||!Number.isFinite(begin)||!off)continue;
+  for(const day of days){if(!runs(index,service,day))continue;const due=day.base+begin+off[2*r[0]+1];if(!(due>=start-3600&&due<=start+68400))continue;
+   const x=tripTimes(index,id,day,rt);if(!x)continue;const at=x.at(r[0],1),end=x.at(r[1],0);if(!(at>=start&&at<=start+64800))continue;
+   const [route,,to]=index.patterns[pi],[label,mode]=index.routes[route]||[route,3],v=look(provider,label,mode);if(!lines.has(v.name))lines.set(v.name,{...v,times:new Map()});lines.get(v.name).times.set(at+'|'+to,{at:at*1000,arrive:Number.isFinite(end)?end*1000:null,toward:to||'',live:x.live});}}
  const rows=[...lines.values()].map(x=>({...x,times:[...x.times.values()].sort((a,b)=>a.at-b.at)}));
- return {times:rows.find(x=>x.name===l.name)?.times||[],others:rows.filter(x=>x.name!==l.name),source:'timetable'};
+ const mine=rows.find(x=>x.name===l.name)?.times||[],n=rows.flatMap(x=>x.times).filter(x=>x.live).length;
+ return {times:mine,others:rows.filter(x=>x.name!==l.name),source:n?'some':'timetable'};
 }
 export async function board(st){
  const all=await indexes(),now=Math.floor(Date.now()/1000),holder=all.find(x=>x.provider===(st.mode==='BART'?'BA':st.mode==='Caltrain'?'CT':'SF')),out=[];if(!holder)return out;const {index,provider}=holder,wanted=new Map();
+ const rt=(await predictions())?.trips[provider];
  index.patterns.forEach(([,,,stops],pi)=>{const i=stops.findIndex(([id,on])=>{const x=index.stops[id];return on&&x&&(id===st.id||(st.mode!=='Muni'&&x[0]===st.name&&meters(x.slice(1,3),st.xy)<170));});if(i>=0&&i<stops.length-1)wanted.set(pi,i);});
- for(const [pi,times] of upcoming(index,wanted,now,7200)){const [route,,to]=index.patterns[pi],[label,mode]=index.routes[route]||[route,3];for(const t of times)out.push({...look(provider,label,mode),toward:to||'',time:t*1000,live:false});}
+ for(const [pi,times] of upcoming(index,wanted,now,7200,rt)){const [route,,to]=index.patterns[pi],[label,mode]=index.routes[route]||[route,3];for(const [t,live] of times)out.push({...look(provider,label,mode),toward:to||'',time:t*1000,live});}
  return out.sort((a,b)=>a.time-b.time);
 }
 // Stops and train lines for the map. One direction per line keeps the drawing clean.

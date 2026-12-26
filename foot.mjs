@@ -1,7 +1,7 @@
 // Walking time along real streets, from the trip service. One question covers every stop on screen.
 // Until an answer is in, or without one, the screens fall back to a straight-line estimate.
-import {ask} from './globe.mjs?v=55';
-import {metersApart} from './walk.mjs?v=55';
+import {ask} from './globe.mjs?v=56';
+import {metersApart} from './walk.mjs?v=56';
 const known=new Map(),spot=p=>p[0].toFixed(5)+';'+p[1].toFixed(5),key=(a,b)=>a[0].toFixed(4)+';'+a[1].toFixed(4)+'>'+spot(b);
 export const footSeconds=(from,to)=>from?known.get(key(from,to))??null:null;
 async function fetchWalks(from,points){
