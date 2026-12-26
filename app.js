@@ -1,31 +1,32 @@
 import {askWalks,timeRows,footSeconds} from './foot.mjs?v=2';
 import {latestPlan} from './arrive.mjs?v=1';
-import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=57';
+import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=58';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=57';
-import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=57';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=58';
+import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=58';
 import * as gcal from './calendar.mjs?v=31';
-import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=57';
-import * as area from './area.mjs?v=57';
+import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=58';
+import * as area from './area.mjs?v=58';
 import {findCities,loadWorld} from './world.mjs?v=20';
-import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=57';
+import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=58';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=57';
-import * as tp from './tp.mjs?v=57';
-import * as globe from './globe.mjs?v=57';
-import {street} from './street.mjs?v=57';
-import * as bikes from './bikes.mjs?v=57';
-import {mixed,worthIt} from './mix.mjs?v=57';
+import {createMap} from './map.mjs?v=58';
+import * as tp from './tp.mjs?v=58';
+import * as globe from './globe.mjs?v=58';
+import {usAddresses,startsWithNumber} from './usaddr.mjs?v=1';
+import {street} from './street.mjs?v=58';
+import * as bikes from './bikes.mjs?v=58';
+import {mixed,worthIt} from './mix.mjs?v=58';
 import * as rides from './ride.mjs?v=33';
-import {sensible} from './trips.mjs?v=57';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=57';
-import * as sf from './sf.mjs?v=57';
+import {sensible} from './trips.mjs?v=58';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=58';
+import * as sf from './sf.mjs?v=58';
 import * as bay from './bay.mjs?v=8';
 import * as la from './la.mjs?v=7';
-import * as vegas from './vegas.mjs?v=57';
+import * as vegas from './vegas.mjs?v=58';
 import * as ces from './ces.mjs?v=31';
 import * as cesData from './cesdata.mjs?v=35';
-import {cesGuide,mark} from './cesguide.mjs?v=57';
+import {cesGuide,mark} from './cesguide.mjs?v=58';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -421,6 +422,9 @@ async function goToText(text,event=null){
  const c=city,done=async x=>{const y=await atDoor(x);if(c!==city||screen!=='home')return;if(!inside(y.xy,c))goFar({...y,event});else directions({...y,event});};
  if(p.xy){done({label:p.name||'Shared location',sub:'From your link',xy:p.xy});return;}
  toast('Looking up the address…');
+ // A full US address goes to the Census as one line. The steps below split off the town, which it needs.
+ const line=String(text).replace(/\s*[\r\n]+\s*/g,', ').match(/(?:^|[,;]\s*)(\d+[a-z]?\s+[a-z0-9].*)$/i)?.[1];
+ if(line){const us=await usAddresses(line,c==='tp'||c==='tc');if(c!==city||screen!=='home')return;if(us.length===1){done({label:p.name&&!(us[0].sub+' '+us[0].label).toLowerCase().includes(p.name.toLowerCase())?p.name:us[0].label,sub:us[0].label+', '+us[0].sub,xy:us[0].xy});return;}}
  for(let i=0;i<p.tries.length;i++){let found=[];try{const q=p.tries[i],mid=here()?.xy||cities[c].start;found=rankWaypoints(q,[...await findAirports(q,mid,x=>inside(x,c)).catch(()=>[]),...landmarks(q,c),...await placesIn(c,q,mid).catch(()=>[])]);}catch{}if(c!==city||screen!=='home')return;const street=i<p.address,hits=street?found.filter(o=>sameAddress(p.tries[i],o)):[],best=street?hits[0]:found[0];
   // Only an exact match goes straight to routes. Anything less is shown for you to pick.
   const exact=best&&(street?!hits.some(o=>meters(o.xy,best.xy)>250):best.match<=.4&&!found.some(o=>o!==best&&o.match<=best.match&&apartFar(o,best)));
@@ -446,6 +450,12 @@ function calendarHelp(){
 // ---------- search ----------
 // Las Vegas and Los Angeles have no full address list on the phone, so street addresses and rare names are also looked up online.
 async function placesIn(c,q,mid){
+ const [us,found]=await Promise.all([usAddresses(q,c==='tp'||c==='tc'),phonePlaces(c,q,mid).catch(e=>e)]);
+ if(found instanceof Error){if(us.length)return us;throw found;}
+ if(!us.length)return found;
+ return [...us,...(found||[]).filter(p=>!us.some(o=>meters(o.xy,p.xy)<200))];
+}
+async function phonePlaces(c,q,mid){
  const spot=c==='w'&&here()?area.around(mid):null,mine=c==='w'?spot&&await spot.all.then(()=>true,()=>spot.list.some(f=>f.places)).then(ok=>ok?area.searchAround(spot,q):null):await findPlaces(c,q,mid,{tp:addresses,sf:addresses}[c]||null).catch(e=>{if(!cities[c].net)throw e;return null;});if(!cities[c].net)return mine;
  const list=mine||[],no=q.match(/^\s*(\d+)\s+\S/)?.[1];if(no?list.some(p=>p.type==='address'&&p.match===0):list.filter(p=>p.match<=2).length>=3||q.length<4)return list;
  const got=await globe.lookup(q,mid).catch(()=>null);if(!got&&!mine)throw Error('Search unavailable');const words=q.toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>3);
@@ -484,9 +494,9 @@ function enterSearch(){
  input.oninput=()=>{const q=input.value.trim(),id=++job;clearTimeout(wait);if(q.length<2){start();return;}
   wait=setTimeout(async()=>{if(c==='w'){worldSearch(q,id);return;}const busy=setTimeout(()=>{if(id===job&&screen==='search')list.replaceChildren(note('Searching…'),skeleton());},350),mid=around(),far=side==='to'&&!saveAs,[stops,spots,towns,airports]=await Promise.all([cities[c].engine?cities[c].engine.findStops(trad(q)).catch(()=>[]):[],placesIn(c,q,mid).catch(()=>null),far?findCities(q).catch(()=>[]):[],findAirports(q,mid,x=>inside(x,c)).catch(()=>[])]);clearTimeout(busy);if(id!==job||screen!=='search')return;
    const rail=stops.filter(s=>s.kind==='rail'),bus=stops.filter(s=>s.kind==='bus');
-   const halls=c==='lv'&&ces.on(Date.now())?ces.findHalls(q).map(h=>({label:(h.booth?'Booth '+h.booth+', ':'')+h.name,sub:h.unsure?'This number fits two halls. Check your booth listing.':h.what,xy:h.xy,kind:'ces'})):[],show=c==='lv'&&ces.on(Date.now())&&q.length>1?[...cesData.companies(q).slice(0,3).map(x=>({label:x.name,sub:'CES · '+x.where,xy:x.xy,kind:'ces'})),...cesData.events(q,Date.now()).slice(0,2).map(e=>({label:e.name,sub:'CES · '+eventDay(e.at)+' '+clock(e.at)+' · '+e.where,xy:e.xy,kind:'ces'}))]:[],local=[...landmarks(q,c),...rail.filter(s=>s.score<=2),...(spots||[]).filter(p=>!halls.length||!/^(LVCC|The Venetian Expo)/.test(p.label)),...rail.filter(s=>s.score>2),...bus].filter(p=>inside(p.xy,c)),all=arrange(q,[...halls,...show],[...airports.filter(p=>inside(p.xy,c)||far&&!cameFromRoutes&&p.match<=1.3),...local]);
+   const halls=c==='lv'&&ces.on(Date.now())?ces.findHalls(q).map(h=>({label:(h.booth?'Booth '+h.booth+', ':'')+h.name,sub:h.unsure?'This number fits two halls. Check your booth listing.':h.what,xy:h.xy,kind:'ces'})):[],show=c==='lv'&&ces.on(Date.now())&&q.length>1?[...cesData.companies(q).slice(0,3).map(x=>({label:x.name,sub:'CES · '+x.where,xy:x.xy,kind:'ces'})),...cesData.events(q,Date.now()).slice(0,2).map(e=>({label:e.name,sub:'CES · '+eventDay(e.at)+' '+clock(e.at)+' · '+e.where,xy:e.xy,kind:'ces'}))]:[],local=[...landmarks(q,c),...rail.filter(s=>s.score<=2),...(spots||[]).filter(p=>!halls.length||!/^(LVCC|The Venetian Expo)/.test(p.label)),...rail.filter(s=>s.score>2),...bus].filter(p=>inside(p.xy,c)),us=(spots||[]).filter(p=>p.us&&(inside(p.xy,c)||far&&!cameFromRoutes)),all=[...us,...arrange(q,[...halls,...show],[...airports.filter(p=>inside(p.xy,c)||far&&!cameFromRoutes&&p.match<=1.3),...local.filter(p=>!p.us)])];
    // "Din Tai Fung Xinyi": the ones in that part of town go first, unless something here carries the whole name.
-   const carries=p=>!!p&&Math.min(nameMatch(p.label,q),nameMatch(p.english,q))<=.9,plain=all,first=all[0],live=()=>id===job&&screen==='search',quiet=halls.length||show.length||first?.waypoint||carries(first)&&!first.loose,
+   const carries=p=>!!p&&Math.min(nameMatch(p.label,q),nameMatch(p.english,q))<=.9,plain=all,first=all[0],live=()=>id===job&&screen==='search',quiet=us.length||halls.length||show.length||first?.waypoint||carries(first)&&!first.loose,
     asked=quiet?Promise.resolve(null):area.inHoods(q,mid,{look:(rest,xy)=>findPlaces(c,rest,xy,null),allow:xy=>inside(xy,c)}).then(h=>h&&!h.last&&carries(first)?null:h,()=>null);
    const draw=part=>{
    const l=(part?.list||[]).filter(p=>inside(p.xy,c)),same=(a,b)=>nameKey(a.label)===nameKey(b.label)&&meters(a.xy,b.xy)<200,all=[...l,...plain.filter(p=>!l.some(o=>same(o,p)))];
@@ -494,14 +504,15 @@ function enterSearch(){
    list.replaceChildren(...all.map(p=>{const m=meters(p.xy,mid);return row(p.kind,p.label,p.sub,()=>pickPlace(p,!inside(p.xy,c)),here()?el('span','away',m<950?Math.round(m/10)*10+' m':(m/1000).toFixed(1)+' km'):null);}));
    // Big cities go first, others after the closest local matches. The city you're already in is left out.
    const away=towns.filter(t=>!(t.label===cities[c].name&&inside(t.xy,c))),cityRow=t=>row('world',t.label,'City · '+t.sub,()=>openCity(t),here()?el('span','away',distance(meters(t.xy,here().xy))):null),big=away.filter(t=>t.exact&&(t.people>=50||t.code==='TW')),rest=away.filter(t=>!big.includes(t)).slice(0,2);
-   const top=airportLeads(all[0],big)||halls.length||show.length||!!part;if(top)list.append(...big.map(cityRow));else list.prepend(...big.map(cityRow));const lines=list.querySelectorAll('.row'),spot=lines[(top?0:big.length)+2];if(spot)spot.after(...rest.map(cityRow));else list.append(...rest.map(cityRow));
-   if(!all.length&&!away.length){const n=note(spots===null?'Search couldn’t load. Check your connection and try again.':'No match in '+cities[c].name+'. Try part of the name, or look in another city.');n.classList.add('none');list.append(n);}
+   const top=airportLeads(all[0],big)||us.length||halls.length||show.length||!!part;if(top)list.append(...big.map(cityRow));else list.prepend(...big.map(cityRow));const lines=list.querySelectorAll('.row'),spot=lines[(top?0:big.length)+2];if(spot)spot.after(...rest.map(cityRow));else list.append(...rest.map(cityRow));
+   if(!all.length&&!away.length){const n=note(spots===null?'Search couldn’t load. Check your connection and try again.':startsWithNumber(q)&&c!=='tp'&&c!=='tc'?'No match yet. For a US address, add the city or ZIP code.':'No match in '+cities[c].name+'. Try part of the name, or look in another city.');n.classList.add('none');list.append(n);}
    if(!all.length&&!away.length&&far){const acts=el('div','acts none');for(const [k,x] of Object.entries(cities))if(k!==c&&k!=='w')acts.append(button('second',()=>{const event=pendingEvent;cityChosen=true;setCity(k);pendingEvent=event;openSearch('to');const box=$('search').querySelector('input');box.value=q;box.dispatchEvent(new Event('input'));},'Search '+x.name));list.append(acts);}
+   if(us.length)list.append(el('div','missing',note('Street addresses from the US Census Bureau.')));
    if(far)list.append(el('div','missing',note('Going somewhere else? This sends what you typed to Transitous, a free worldwide trip planner.'),button('primary',()=>worldSearch(q,job),icon('world'),'Search worldwide'),link('Look near '+cities[c].name+' in Google Maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q+' '+cities[c].name))));
    else list.append(el('div','missing',note('Not the place you want? Find it in Google Maps, copy its address, then tap Paste address on the home screen.'),link('Search in Google Maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q+' '+cities[c].name))));
    };
    // "Noma Copenhagen", typed in Taipei: look in the list for that city. The text itself stays on the phone.
-   const elsewhere=()=>{if(far)area.inCity(q).then(async named=>{const town=named&&named.town.people>=100&&named.rest.length>2&&!inside(named.town.xy,c),spot=town?area.around(named.town.xy,1600):null;await spot?.all.catch(()=>{});if(!live())return;
+   const elsewhere=()=>{if(far&&!us.length)area.inCity(q).then(async named=>{const town=named&&named.town.people>=100&&named.rest.length>2&&!inside(named.town.xy,c),spot=town?area.around(named.town.xy,1600):null;await spot?.all.catch(()=>{});if(!live())return;
     // No city in the text, or nothing there: "Dishoom Shoreditch", "Balthazar Soho New York".
     let hits=town?area.cityHits(named,spot,q):null;if(!hits?.strong){hits=plain.some(carries)?null:await area.inHoods(q,mid,{far:true,named:town?named:null,allow:xy=>!inside(xy,c)}).catch(()=>null);if(!hits||!live())return;}const rows=hits.list.slice(0,5).map(p=>row(p.kind,p.label,p.sub,()=>pickPlace(p,true),here()?el('span','away',distance(meters(p.xy,here().xy))):null));
     if(plain.some(p=>Math.min(nameMatch(p.label,q),nameMatch(p.english,q))<=1.3))list.append(...rows);else{for(const x of list.querySelectorAll('.none'))x.remove();list.prepend(...rows);}}).catch(()=>{});};
@@ -524,7 +535,7 @@ function enterSearch(){
     own=hit&&!!mid&&meters(all[0].xy,mid)<50000&&!(all[0].loose&&hood?.near&&hood.last),inPart=!!hood&&!own&&!(lead&&(city.whole||!hood.near||hood.rest!==named.rest)),rest=lead?join(found,all):join(all,found),order=inPart?join(hood.list,rest):hood?join(rest,hood.list):rest,now=order.map(p=>p.label+p.xy).join('|')||String(done);fits=hit||lead||inPart;if(now===shown)return;shown=now;const places=order.map(line);
    const same=towns.filter(t=>t.exact).slice(0,2),townRows=same.map(t=>row('world',t.label,'City · '+t.sub,()=>pick(t),here()?n(t):null));
    rankedJob=id;chooseTerminal=wantsAirport(q)&&!all[0]?.waypoint||!!all[0]?.terminal&&all.some((p,i)=>i>0&&p.terminal&&p.group===all[0].group);list.replaceChildren(...(lead||inPart||airportLeads(all[0],same)||placeLeads(all[0],q,same)?[...places,...townRows]:[...townRows,...places]));
-   if(!list.querySelector('.row'))list.append(note(!done?'Searching worldwide…':spots?'Nothing found. Try adding the city, or check the spelling.':'Worldwide search couldn’t load. Check your connection and try again.'));list.append(el('div','missing',credit(),link('Find it in Google Maps',mapsTo(q))));};
+   if(!list.querySelector('.row'))list.append(note(!done?'Searching worldwide…':spots?'Nothing found. Try adding the city, or check the spelling.':'Worldwide search couldn’t load. Check your connection and try again.'));list.append(el('div','missing',order.some(p=>p.us)?note('Street addresses from the US Census Bureau.'):null,credit(),link('Find it in Google Maps',mapsTo(q))));};
   draw(full());if(!full()){await Promise.allSettled([...lists.map(l=>l.all),part]);if(!live())return;draw(true);}
   // Nothing fits so far: it may be a well-known part of a city somewhere else, like "Dishoom Shoreditch".
   if(!known&&!fits){hood=await area.inHoods(q,null,{far:true}).catch(()=>null);if(hood&&live())draw(true);}};

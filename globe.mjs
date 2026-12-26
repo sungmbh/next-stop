@@ -2,10 +2,11 @@
 // It gets the start and destination of a trip, and nothing else. Inside Taipei the app's own planner does the first or last part.
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {latestPlan} from './arrive.mjs?v=1';
-import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=57';
+import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=58';
 import {predictions,fix} from './live.mjs?v=2';
-import * as tp from './tp.mjs?v=57';
-import {wayFrom,metersApart as apart} from './walk.mjs?v=57';
+import {usAddresses} from './usaddr.mjs?v=1';
+import * as tp from './tp.mjs?v=58';
+import {wayFrom,metersApart as apart} from './walk.mjs?v=58';
 const API='https://api.transitous.org/api/',taipei=xy=>xy[0]>24.94&&xy[0]<25.21&&xy[1]>121.36&&xy[1]<121.68;
 export const taiwan=xy=>xy[0]>21.8&&xy[0]<25.4&&xy[1]>119.9&&xy[1]<122.1;
 export async function ask(path,params){
@@ -151,13 +152,15 @@ const minor=/^(parking|caravan|drinking_water|artwork|map|ticket|entrance|toilet
 // Places anywhere by name. Closer ones come first when several share a name.
 export async function lookup(text,near){
  // One question for the whole world and one that leans towards where you are. Either can miss what the other finds.
- const find=extra=>ask('v1/geocode',{text:text.slice(0,160),...extra}),[wide,close]=await Promise.all([find(near?{place:point(near),placeBias:1}:{}),near?find({place:point(near),placeBias:3}).catch(()=>[]):[]]),seen=new Set(),out=[];
+ const us=usAddresses(text),find=extra=>ask('v1/geocode',{text:text.slice(0,160),...extra}),[wide,close]=await Promise.all([find(near?{place:point(near),placeBias:1}:{}).catch(async e=>{if((await us).length)return [];throw e;}),near?find({place:point(near),placeBias:3}).catch(()=>[]):[]]),seen=new Set(),out=[];
  const list=[...wide,...close].filter(p=>{const k=p.type+p.name+p.lat+p.lon;return !seen.has(k)&&seen.add(k);});
  for(const p of list){const a=(p.areas||[]).filter(x=>x.adminLevel>2),town=a.find(x=>x.default)||a.find(x=>x.unique)||a.at(0);let land='';try{land=p.country?country.of(p.country):'';}catch{}
   const xy=[p.lat,p.lon],name=p.type==='ADDRESS'&&p.street?(/^(US|CA|GB|AU|NZ|IE|FR)$/.test(p.country||'')?[p.houseNumber,p.street]:[p.street,p.houseNumber]).filter(Boolean).join(' '):label(p.name);if(!name||!xy.every(Number.isFinite))continue;
   const air=geocodedAirport({category:p.category,label:name},text);
   out.push({label:name,...(air?{waypoint:'airport',match:1.3}:{}),sub:[p.type==='STOP'?'Stop or station':'',town?.name,land].filter(Boolean).join(' · '),xy,kind:air?'airport':p.type==='STOP'?'rail':'pin',...(minor.test(p.category||'')?{minor:true}:{}),exact:p.type==='ADDRESS'&&!!p.houseNumber,number:p.houseNumber||'',street:p.street||''});}
- return rankWaypoints(text,out,near).slice(0,10);
+ // A US address the Census knows goes first. Streets without the house number would only mislead then.
+ const exact=await us,ranked=rankWaypoints(text,exact.length?out.filter(p=>p.exact||p.kind!=='pin'):out,near);
+ return [...exact,...ranked].slice(0,10);
 }
 // The airport directory points at the airfield, often a runway. Trips have to end where trains and buses stop, so this finds that place.
 const atAirport=/airport|a[eé]roport|flughafen|luchthaven|lufthavn|flygplats|lentoasema|letišt|lotnisko|repülőtér|havaliman|空港|공항|机场|機場|t[eé]rminal|ターミナル|터미널|航站|航廈|สนามบิน|ท่าอากาศยาน/i;

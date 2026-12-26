@@ -37,8 +37,20 @@ async function predictions(env,ctx){
  const res=new Response(last.body,{headers:{'content-type':'application/json','cache-control':'public, max-age='+TTL}});
  if(cache)ctx.waitUntil(cache.put(key,res.clone()));return res;
 }
+// Relay for US street addresses: the US Census Bureau's geocoder can't be asked from a web page. Only the typed address
+// is passed on, in the request body so it isn't part of any web address here, and nothing is kept.
+async function addresses(request){
+ const no=status=>new Response('',{status,headers:{'cache-control':'no-store'}}),site=request.headers.get('sec-fetch-site');
+ if(request.method!=='POST'||site&&site!=='same-origin')return no(403);
+ const q=(await request.text()).trim();if(q.length<5||q.length>160)return no(400);
+ const r=await fetch('https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address='+encodeURIComponent(q),{signal:AbortSignal.timeout(8000)});
+ if(!r.ok)return no(502);const matches=(await r.json()).result?.addressMatches||[];
+ return new Response(JSON.stringify({matches:matches.slice(0,4).map(m=>({matchedAddress:m.matchedAddress,coordinates:m.coordinates}))}),{headers:{'content-type':'application/json','cache-control':'no-store'}});
+}
 export default {async fetch(request,env,ctx){
- if(new URL(request.url).pathname!=='/api/rt')return env.ASSETS.fetch(request);
+ const path=new URL(request.url).pathname;
+ if(path==='/api/geo')try{return await addresses(request);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}
+ if(path!=='/api/rt')return env.ASSETS.fetch(request);
  if(!env.KEY_511)return new Response('',{status:503});
  try{return await predictions(env,ctx);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}
 }};
