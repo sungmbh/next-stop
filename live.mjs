@@ -5,6 +5,9 @@ export async function predictions(now=Date.now()){
  if(now-asked>45000){asked=now;job=fetch('/api/rt',{signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.json():null).then(d=>{held=d?.at?d:null;}).catch(()=>{});}
  await job;return held&&now/1000-held.at<240?held:null;
 }
+// A run that's due soon on a line the feed is following, but that the feed doesn't list, isn't coming:
+// the agency's own stop signs don't show it either. Further ahead, runs may just not be listed yet.
+export const SOON=1800;
 // One trip's live times by position in its stop list, or null when it has no prediction.
 // A stop behind the vehicle gets null: it has left. A stop ahead without its own prediction keeps the last delay.
 // sched(i,k) is the timetable time (k 0 arrival, 1 departure) on the service day being looked at.
@@ -42,8 +45,11 @@ function at(rt,tripId,stopIds,due){
  return {times,passed,cancelled:times[0]?.[0]<0||times.at(-1)?.[0]<0};
 }
 const set=(o,key,t)=>{if(t)o[key]=iso(t);};
+function missing(rt,tripId,route,due){
+ const name=tripOf(tripId);return !!name&&whole.has(name[0])&&rt.trips[name[0]]?.[name[1]]===undefined&&!!rt.routes?.[name[0]]?.[route]&&Date.parse(due)<Date.now()+SOON*1000;
+}
 function fixLeg(l,rt){
- if(!l.tripId)return;const stops=[l.from,...(l.intermediateStops||[]),l.to],got=at(rt,l.tripId,stops.map(s=>s.stopId));if(!got)return;
+ if(!l.tripId)return;if(missing(rt,l.tripId,l.routeShortName,l.scheduledStartTime)){l.cancelled=true;return;}const stops=[l.from,...(l.intermediateStops||[]),l.to],got=at(rt,l.tripId,stops.map(s=>s.stopId));if(!got)return;
  if(got.cancelled||got.passed){l.cancelled=true;return;}
  const last=stops.length-1;if(!got.times[0]||!got.times[last])return;
  // A stop in between without its own prediction keeps the delay of the one before it.
@@ -67,6 +73,7 @@ export function fix(data,rt){
  if(data.itineraries){data.itineraries.forEach(it=>fixItinerary(it,rt));data.itineraries=data.itineraries.filter(it=>!it.missed);}
  else if(data.legs)data.legs.forEach(l=>{if(l.mode!=='WALK'&&!l.cancelled){const c=l.cancelled;fixLeg(l,rt);l.cancelled=c;}});
  for(const s of data.stopTimes||[]){
+  if(missing(rt,s.tripId,s.routeShortName,s.place?.scheduledDeparture)){s.cancelled=true;continue;}
   const next=s.nextStops||[],got=at(rt,s.tripId,[s.place?.stopId,...next.map(n=>n.stopId)],Date.parse(s.place?.scheduledDeparture)/1000);if(!got)continue;
   if(got.cancelled||got.passed){s.cancelled=true;continue;}
   if(got.times[0]?.[0]>0){set(s.place,'departure',got.times[0][1]);set(s.place,'arrival',got.times[0][0]);s.realTime=true;}

@@ -8,17 +8,18 @@ function* fields(b){let i=0;const num=()=>{let n=0,s=1,c;do{c=b[i++];n+=(c&127)*
 const get=(b,id)=>{for(const [f,v] of fields(b))if(f===id)return v;};
 const text=b=>b?new TextDecoder().decode(b):'';
 export function read(bytes){
- const out={at:0,trips:{}};
+ const out={at:0,trips:{},routes:{}};
  for(const [f,v] of fields(bytes)){
   if(f===1)out.at=get(v,3)||0;
   if(f!==2)continue;const update=get(v,3);if(!update)continue;
-  let id='',rel=0;const stops=[];
+  let id='',route='',rel=0;const stops=[];
   for(const [k,x] of fields(update)){
-   if(k===1)for(const [a,y] of fields(x)){if(a===1)id=text(y);if(a===4)rel=y;}
+   if(k===1)for(const [a,y] of fields(x)){if(a===1)id=text(y);if(a===4)rel=y;if(a===5)route=text(y);}
    if(k===2){let seq=0,stop='',arr=0,dep=0,skip=0;for(const [a,y] of fields(x)){if(a===1)seq=y;if(a===4)stop=text(y);if(a===2)arr=get(y,2)||0;if(a===3)dep=get(y,2)||0;if(a===5)skip=y===1;}stops.push(skip?[seq,stop,-1,-1]:[seq,stop,arr,dep]);}
   }
   const at=id.indexOf(':'),agency=id.slice(0,at);if(at<1)continue;
   (out.trips[agency]||={})[id.slice(at+1)]=rel===3?0:stops;
+  if(route)(out.routes[agency]||={})[route.slice(route.indexOf(':')+1)]=1;
  }
  return out;
 }
