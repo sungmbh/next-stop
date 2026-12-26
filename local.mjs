@@ -50,7 +50,7 @@ async function linesWithin(xy,radius){
    if(old&&old.distance<d-1)continue;used.add(feed.name);const same=old&&Math.abs(old.distance-d)<=1,all=same?new Set([...old.all,...times]):times;
    if(same&&Math.min(...old.all)<=Math.min(...times)){old.all=all;continue;}
    rows.set(key,{...v,toward:x.to||'',stop:x.s[0],xy:x.s.slice(1,3),distance:d,ref:{local:feed.id,pattern:x.pi,from:x.i},all,live:false});}}
- return {rows:[...rows.values()].map(({all,...x})=>({...x,times:[...all].sort((a,b)=>a-b).slice(0,3).map(t=>t*1000)})),operators:[...used]};
+ return {rows:[...rows.values()].map(({all,...x})=>({...x,times:[...all].sort((a,b)=>a-b).slice(0,12).map(t=>t*1000)})),operators:[...used]};
 }
 export async function onward(r){
  const {local,pattern,from}=r.ref,{index}=await load(feeds.find(f=>f.id===local)),seq=index.patterns[pattern][3],first=Math.round(r.times[0]/1000);let run=null;

@@ -4,7 +4,7 @@ import {optionsForSF} from './rank.mjs?v=13';
 import {sfRouteMode,sfLegType} from './entry.mjs?v=35';
 import {timetableFeed,tripTimes,serviceDays,runs} from './sf-schedule.mjs?v=3';
 import {predictions} from './live.mjs?v=2';
-import {unpack} from './tp.mjs?v=63';
+import {unpack} from './tp.mjs?v=64';
 let indexesJob,worker,serial=0;
 const pending=new Map();
 function planSF(indexes,when,origin,destination,modes,rt){
@@ -67,7 +67,7 @@ async function linesWithin(xy,extra){
   for(const [pi,found] of upcoming(index,wanted,now,5400,rt?.trips[provider])){const times=[...found.keys()].sort((a,b)=>a-b),live=found.get(times[0]);const x=info.get(pi),[label,mode]=index.routes[x.route]||[x.route,3],key=provider+'|'+label.replace(/-[NSEW]$/,'')+'|'+x.to,old=rows.get(key),d=Math.round(x.d);
    if(old&&old.distance<d-1)continue;const same=old&&Math.abs(old.distance-d)<=1,merged=same?new Set([...old.all,...times]):new Set(times);
    rows.set(key,{...look(provider,label,mode),toward:x.to||'',stop:x.s[0],xy:x.s.slice(1,3),stopId:x.id,distance:d,ref:{provider,pattern:x.pi,from:x.i},all:merged,live:same?old.live||live:live});}}
- return [...rows.values()].map(({all,...x})=>({...x,times:[...all].sort((a,b)=>a-b).slice(0,3).map(t=>t*1000)}));
+ return [...rows.values()].map(({all,...x})=>({...x,times:[...all].sort((a,b)=>a-b).slice(0,12).map(t=>t*1000)}));
 }
 // Where a line near you goes, with the times of the next one.
 export async function onward(r){

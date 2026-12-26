@@ -5,7 +5,7 @@ import {latestPlan} from './arrive.mjs?v=1';
 import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=63';
 import {predictions,fix} from './live.mjs?v=2';
 import {usAddresses} from './usaddr.mjs?v=2';
-import * as tp from './tp.mjs?v=63';
+import * as tp from './tp.mjs?v=64';
 import {wayFrom,metersApart as apart} from './walk.mjs?v=63';
 const API='https://api.transitous.org/api/',taipei=xy=>xy[0]>24.94&&xy[0]<25.21&&xy[1]>121.36&&xy[1]<121.68;
 export const taiwan=xy=>xy[0]>21.8&&xy[0]<25.4&&xy[1]>119.9&&xy[1]<122.1;
@@ -182,7 +182,7 @@ function heading(s){
 const byNearest=stops=>{const [first,...rest]=[...stops].sort((a,b)=>a.distance-b.distance);return {...first,alts:rest.filter(a=>a.distance<first.distance*1.7+200).slice(0,3).map(a=>({xy:a.xy,stop:a.stop,distance:a.distance,times:a.times,ref:a.ref,live:a.live}))};};
 function nearRows(xy,stopTimes){
  const lines=new Map();
- for(const s of stopTimes||[]){const p=s.place,at=Date.parse(p.departure||'');if(!at||s.cancelled||p.cancelled||p.pickupType==='NOT_ALLOWED')continue;const v=look(s),k=v.name+'|'+s.headsign,here=p.lat+','+p.lon;if(!lines.has(k))lines.set(k,new Map());const stops=lines.get(k);let r=stops.get(here);if(!r)stops.set(here,r={...v,line:(s.agencyId||'')+'|'+v.name,dir:s.directionId,toward:heading(s),stop:label(p.name),xy:[p.lat,p.lon],distance:apart(xy,[p.lat,p.lon]),ref:s.tripId?{trip:s.tripId,at,end:s.tripTo?.stopId||null}:null,times:[],live:!!s.realTime});if(r.times.length<3&&!r.times.includes(at))r.times.push(at);}
+ for(const s of stopTimes||[]){const p=s.place,at=Date.parse(p.departure||'');if(!at||s.cancelled||p.cancelled||p.pickupType==='NOT_ALLOWED')continue;const v=look(s),k=v.name+'|'+s.headsign,here=p.lat+','+p.lon;if(!lines.has(k))lines.set(k,new Map());const stops=lines.get(k);let r=stops.get(here);if(!r)stops.set(here,r={...v,line:(s.agencyId||'')+'|'+v.name,dir:s.directionId,toward:heading(s),stop:label(p.name),xy:[p.lat,p.lon],distance:apart(xy,[p.lat,p.lon]),ref:s.tripId?{trip:s.tripId,at,end:s.tripTo?.stopId||null}:null,times:[],live:!!s.realTime});if(r.times.length<12&&!r.times.includes(at))r.times.push(at);}
  return [...lines.values()].map(stops=>byNearest(stops.values()));
 }
 const nearOrder=(a,b)=>Math.round(a.distance/150)-Math.round(b.distance/150)||a.times[0]-b.times[0];
@@ -216,6 +216,12 @@ export async function onward(r){
   line=at[end]-at[on]>1?line.slice(at[on],at[end]+1):null;
  }
  return {stops,line};
+}
+// The following departures of one line and direction at the stop shown. One request, only when its badge is tapped.
+export async function atStop(r){
+ const d=await ask('v6/stoptimes',{center:point(r.xy),radius:40,n:100}),seen=new Set(),out=[];
+ for(const s of d.stopTimes||[]){const p=s.place,at=Date.parse(p.departure||'');if(!at||s.cancelled||p.cancelled||p.pickupType==='NOT_ALLOWED'||seen.has(at)||look(s).name!==r.name||heading(s)!==r.toward)continue;seen.add(at);out.push({at,live:!!s.realTime,track:p.track||''});}
+ return out.sort((a,b)=>a.at-b.at);
 }
 // The next departures from the stop where a ride starts: this line first, then others that go to the same stop.
 // One request when someone asks for it, and more pages only at busy stops where this line hasn't come up yet.
