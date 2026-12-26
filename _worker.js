@@ -45,7 +45,7 @@ async function addresses(request){
  const q=(await request.text()).trim();if(q.length<5||q.length>160)return no(400);
  const r=await fetch('https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address='+encodeURIComponent(q),{signal:AbortSignal.timeout(8000)});
  if(!r.ok)return no(502);const matches=(await r.json()).result?.addressMatches||[];
- return new Response(JSON.stringify({matches:matches.slice(0,4).map(m=>({matchedAddress:m.matchedAddress,coordinates:m.coordinates}))}),{headers:{'content-type':'application/json','cache-control':'no-store'}});
+ return new Response(JSON.stringify({matches:matches.slice(0,50).map(m=>({matchedAddress:m.matchedAddress,coordinates:m.coordinates}))}),{headers:{'content-type':'application/json','cache-control':'no-store'}});
 }
 export default {async fetch(request,env,ctx){
  const path=new URL(request.url).pathname;

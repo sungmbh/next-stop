@@ -1,32 +1,32 @@
 import {askWalks,timeRows,footSeconds} from './foot.mjs?v=2';
 import {latestPlan} from './arrive.mjs?v=1';
-import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=58';
+import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=61';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=58';
-import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=58';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=61';
+import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=61';
 import * as gcal from './calendar.mjs?v=31';
-import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=58';
-import * as area from './area.mjs?v=58';
+import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=61';
+import * as area from './area.mjs?v=61';
 import {findCities,loadWorld} from './world.mjs?v=20';
-import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=58';
+import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=61';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=58';
-import * as tp from './tp.mjs?v=58';
-import * as globe from './globe.mjs?v=58';
-import {usAddresses,startsWithNumber} from './usaddr.mjs?v=1';
-import {street} from './street.mjs?v=58';
-import * as bikes from './bikes.mjs?v=58';
-import {mixed,worthIt} from './mix.mjs?v=58';
+import {createMap} from './map.mjs?v=61';
+import * as tp from './tp.mjs?v=61';
+import * as globe from './globe.mjs?v=61';
+import {usAddresses,startsWithNumber} from './usaddr.mjs?v=2';
+import {street} from './street.mjs?v=61';
+import * as bikes from './bikes.mjs?v=61';
+import {mixed,worthIt} from './mix.mjs?v=61';
 import * as rides from './ride.mjs?v=33';
-import {sensible} from './trips.mjs?v=58';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=58';
-import * as sf from './sf.mjs?v=58';
+import {sensible} from './trips.mjs?v=61';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=61';
+import * as sf from './sf.mjs?v=61';
 import * as bay from './bay.mjs?v=8';
 import * as la from './la.mjs?v=7';
-import * as vegas from './vegas.mjs?v=58';
+import * as vegas from './vegas.mjs?v=61';
 import * as ces from './ces.mjs?v=31';
 import * as cesData from './cesdata.mjs?v=35';
-import {cesGuide,mark} from './cesguide.mjs?v=58';
+import {cesGuide,mark} from './cesguide.mjs?v=61';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -424,7 +424,7 @@ async function goToText(text,event=null){
  toast('Looking up the address…');
  // A full US address goes to the Census as one line. The steps below split off the town, which it needs.
  const line=String(text).replace(/\s*[\r\n]+\s*/g,', ').match(/(?:^|[,;]\s*)(\d+[a-z]?\s+[a-z0-9].*)$/i)?.[1];
- if(line){const us=await usAddresses(line,c==='tp'||c==='tc');if(c!==city||screen!=='home')return;if(us.length===1){done({label:p.name&&!(us[0].sub+' '+us[0].label).toLowerCase().includes(p.name.toLowerCase())?p.name:us[0].label,sub:us[0].label+', '+us[0].sub,xy:us[0].xy});return;}}
+ if(line){const us=await usAddresses(line,c==='tp'||c==='tc',usRegion(c,here()?.xy));if(c!==city||screen!=='home')return;if(us.length===1){done({label:p.name&&!(us[0].sub+' '+us[0].label).toLowerCase().includes(p.name.toLowerCase())?p.name:us[0].label,sub:us[0].label+', '+us[0].sub,xy:us[0].xy});return;}}
  for(let i=0;i<p.tries.length;i++){let found=[];try{const q=p.tries[i],mid=here()?.xy||cities[c].start;found=rankWaypoints(q,[...await findAirports(q,mid,x=>inside(x,c)).catch(()=>[]),...landmarks(q,c),...await placesIn(c,q,mid).catch(()=>[])]);}catch{}if(c!==city||screen!=='home')return;const street=i<p.address,hits=street?found.filter(o=>sameAddress(p.tries[i],o)):[],best=street?hits[0]:found[0];
   // Only an exact match goes straight to routes. Anything less is shown for you to pick.
   const exact=best&&(street?!hits.some(o=>meters(o.xy,best.xy)>250):best.match<=.4&&!found.some(o=>o!==best&&o.match<=best.match&&apartFar(o,best)));
@@ -449,8 +449,10 @@ function calendarHelp(){
 
 // ---------- search ----------
 // Las Vegas and Los Angeles have no full address list on the phone, so street addresses and rare names are also looked up online.
+// Where a street address can be typed without its town.
+const usRegion=(c,near)=>{const state={sf:'CA',la:'CA',lv:'NV'}[c];return state?{state,near,inside:xy=>inside(xy,c)}:null;};
 async function placesIn(c,q,mid){
- const [us,found]=await Promise.all([usAddresses(q,c==='tp'||c==='tc'),phonePlaces(c,q,mid).catch(e=>e)]);
+ const [us,found]=await Promise.all([usAddresses(q,c==='tp'||c==='tc',usRegion(c,mid)),phonePlaces(c,q,mid).catch(e=>e)]);
  if(found instanceof Error){if(us.length)return us;throw found;}
  if(!us.length)return found;
  return [...us,...(found||[]).filter(p=>!us.some(o=>meters(o.xy,p.xy)<200))];
