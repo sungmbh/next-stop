@@ -1,4 +1,4 @@
-import {liveTimes,SOON} from './live.mjs?v=2';
+import {liveTimes,SOON} from './live.mjs?v=3';
 // The lines the live feed is following right now.
 const followed=new WeakMap();
 function tracked(index,rt){let set=followed.get(rt);if(!set)followed.set(rt,set=new Set(Object.keys(rt).map(id=>index.patterns[index.tripIndex[id]?.[0]]?.[0])));return set;}

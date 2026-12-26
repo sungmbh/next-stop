@@ -3,7 +3,7 @@
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {latestPlan} from './arrive.mjs?v=1';
 import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=63';
-import {predictions,fix} from './live.mjs?v=2';
+import {predictions,fix} from './live.mjs?v=3';
 import {usAddresses} from './usaddr.mjs?v=2';
 import * as tp from './tp.mjs?v=64';
 import {wayFrom,metersApart as apart} from './walk.mjs?v=63';
@@ -179,13 +179,19 @@ function heading(s){
 }
 // Each direction is shown at its closest stop, with that stop's times. Its other stops close by are
 // kept too, because the closest in a straight line is not always the quickest to walk to.
-const byNearest=stops=>{const [first,...rest]=[...stops].sort((a,b)=>a.distance-b.distance);return {...first,alts:rest.filter(a=>a.distance<first.distance*1.7+200).slice(0,3).map(a=>({xy:a.xy,stop:a.stop,distance:a.distance,times:a.times,ref:a.ref,live:a.live}))};};
+const byNearest=stops=>{const [first,...rest]=[...stops].sort((a,b)=>a.distance-b.distance);return {...first,alts:rest.filter(a=>a.distance<first.distance*1.7+200).slice(0,3).map(a=>({xy:a.xy,stop:a.stop,at:a.at,distance:a.distance,times:a.times,ref:a.ref,live:a.live}))};};
 function nearRows(xy,stopTimes){
- const lines=new Map();
- for(const s of stopTimes||[]){const p=s.place,at=Date.parse(p.departure||'');if(!at||s.cancelled||p.cancelled||p.pickupType==='NOT_ALLOWED')continue;const v=look(s),k=v.name+'|'+s.headsign,here=p.lat+','+p.lon;if(!lines.has(k))lines.set(k,new Map());const stops=lines.get(k);let r=stops.get(here);if(!r)stops.set(here,r={...v,line:(s.agencyId||'')+'|'+v.name,dir:s.directionId,toward:heading(s),stop:label(p.name),xy:[p.lat,p.lon],distance:apart(xy,[p.lat,p.lon]),ref:s.tripId?{trip:s.tripId,at,end:s.tripTo?.stopId||null}:null,times:[],live:!!s.realTime});if(r.times.length<12&&!r.times.includes(at))r.times.push(at);}
+ const lines=new Map(),runs=new Map();
+ for(const s of stopTimes||[]){const p=s.place,at=Date.parse(p.departure||'');if(!at||s.cancelled||p.cancelled||p.pickupType==='NOT_ALLOWED')continue;const v=look(s),k=v.name+'|'+s.headsign,here=p.lat+','+p.lon;if(!lines.has(k))lines.set(k,new Map());const stops=lines.get(k);if(!runs.has(k))runs.set(k,new Set());if(s.tripId)runs.get(k).add(s.tripId);let r=stops.get(here);if(!r)stops.set(here,r={...v,line:(s.agencyId||'')+'|'+v.name,dir:s.directionId,toward:heading(s),stop:label(p.name),xy:[p.lat,p.lon],at:p.stopId||'',trips:runs.get(k),distance:apart(xy,[p.lat,p.lon]),ref:s.tripId?{trip:s.tripId,at,end:s.tripTo?.stopId||null}:null,times:[],live:!!s.realTime});if(r.times.length<12&&!r.times.includes(at))r.times.push(at);}
  return [...lines.values()].map(stops=>byNearest(stops.values()));
 }
 const nearOrder=(a,b)=>Math.round(a.distance/150)-Math.round(b.distance/150)||a.times[0]-b.times[0];
+// The same stop from two answers. The service lists a run at only one of two stops it calls at in the same minute,
+// so either answer can be missing times that the other has.
+function bothAnswers(x,y){
+ const times=[...x.times,...y.times.filter(t=>!x.times.some(u=>Math.abs(u-t)<=60000))].sort((a,b)=>a-b).slice(0,12),early=y.times[0]<x.times[0]-60000?y:x;
+ return {...x,times,ref:early.ref,live:early.live,trips:new Set([...x.trips||[],...y.trips||[]])};
+}
 // A second look a bit farther out: the way back for lines seen in one direction, and every line's other stops.
 export async function returns(xy,rows){
  if(!rows.length)return rows;
@@ -195,7 +201,9 @@ export async function returns(xy,rows){
  const found=await Promise.all([more({n:600}),train?more({n:300,mode:'RAIL,SUBWAY,SUBURBAN,REGIONAL_RAIL,FERRY'}):[]]);
  // Both answers can list the same train, so they are put in time order and each time is counted once.
  const far=nearRows(xy,found.flat().sort((a,b)=>Date.parse(a.place.departure||0)-Date.parse(b.place.departure||0))),same=new Map(far.map(r=>[r.name+'|'+r.toward,r]));
- const merged=rows.map(r=>{const f=same.get(r.name+'|'+r.toward);return f?byNearest(new Map([r,...(r.alts||[]).map(a=>({...r,...a})),f,...f.alts.map(a=>({...f,...a}))].map(x=>[x.xy.join(),x])).values()):r;});
+ const merged=rows.map(r=>{const f=same.get(r.name+'|'+r.toward);if(!f)return r;const stops=new Map();
+  for(const x of [r,...(r.alts||[]).map(a=>({...r,...a})),f,...f.alts.map(a=>({...f,...a}))]){const k=x.xy.join();stops.set(k,stops.has(k)?bothAnswers(stops.get(k),x):x);}
+  return byNearest(stops.values());});
  return addReturns(merged,far).sort(nearOrder);
 }
 export async function nearbyLines(xy,ask_){
