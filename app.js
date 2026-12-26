@@ -2,7 +2,7 @@ import {askWalks,timeRows,footSeconds} from './foot.mjs?v=3';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=63';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=64';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
@@ -10,7 +10,7 @@ import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=63';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=63';
+import {createMap} from './map.mjs?v=64';
 import * as tp from './tp.mjs?v=64';
 import * as globe from './globe.mjs?v=64';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -21,12 +21,13 @@ import * as bikes from './bikes.mjs?v=63';
 import {mixed,worthIt} from './mix.mjs?v=64';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=63';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=64';
 import * as sf from './sf.mjs?v=64';
 import * as bay from './bay.mjs?v=9';
 import * as la from './la.mjs?v=8';
 import * as vegas from './vegas.mjs?v=64';
 import * as ces from './ces.mjs?v=31';
+import * as apps from './ride-apps.mjs?v=1';
 import * as cesData from './cesdata.mjs?v=35';
 import {cesGuide,mark} from './cesguide.mjs?v=64';
 
@@ -708,6 +709,7 @@ function drawRoutes(){
   if(result.note)out.push(note(result.note));if(to.door&&result.trips.length)out.push(note('Trips to this airport end at '+to.door+'. Check which terminal your flight uses.'));
   const lax=result.trips.length&&laxStation(to.xy);if(lax)out.push(note('A free shuttle connects the LAX/Metro Transit Center with every terminal. It isn’t part of these trips.'),button('second wide',()=>{to={...lax};result=null;map.setPin(to.xy);go('routes',true);},'Show trips to the transit center'));
   if(city==='tp'&&(airportArea(to.xy)||airportArea(result.a)))out.push(link('Timetable',airportTimetable,'second wide'),link('Compare in Google Maps',mapsCoords(to.xy,result.a),'second wide'));
+  const rider=from?.xy||here()?.xy;if(rider&&apps.services(local(rider),rider,to.xy).uber)out.push(button('second wide',()=>openWay('car'),icon('car'),'Taxi and ride apps'));
   if(list.length===8&&!moreRoutes)out.push(button('second wide',()=>{moreRoutes=true;drawRoutes();},'Show more routes'));
   if(!list.length&&!/already there/.test(result.note))out.push(by()?note('No trip gets there by then. Try a later time.'):note(result.untimed.length?'No route has a time right now. These lines go there:':net()?'No transit route found. This area may not be covered yet. Try the Drive tab.':'No transit route found in the next hour or two. This app covers trips with up to one transfer.'));
   if(!list.some(t=>!t.walkOnly))for(const t of result.untimed)out.push(el('div','option plain',el('span','option-head',strip(t),el('small','',t.tooSoon?'Leaving too soon to catch':'No time available')),el('span','option-sub',el('span','','From '+t.legs[0].from.name+' to '+t.legs.at(-1).to.name))));
@@ -775,6 +777,23 @@ function openLeg(i,replace=false){
 // Only the first 25 minutes or so count as city driving; the rest of a long drive is on the freeway.
 const slower={tp:[1.65,2.5],sf:[1.27,1.9],la:[1.03,1.65],lv:[1,1.34]};
 const driveTime=m=>{const f=slower[city];return f?f.map((x,i)=>Math.max(1+i,Math.round(m+Math.min(m,25)*(x-1)))):null;};
+// Taxi and ride apps for the same start and destination. Prices show in each company's own app.
+const apple=/iPhone|iPad|Macintosh/.test(navigator.userAgent);
+function rideApps(d){
+ const a=from?.xy||here()?.xy;if(!a||!to)return null;
+ const on=apps.services(local(a),a,to.xy),taxi=d&&apps.sfTaxi(a,to.xy,d.meters,Math.max(0,(driveTime(d.minutes)?.[1]||d.minutes)-d.minutes));
+ if(!on.uber&&!on.lyft&&!on.waymo&&!taxi)return null;
+ const box=el('section','rides',el('h2','','Taxi and ride apps')),open=(text,href)=>link(text,href,'second wide');
+ if(taxi)box.append(el('div','taxi',el('span','','SF taxi meter estimate'),el('strong','',taxi.low===taxi.high?'$'+taxi.low:'$'+taxi.low+'–$'+taxi.high)),
+  note('Our estimate from the city’s meter rates, not a quote. Bridge tolls and tip are extra.'+(taxi.airport?' Includes the $6 SFO pickup fee.':'')+(taxi.far?' Includes the 150% rate for long trips out of town.':'')),el('p','note',link('SF taxi rates',apps.taxiRates)));
+ if(on.uber)box.append(open('Open in Uber',apps.uberLink(a,to.xy,from?.label||'Pickup',to.label)));
+ if(on.lyft)box.append(open('Open in Lyft',apps.lyftLink(a,to.xy)));
+ if(on.uber||on.lyft)box.append(note('The trip is filled in, and the price shows in their app.'));
+ if(on.waymo){const w=open('Open Waymo',apps.storeLink('waymo',apple)),near=(to.sub||'').split(' · ').pop().replace(/^near /,''),where=/^(Dropped pin|Home|Hotel|Office)$/.test(to.label)?to.xy.map(v=>v.toFixed(6)).join(', '):[to.label,near,local(to.xy)?cities[local(to.xy)].name:''].filter(Boolean).join(', ');
+  w.onclick=()=>{navigator.clipboard?.writeText(where).then(()=>toast('Destination copied. Paste it in Waymo.')).catch(()=>{});};box.append(w,note('Waymo’s link can’t fill in the trip, so your destination is copied for you to paste. Waymo covers only parts of this area.'));}
+ if(on.obi)box.append(open('Compare prices in Obi',apps.storeLink('obi',apple)),note('Obi is a separate free app that shows prices side by side. Enter the trip there.'));
+ return box;
+}
 function drawDirect(){
  const out=[wayTabs()],s=directNow(how),d=s?.data;
  if(s?.state==='nowhere')out.push(el('div','ask',el('p','',geoMessage()),button('primary',()=>editEnd('from'),'Choose a starting point')));
@@ -783,7 +802,7 @@ function drawDirect(){
  else if(!d)out.push(el('p','note','Working out the route…'),skeleton());
  else{
   const span=how==='car'?driveTime(d.minutes):null,at=Math.max((by()?when-(span?span[1]:d.minutes)*60000:when)||0,Date.now()),go=el('div','go',el('strong','',span?span[1]<60?span[0]+'–'+span[1]+' min':mins(span[0])+' – '+mins(span[1]):(how==='car'?'At least ':'')+mins(d.minutes)),el('span','',metric(d.meters)+(span?' · arrive '+clock(at+span[0]*60000)+' to '+clock(at+span[1]*60000):(how==='car'?' · arrive after ':' · arrive about ')+clock(at+d.minutes*60000))));
-  go.append(button('find-go',()=>openLeg(0),icon(d.you?'walk':how),d.you?'Start: walk to the bikes':how==='car'?'Start driving':how==='bike'?'Start riding':'Start walking'));out.push(go);
+  go.append(button('find-go',()=>openLeg(0),icon(d.you?'walk':how),d.you?'Start: walk to the bikes':how==='car'?'Start driving':how==='bike'?'Start riding':'Start walking'));out.push(go);if(how==='car'){const r=rideApps(d);if(r)out.push(r);}
   if(by())out.push(el('p','leave','Leave by '+stamp(at)));
   if(to.event?.at)out.push(el('p','leave',onTime({arrive:at+d.minutes*60000})));
   if(d.why)out.push(note(d.why));
