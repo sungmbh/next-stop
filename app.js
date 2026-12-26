@@ -1,4 +1,4 @@
-import {askWalks,timeRows,footSeconds} from './foot.mjs?v=2';
+import {askWalks,timeRows,footSeconds} from './foot.mjs?v=3';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
@@ -11,24 +11,24 @@ import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=63';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
 import {createMap} from './map.mjs?v=63';
-import * as tp from './tp.mjs?v=63';
-import * as globe from './globe.mjs?v=63';
+import * as tp from './tp.mjs?v=64';
+import * as globe from './globe.mjs?v=64';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
-import * as tc from './tc.mjs?v=1';
+import * as tc from './tc.mjs?v=2';
 import {usAddresses,startsWithNumber} from './usaddr.mjs?v=2';
-import {street} from './street.mjs?v=63';
+import {street} from './street.mjs?v=64';
 import * as bikes from './bikes.mjs?v=63';
-import {mixed,worthIt} from './mix.mjs?v=63';
+import {mixed,worthIt} from './mix.mjs?v=64';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=63';
 import {canSpeak,say,hush,cue} from './voice.mjs?v=63';
-import * as sf from './sf.mjs?v=63';
-import * as bay from './bay.mjs?v=8';
-import * as la from './la.mjs?v=7';
-import * as vegas from './vegas.mjs?v=63';
+import * as sf from './sf.mjs?v=64';
+import * as bay from './bay.mjs?v=9';
+import * as la from './la.mjs?v=8';
+import * as vegas from './vegas.mjs?v=64';
 import * as ces from './ces.mjs?v=31';
 import * as cesData from './cesdata.mjs?v=35';
-import {cesGuide,mark} from './cesguide.mjs?v=63';
+import {cesGuide,mark} from './cesguide.mjs?v=64';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -260,7 +260,7 @@ const asIs=n=>{n.dataset.raw='';return n;};
 let touching=false;$('body').addEventListener('pointerdown',()=>{touching=true;});for(const e of ['pointerup','pointercancel'])addEventListener(e,()=>setTimeout(()=>{touching=false;},60));
 const idle=()=>document.visibilityState==='visible'&&!touching;
 function fill(...nodes){const b=$('body'),pos=b.scrollTop,side=b.querySelector('.quick')?.scrollLeft||0,at=b.contains(document.activeElement)&&document.activeElement!==b?[...b.querySelectorAll('button,summary,a')].indexOf(document.activeElement):-1;b.replaceChildren(...nodes.filter(Boolean));b.scrollTop=pos;const q=b.querySelector('.quick');if(q)q.scrollLeft=side;if(at>=0)b.querySelectorAll('button,summary,a')[at]?.focus({preventScroll:true});}
-const lineChip=l=>{const c=el('span','line '+l.kind+(l.dark?' dark':''),icon(l.kind),l.name);if(l.kind!=='bike')c.style.background=l.color;return c;};
+const lineChip=l=>{const c=el('span','line '+l.kind+(l.dark?' dark':''),icon(l.kind),l.name);c.line=l;if(l.kind!=='bike'&&(l.from?.xy||l.stop&&l.xy))c.classList.add('can');if(l.kind!=='bike')c.style.background=l.color;return c;};
 // Several lines often do the same ride; whichever comes first is fine.
 const others=l=>(l.lines||[]).filter(x=>x.name!==l.name);
 function rideChip(l,max=net()?1:3){const more=others(l);if(!more.length)return lineChip(l);const c=lineChip(l),show=more.slice(0,max);for(const x of show)c.append(el('i','or','/'),x.name);if(more.length>max)c.append(el('i','or','+'+(more.length-max)));c.classList.add('many');return c;}
@@ -354,7 +354,7 @@ const openLine=r=>{if(!r.ref){openStop(stopOf(r));return;}line={...r,city};go('l
 // Lines in the order their nearest departure came, each with all its directions together.
 const HOME_LINES=8;
 function byLine(rows){const lines=new Map();for(const r of rows){const k=r.kind+r.name;if(!lines.has(k))lines.set(k,[]);lines.get(k).push(r);}return [...lines.values()];}
-function lineBlock(g){return el('section','near-line',lineChip(g[0]),...[...g].sort((a,b)=>(a.foot??a.distance)-(b.foot??b.distance)).map(r=>button('dep',()=>openLine(r),el('span','dep-main',el('strong','','to '+(r.toward||'end of line')),el('small','',r.stop+' · '+footText(r.foot,r.distance))),lineTime(r))));}
+function lineBlock(g){const head=lineChip(g[0]);head.group=g;return el('section','near-line',head,...[...g].sort((a,b)=>(a.foot??a.distance)-(b.foot??b.distance)).map(r=>button('dep',()=>openLine(r),el('span','dep-main',el('strong','','to '+(r.toward||'end of line')),el('small','',r.stop+' · '+footText(r.foot,r.distance))),lineTime(r))));}
 function nearRow(r){
  const b=button('dep',()=>openLine(r),el('span','dep-main',lineChip(r),el('strong','','to '+(r.toward||'end of line')),el('small','',r.stop+' · '+(r.foot?footText(r.foot,r.distance):Math.max(1,Math.ceil(r.distance*1.24/74))+' min walk'))),lineTime(r));return b;}
 const walkText=m=>m<40?'You’re here':Math.max(1,Math.ceil(m*1.24/74))+' min walk';
@@ -843,6 +843,37 @@ function openTimes(t,i){
  load();timesTimer=setInterval(()=>{if(!on()){clearInterval(timesTimer);return;}if(!got||document.hidden)return;if(!got.online&&Date.now()-fetched>25000)load();else draw();},10000);
 }
 
+// ---------- the following departures, from any line badge ----------
+// Tapping a badge anywhere lists what comes after the next one, at the stop that badge stands for.
+addEventListener('click',e=>{const chip=e.target.closest?.('.line.can');if(!chip||chip.closest('.tap-line,[data-leg]'))return;e.preventDefault();e.stopPropagation();openBadge(chip);},true);
+function openBadge(chip){
+ const l=chip.line,at=chip.at,m=$('menu'),c=city,engine=cities[c].engine||globe,x=button('round',()=>m.close(),icon('close')),box=el('div','times',skeleton());x.setAttribute('aria-label','Close');
+ const rows=at?null:chip.group||(l.from?null:[l]);
+ m.replaceChildren(el('div','bar',el('div','bar-text',el('strong','','Next departures')),x),el('span','board',lineChip({...l,from:null,stop:null})),box);
+ clearInterval(timesTimer);m.onclick=e=>{if(e.target===m)m.close();};m.onclose=()=>{clearInterval(timesTimer);m.onclose=null;};if(!m.open)m.showModal();m.scrollTop=0;
+ // One list for each direction, starting with the times already on screen.
+ let lists=rows?rows.map(r=>({toward:r.toward,stop:r.stop,items:(r.times||[]).map(t=>({at:t,live:r.live}))})):[],online=false,fetched=0,busy=false;
+ const on=()=>m.open&&box.isConnected&&city===c;
+ const load=async()=>{if(busy)return;busy=true;try{
+  let got;
+  if(at){const b=(await engine.board(at)).filter(d=>d.name===l.name),by=new Map();for(const d of b){if(!by.has(d.toward))by.set(d.toward,{toward:d.toward,stop:at.name,items:[]});by.get(d.toward).items.push({at:d.time,live:d.live});}got=[...by.values()];}
+  else if(rows)got=await Promise.all(rows.map(async(r,i)=>{let items=[];if(r.ref?.trip){online=true;items=await globe.atStop(r);}else{const f=(await engine.nearbyLines(r.xy)).rows.find(y=>y.name===r.name&&y.toward===r.toward&&y.stop===r.stop);items=(f?.times||[]).map(t=>({at:t,live:f.live}));}return {...lists[i],items:items.length?items:lists[i].items};}));
+  else{const r=await engine.later(l,Date.now());online=!!r.online;got=[{toward:l.toward,stop:l.from.name,items:r.times}];}
+  if(!on())return;lists=got;fetched=Date.now();draw();
+ }catch{if(on())draw(true);}finally{busy=false;}};
+ const draw=failed=>{
+  const now=Date.now(),out=[];let any=false;
+  for(const g of lists){const items=g.items.filter(t=>t.at>now-20000).slice(0,8);if(!items.length)continue;any=true;
+   out.push(el('h2','','toward '+(g.toward||'end of line')),el('small','',g.stop||''),el('ol','time-list',...items.map(t=>el('li','',el('span','row-text',el('strong','',stamp(t.at)),t.track?el('small','','Platform '+t.track):null),el('span','dep-time'+(t.live?' is-live':''),minutesTo(t.at)<=90?el('strong','',until(t.at)):null,t.live?liveTag():null)))));}
+  if(!any)out.push(note(failed?'Departures couldn’t load. Check your connection.':l.every?often(l):'No later departures found.'));
+  if(any&&!lists.some(g=>g.items.some(t=>t.live)))out.push(note('Times are from the timetable.'));
+  if(online)out.push(credit());box.replaceChildren(...out);
+ };
+ if(lists.some(g=>g.items.length))draw();load();
+ // Transitous is only asked once, when you open this.
+ timesTimer=setInterval(()=>{if(!on()){clearInterval(timesTimer);return;}if(document.hidden||!fetched)return;if(!online&&Date.now()-fetched>30000)load();else draw();},10000);
+}
+
 // ---------- one trip, step by step ----------
 let later={key:'',times:[]};
 // Buses on the road that do this same ride, soonest first.
@@ -1091,7 +1122,7 @@ async function fillPlace(p,list){
   const boards=await Promise.all(groups.map(s=>cities[c].engine.board(s).catch(()=>null)));if(!ok())return;
   groups.forEach((s,i)=>{nodes.push(el('h2','',compass[s.bearing]||(s.mode==='Bus'||s.mode==='Muni'?(groups.length>1?'Stop '+(c==='tc'?i+1:s.id||i+1):'Departures'):'Departures')));
    const by=new Map();for(const d of boards[i]||[]){const k=d.name+'|'+d.toward;if(!by.has(k))by.set(k,{...d,times:[]});by.get(k).times.push(d.time);}
-   for(const d of by.values())nodes.push(el('div','dep',el('span','dep-main',lineChip(d),el('strong','','to '+(d.toward||'end of line'))),el('span','dep-time'+(d.live?' is-live':''),el('strong','',until(d.times[0])),d.times.length>1?el('small','','then '+[...new Set(d.times.slice(1,3).map(t=>Math.max(1,minutesTo(t))))].join(', ')):d.live?liveTag():null)));
+   for(const d of by.values()){const badge=lineChip(d);badge.at=s;badge.classList.add('can');nodes.push(el('div','dep',el('span','dep-main',badge,el('strong','','to '+(d.toward||'end of line'))),el('span','dep-time'+(d.live?' is-live':''),el('strong','',until(d.times[0])),d.times.length>1?el('small','','then '+[...new Set(d.times.slice(1,3).map(t=>Math.max(1,minutesTo(t))))].join(', ')):d.live?liveTag():null)));}
    if(!by.size)nodes.push(note(boards[i]===null?'Departures couldn’t load.':'No departure times right now.'));
    if((s.mode==='Bus'||s.mode==='Muni')&&s.routes.length)nodes.push(note('Lines here: '+[...s.routes].sort(new Intl.Collator('en',{numeric:true}).compare).join(', ')));
    if(s.special)nodes.push(note('Highway buses: 1550A, 1728'),link('Official live arrivals for highway buses',tp.officialSouth));});

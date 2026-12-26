@@ -151,3 +151,7 @@ h2{font-size:.95rem;margin:18px 0 6px;letter-spacing:-.01em}
 .steps>li.end{align-items:start;min-height:0;padding:0;border-radius:0;background:none;font-size:inherit;font-weight:inherit}
 .facts span{display:inline-block}.facts span+span:before{content:'· ';white-space:pre}
 .facts{display:flex;flex-wrap:wrap;column-gap:5px}
+
+/* Line badges open the following departures. The tap area is a little larger than the badge. */
+.line.can{position:relative;cursor:pointer}
+.line.can::after{content:"";position:absolute;inset:-10px -8px}

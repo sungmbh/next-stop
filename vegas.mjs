@@ -1,7 +1,7 @@
 // Las Vegas: city buses from Transitous, plus the Monorail and the CES shuttles, which it doesn't have.
 // Neither publishes exact departure times, only how often they come, so waits are averages.
-import * as globe from './globe.mjs?v=63';
-import {street} from './street.mjs?v=63';
+import * as globe from './globe.mjs?v=64';
+import {street} from './street.mjs?v=64';
 import {metersApart as apart} from './walk.mjs?v=63';
 import * as ces from './ces.mjs?v=31';
 const FOOT=1.3/74,MONO='#c2185b',SLOW=1.5;

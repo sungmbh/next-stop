@@ -1,7 +1,7 @@
 // Taichung engine: city buses and the MRT Green Line from TDX data (poi-tc-bus.bin, tools/ingest-taichung-bus.py),
 // with live bus predictions through the app's own relay. TDX only publishes when buses leave their first stop, so
 // times at later stops are estimates unless they're live.
-import * as globe from './globe.mjs?v=63';
+import * as globe from './globe.mjs?v=64';
 import {optionsForSF} from './rank.mjs?v=13';
 import {sfRouteMode} from './entry.mjs?v=35';
 let job=null,held=null,pending=null;
@@ -64,7 +64,7 @@ async function linesWithin(xy,radius){
  for(const [id,at] of d.serving){const m=meters(xy,xyOf(d,id));if(m>radius)continue;for(const [pi,i] of at)if(i<d.patterns[pi][3].length-1&&(!best.has(pi)||best.get(pi).m>m))best.set(pi,{m,i,id});}
  for(const [pi,{m,i,id}] of best){const [route,,head]=d.patterns[pi],v=look(d,route),key=v.name+'|'+head,old=rows.get(key);if(old&&old.distance<m-1)continue;
   const times=runs(d,pi,now,rt).map(([t,l])=>[t[i],l]).filter(([t])=>t>=now&&t<=now+5400).sort((a,b)=>a[0]-b[0]);if(!times.length)continue;
-  rows.set(key,{...v,toward:head,stop:d.stops[id][0],xy:xyOf(d,id),distance:Math.round(m),ref:{tc:pi,from:i},times:times.slice(0,3).map(x=>x[0]*1000),live:times[0][1]});}
+  rows.set(key,{...v,toward:head,stop:d.stops[id][0],xy:xyOf(d,id),distance:Math.round(m),ref:{tc:pi,from:i},times:times.slice(0,12).map(x=>x[0]*1000),live:times[0][1]});}
  return [...rows.values()].sort((a,b)=>Math.round(a.distance/150)-Math.round(b.distance/150)||a.times[0]-b.times[0]);
 }
 export async function nearbyLines(xy){return {rows:await linesWithin(xy,500),tz:'Asia/Taipei',note:''};}
