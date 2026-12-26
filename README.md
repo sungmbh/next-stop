@@ -41,6 +41,7 @@ The code is under the [MIT License](LICENSE). The bundled data files (`*.bin`) a
 | Caltrain timetable (`sf-ct.bin`) | [Caltrain GTFS](https://data.trilliumtransit.com/gtfs/caltrain-ca-us/caltrain-ca-us.zip), December 24, 2026 |
 | Los Angeles area and Santa Barbara bus timetables (`tt-*.bin`) | Each operator's GTFS feed as listed in the [Mobility Database](https://mobilitydatabase.org/), December 24, 2026: City of West Hollywood, Big Blue Bus, Culver CityBus, LADOT, Long Beach Transit, Montebello, City of Commerce, Pasadena Transit, Norwalk Transit, Beach Cities Transit, Cerritos, Santa Barbara MTD. Built with `tools/ingest-timetables.py` |
 | San Francisco addresses and streets | [DataSF](https://data.sf.gov/) |
+| Taichung door numbers | [臺中市政府資料開放平臺](https://opendata.taichung.gov.tw/) (Open Government Data License) |
 | Taipei transit, backup YouBike counts | [Taipei City open data](https://data.taipei/) |
 | YouBike stations (`poi-bikes.bin`) and live counts | [YouBike](https://www.youbike.com.tw/) |
 | Taiwan High Speed Rail timetable (`poi-hsr.bin`), Taipei bus and MRT paths (`poi-paths-tp.bin`) | Ministry of Transportation and Communications, Taiwan, [TDX](https://tdx.transportdata.tw/), via [tdx-gtfs-mirror](https://github.com/jcanizalez/tdx-gtfs-mirror) |

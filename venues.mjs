@@ -1,6 +1,6 @@
 // Restaurants, cafés, shops and other named venues, searched on the device.
 import {places,crossStreet} from './entry.mjs?v=35';
-import {trad} from './waypoints.mjs?v=61';
+import {trad} from './waypoints.mjs?v=62';
 const cache=new Map();
 const fold=s=>trad(s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/臺/g,'台')).replace(/['’.]/g,'');
 const norm=s=>fold(String(s)).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -105,7 +105,7 @@ export function readLocation(text){
 }
 // "Section 5" and "Lane 5" are different places, so an address only counts as exact when those parts agree too.
 export function sameAddress(query,p){
- if(p.type!=='address'||p.match!==0)return false;if(/\p{Script=Han}/u.test(query))return !/巷|弄/.test(query)||/lane|alley|ln\b/i.test(p.label);
+ if(p.type!=='address'||p.match!==0)return false;if(p.tc)return true;if(/\p{Script=Han}/u.test(query))return !/巷|弄/.test(query)||/lane|alley|ln\b/i.test(p.label);
  const part=(s,re)=>(s.match(re)||[])[1]||'',sec=/\bsec(?:tion|\.)?\s*(\d+)/i,lane=/\b(?:lane|ln\.?)\s*(\d+)/i,alley=/\b(?:alley|aly\.?)\s*(\d+)/i;
  return [sec,lane,alley].every(re=>part(query,re)===part(p.label,re));
 }
