@@ -171,3 +171,13 @@ Write all screen text in English in the code. `i18n.mjs` swaps in the translatio
 Taipei bus times come from two city files, read together in `readLive()` in `tp.mjs`: the countdown per stop, and the stop each bus last reached. The countdown jumps to the next bus the moment one pulls in, so `withClosest()` puts the bus that's really there back in front. Never drop a coming bus because of the walk to the stop. Mark it with `soon` instead, and the screen shows it in grey. After changing this, compare with a recording of both files, because a wrong guess here makes people miss their bus.
 
 Opening the app again goes straight back to a trip that's under way (`underWay()` in `app.js`): walking to a stop, riding, or a chosen trip that's about to leave. Everything else starts at the home screen, with a card to go back. Phones close apps they put aside, so `keepTrip()` stores the trip on the device when the app is hidden and `bringBack()` restores it at the next start. If you change what a trip, guide or ride holds, check that it survives this, and raise the `f` number when old copies can't be read any more.
+
+## Live predictions (Bay Area)
+
+`_worker.js` answers `/api/rt` with 511.org's regional trip updates, and `_routes.json` keeps every other path static. It needs the
+Pages secret `KEY_511`; never put the key in the repository. A direct upload has to send `_worker.js` and `_routes.json` as the
+deployment's worker parts, not as static files. Without the relay the app still works on the trip service and timetables.
+
+`live.mjs` turns the feed into times. A stop missing from a trip's list has been passed, so never fill it in from the timetable.
+The trip service (Transitous) can squash the stops ahead of an early vehicle onto one time; `squashed()` in `globe.mjs` drops
+those rides.

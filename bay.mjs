@@ -1,8 +1,9 @@
 // Bay Area engine: live departures and trips for every operator from the worldwide planner, with the
 // timetables built into the app (Muni, BART, Caltrain) for the map, station lists and when that can't load.
-import * as globe from './globe.mjs?v=55';
-import * as sf from './sf.mjs?v=55';
+import * as globe from './globe.mjs?v=56';
+import * as sf from './sf.mjs?v=56';
 import {latestPlan} from './arrive.mjs?v=1';
+import {predictions} from './live.mjs?v=1';
 export const indexes=sf.indexes,findStops=sf.findStops,mapData=sf.mapData,board=sf.board,timetableEnds=sf.timetableEnds,traced=sf.traced;
 // Two questions, so that frequent city buses don't push trains and ferries off the list.
 export async function nearbyLines(xy){
@@ -16,6 +17,13 @@ export async function nearbyLines(xy){
 export const onward=r=>r.ref.provider?sf.onward(r):globe.onward(r);
 export const later=(l,after)=>l.way?.ids?sf.later(l,after):globe.later(l,after);
 export async function plan(from,to,modes,when=null){
+ // Live predictions only reach about 90 minutes ahead.
+ if((!when||when-Date.now()<54e5)&&await predictions()){
+  const [own,far]=await Promise.all([sf.plan(from,to,modes,when).catch(()=>null),globe.plan(from,to,modes,when).catch(()=>null)]);
+  // The app's own router runs on the live feed for Muni, BART and Caltrain; the trip service covers the rest.
+  if(own?.trips.length)return far?.trips.length?{...far,trips:[...own.trips,...far.trips],wide:true}:own;
+  if(far?.trips.length)return {...far,wide:true};
+ }
  const far=await globe.plan(from,to,modes,when).catch(()=>null);
  if(far?.trips.length)return {...far,wide:true};
  return sf.plan(from,to,modes,when);
