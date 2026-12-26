@@ -47,9 +47,29 @@ async function addresses(request){
  if(!r.ok)return no(502);const matches=(await r.json()).result?.addressMatches||[];
  return new Response(JSON.stringify({matches:matches.slice(0,50).map(m=>({matchedAddress:m.matchedAddress,coordinates:m.coordinates}))}),{headers:{'content-type':'application/json','cache-control':'no-store'}});
 }
+// Relay for Taichung live bus predictions from TDX. The key stays here (Pages secrets TDX_ID and TDX_SECRET), one
+// answer is shared for a minute, and nothing about the person asking is sent on.
+let pass=null,taichung=null,fetching=null;
+async function predictTaichung(env){
+ if(!pass||Date.now()>pass.until){
+  const r=await fetch('https://tdx.transportdata.tw/auth/realms/TDXConnect/protocol/openid-connect/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'client_credentials',client_id:env.TDX_ID,client_secret:env.TDX_SECRET}),signal:AbortSignal.timeout(9000)});
+  if(!r.ok)throw Error('TDX sign-in '+r.status);const x=await r.json();pass={token:x.access_token,until:Date.now()+(x.expires_in-300)*1000};
+ }
+ const r=await fetch('https://tdx.transportdata.tw/api/basic/v2/Bus/EstimatedTimeOfArrival/City/Taichung?%24format=JSON&%24select=StopUID,SubRouteUID,Direction,EstimateTime,SrcUpdateTime&%24filter=EstimateTime%20ne%20null',{headers:{authorization:'Bearer '+pass.token,'accept-encoding':'gzip'},signal:AbortSignal.timeout(12000)});
+ if(!r.ok)throw Error('TDX '+r.status);const eta={},now=Date.now();
+ for(const x of await r.json()){const age=Math.max(0,(now-Date.parse(x.SrcUpdateTime))/1000)||0;if(age>600)continue;const k=x.SubRouteUID+'|'+x.Direction,line=eta[k]||={},s=Math.round(x.EstimateTime-age);if(s>=-30&&!(line[x.StopUID]<=s))line[x.StopUID]=s;}
+ return JSON.stringify({at:Math.round(now/1000),eta});
+}
+async function taichungLive(env,ctx){
+ const key=new Request('https://next-stop.internal/tc'),cache=globalThis.caches?.default,held=cache&&await cache.match(key);if(held)return held;
+ if(!taichung||Date.now()-taichung.at>60000){fetching||=predictTaichung(env).then(body=>{taichung={at:Date.now(),body};}).finally(()=>{fetching=null;});try{await fetching;}catch(e){if(!taichung)throw e;}}
+ const res=new Response(taichung.body,{headers:{'content-type':'application/json','cache-control':'public, max-age=60'}});
+ if(cache)ctx.waitUntil(cache.put(key,res.clone()));return res;
+}
 export default {async fetch(request,env,ctx){
  const path=new URL(request.url).pathname;
  if(path==='/api/geo')try{return await addresses(request);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}
+ if(path==='/api/tc'){if(!env.TDX_ID||!env.TDX_SECRET)return new Response('',{status:503});try{return await taichungLive(env,ctx);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}}
  if(path!=='/api/rt')return env.ASSETS.fetch(request);
  if(!env.KEY_511)return new Response('',{status:503});
  try{return await predictions(env,ctx);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}

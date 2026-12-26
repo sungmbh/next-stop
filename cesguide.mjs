@@ -1,6 +1,6 @@
 // The CES 2027 guide: one search for companies, booths, events and hotels, a day planner, hotel shuttles, badge pickup and getting around.
 import * as data from './cesdata.mjs?v=35';
-import {quick,boarding} from './vegas.mjs?v=62';
+import {quick,boarding} from './vegas.mjs?v=63';
 let typed='';
 // The two authoritative campus PDFs, linked from the CES LVCC and Venetian campus pages.
 const MAPS=[

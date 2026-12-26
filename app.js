@@ -1,33 +1,34 @@
 import {askWalks,timeRows,footSeconds} from './foot.mjs?v=2';
 import {latestPlan} from './arrive.mjs?v=1';
-import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=62';
+import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=62';
-import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=62';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=63';
+import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
-import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=62';
-import * as area from './area.mjs?v=62';
+import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
+import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
-import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=62';
+import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=63';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=62';
-import * as tp from './tp.mjs?v=62';
-import * as globe from './globe.mjs?v=62';
+import {createMap} from './map.mjs?v=63';
+import * as tp from './tp.mjs?v=63';
+import * as globe from './globe.mjs?v=63';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
+import * as tc from './tc.mjs?v=1';
 import {usAddresses,startsWithNumber} from './usaddr.mjs?v=2';
-import {street} from './street.mjs?v=62';
-import * as bikes from './bikes.mjs?v=62';
-import {mixed,worthIt} from './mix.mjs?v=62';
+import {street} from './street.mjs?v=63';
+import * as bikes from './bikes.mjs?v=63';
+import {mixed,worthIt} from './mix.mjs?v=63';
 import * as rides from './ride.mjs?v=33';
-import {sensible} from './trips.mjs?v=62';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=62';
-import * as sf from './sf.mjs?v=62';
+import {sensible} from './trips.mjs?v=63';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=63';
+import * as sf from './sf.mjs?v=63';
 import * as bay from './bay.mjs?v=8';
 import * as la from './la.mjs?v=7';
-import * as vegas from './vegas.mjs?v=62';
+import * as vegas from './vegas.mjs?v=63';
 import * as ces from './ces.mjs?v=31';
 import * as cesData from './cesdata.mjs?v=35';
-import {cesGuide,mark} from './cesguide.mjs?v=62';
+import {cesGuide,mark} from './cesguide.mjs?v=63';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -38,7 +39,7 @@ const icon=(name,cls='')=>{if(name==='ces')return mark();const ns='http://www.w3
 
 const cities={
  tp:{name:'Taipei',tz:'Asia/Taipei',bounds:[24.74,25.32,121.27,121.86],start:[25.0418,121.5355],engine:tp,rail:'MRT',locations:()=>tp.graph().then(taipeiLocations)},
- tc:{name:'Taichung',tz:'Asia/Taipei',bounds:[24.00,24.48,120.40,121.40],start:[24.1511,120.6723],engine:null},
+ tc:{name:'Taichung',tz:'Asia/Taipei',bounds:[24.00,24.48,120.40,121.40],start:[24.1511,120.6723],engine:tc,rail:'MRT',locations:()=>tc.locations()},
  sf:{name:'San Francisco',tz:'America/Los_Angeles',bounds:[36.95,38.9,-123.1,-121.5],start:[37.7793,-122.4192],engine:bay,rail:'Rail',locations:()=>sf.indexes().then(sfLocations)},
  // These two use Transitous for routes. net: no timetable, address list or walking map on the phone. away: you're visiting, so Home is your hotel.
  lv:{name:'Las Vegas',tz:'America/Los_Angeles',bounds:[35.95,36.31,-115.36,-114.98],start:[36.1190,-115.1690],engine:vegas,rail:'Monorail',net:true,away:true,locations:async()=>[]},
@@ -712,7 +713,7 @@ function drawRoutes(){
   if(!list.some(t=>!t.walkOnly))for(const t of result.untimed)out.push(el('div','option plain',el('span','option-head',strip(t),el('small','',t.tooSoon?'Leaving too soon to catch':'No time available')),el('span','option-sub',el('span','','From '+t.legs[0].from.name+' to '+t.legs.at(-1).to.name))));
   if(result.wide)out.push(credit());
   if(net()){out.push(credit());if(taiwanTrip())out.push(link('HSR timetable and tickets','https://en.thsrc.com.tw/','second wide'));out.push(link('Compare in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+to.xy.map(v=>v.toFixed(6)).join('%2C')+(from?'&origin='+from.xy.map(v=>v.toFixed(6)).join('%2C'):''),'second wide'));}
-  else if(!result.wide)out.push(note(city==='sf'?'Muni, BART and Caltrain times are from the published timetable. Walking times are estimates.':'“Live” uses Taipei’s bus predictions; MRT times are from the timetable. Ride and walking times are estimates.'+(list.some(t=>t.bike)?' Bike and dock counts are live from YouBike.':'')));
+  else if(!result.wide)out.push(note(city==='sf'?'Muni, BART and Caltrain times are from the published timetable. Walking times are estimates.':city==='tc'?'“Live” uses TDX bus predictions. Other bus times are estimates and MRT times follow its usual frequency. Walking times are estimates.'+(list.some(t=>t.bike)?' Bike and dock counts are live from YouBike.':''):'“Live” uses Taipei’s bus predictions; MRT times are from the timetable. Ride and walking times are estimates.'+(list.some(t=>t.bike)?' Bike and dock counts are live from YouBike.':'')));
  }
  fill(...out);
 }
@@ -1088,7 +1089,7 @@ async function fillPlace(p,list){
   const all=await cities[c].locations(),simple=p.name.toLowerCase(),points=all.filter(s=>s.name.toLowerCase()===simple&&meters(s.xy,p.xy)<(railMode(s)?170:380)&&(railMode(s)===(p.kind==='rail')||c==='sf')).sort((a,b)=>meters(a.xy,p.xy)-meters(b.xy,p.xy));
   const rail=points.filter(railMode).slice(0,1),groups=[...rail,...points.filter(s=>s.mode==='Bus'||s.mode==='Muni').slice(0,6)],nodes=[];
   const boards=await Promise.all(groups.map(s=>cities[c].engine.board(s).catch(()=>null)));if(!ok())return;
-  groups.forEach((s,i)=>{nodes.push(el('h2','',compass[s.bearing]||(s.mode==='Bus'||s.mode==='Muni'?(groups.length>1?'Stop '+(s.id||i+1):'Departures'):'Departures')));
+  groups.forEach((s,i)=>{nodes.push(el('h2','',compass[s.bearing]||(s.mode==='Bus'||s.mode==='Muni'?(groups.length>1?'Stop '+(c==='tc'?i+1:s.id||i+1):'Departures'):'Departures')));
    const by=new Map();for(const d of boards[i]||[]){const k=d.name+'|'+d.toward;if(!by.has(k))by.set(k,{...d,times:[]});by.get(k).times.push(d.time);}
    for(const d of by.values())nodes.push(el('div','dep',el('span','dep-main',lineChip(d),el('strong','','to '+(d.toward||'end of line'))),el('span','dep-time'+(d.live?' is-live':''),el('strong','',until(d.times[0])),d.times.length>1?el('small','','then '+[...new Set(d.times.slice(1,3).map(t=>Math.max(1,minutesTo(t))))].join(', ')):d.live?liveTag():null)));
    if(!by.size)nodes.push(note(boards[i]===null?'Departures couldn’t load.':'No departure times right now.'));
@@ -1117,7 +1118,7 @@ function openMenu(){
  const m=$('menu'),shut=()=>m.close(),x=button('round',shut,icon('close'));x.setAttribute('aria-label','Close');
  const list=el('div','cities');for(const [k,c] of Object.entries(cities)){const b=button('row',()=>{shut();cityChosen=true;worldwide=k==='w';if(k!==city){pauseFollow(true);setCity(k);}},el('span','row-text',el('strong','',c.name),el('small','',k==='w'?'Trips anywhere, from Transitous':k==='lv'?'Buses, Monorail'+(ces.on(Date.now())?' and CES shuttles':''):k==='la'?'Santa Barbara to Orange County':k==='tc'?'Map only':k==='tp'?'Live buses and MRT timetable':'Muni and BART timetable')));b.setAttribute('aria-pressed',String(k===city));list.append(b);}
  const train=city==='sf'?[link('Caltrain','https://www.caltrain.com/')]:[link('Taiwan Railway (TRA)','https://www.railway.gov.tw/tra-tip-web/tip?lang=EN_US'),link('High Speed Rail','https://en.thsrc.com.tw/')];
- const src=city==='sf'?[link('511.org','https://www.511.org/'),link('Caltrain','https://www.caltrain.com/'),link('Transitous and its sources','https://transitous.org/sources/'),link('DataSF addresses','https://data.sf.gov/Geographic-Locations-and-Boundaries/San-Francisco-Addresses-Enterprise-Addressing-Syst/3mea-di5p'),link('DataSF streets','https://data.sf.gov/Geographic-Locations-and-Boundaries/Streets-Active-and-Retired/3psu-pn9h')]:city==='lv'?[link('CES transportation',ces.TRANSPORT),link('Las Vegas Monorail','https://www.lvmonorail.com/')]:net()?[]:city==='tp'?[link('Taipei open data','https://data.taipei/'),link('Taipei city buses','https://data.taipei/dataset/detail?id=62bc76da-6e6b-46ee-8976-c1945092d504'),link('Taipei district boundaries','https://uptilev.gov.taipei/arcgis/rest/services/UrbanPlan2/UrbanPlan2/MapServer/3')]:[link('Taichung buses','https://citybus.taichung.gov.tw/cms/en/')];
+ const src=city==='tc'?[link('TDX transport data','https://tdx.transportdata.tw/'),link('Taichung City open data','https://opendata.taichung.gov.tw/')]:city==='sf'?[link('511.org','https://www.511.org/'),link('Caltrain','https://www.caltrain.com/'),link('Transitous and its sources','https://transitous.org/sources/'),link('DataSF addresses','https://data.sf.gov/Geographic-Locations-and-Boundaries/San-Francisco-Addresses-Enterprise-Addressing-Syst/3mea-di5p'),link('DataSF streets','https://data.sf.gov/Geographic-Locations-and-Boundaries/Streets-Active-and-Retired/3psu-pn9h')]:city==='lv'?[link('CES transportation',ces.TRANSPORT),link('Las Vegas Monorail','https://www.lvmonorail.com/')]:net()?[]:city==='tp'?[link('Taipei open data','https://data.taipei/'),link('Taipei city buses','https://data.taipei/dataset/detail?id=62bc76da-6e6b-46ee-8976-c1945092d504'),link('Taipei district boundaries','https://uptilev.gov.taipei/arcgis/rest/services/UrbanPlan2/UrbanPlan2/MapServer/3')]:[link('Taichung buses','https://citybus.taichung.gov.tw/cms/en/')];
  const tongues=el('div','tongues');for(const [k,name] of Object.entries(languages)){const b=asIs(button('chip',()=>{if(k!==lang)setLanguage(k);},name));b.lang=k;b.setAttribute('aria-pressed',String(k===lang));tongues.append(b);}
  m.replaceChildren(...[el('div','bar',el('div','bar-text',el('strong','','City')),x),list,el('h2','','Language'),tongues,...(lang==='en'?[]:[note('Company, booth, event, dish and most street names stay in their original language.')]),ces.on(Date.now())?button('second wide',openCes,icon('ces'),'CES® 2027 guide'):null,...(net()?[]:[el('h2','','Trains this app doesn’t plan'),el('div','links',...train)]),el('h2','','Data sources'),el('div','links',...src,link('Transitous (worldwide trips)','https://transitous.org/sources/'),link('High-speed rail times: MOTC TDX','https://tdx.transportdata.tw/'),link('City names: GeoNames (CC BY 4.0)','https://www.geonames.org/'),link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'),link('OpenMapTiles','https://www.openmaptiles.org/'),link('OpenFreeMap','https://openfreemap.org/'),link('Overture Maps places','https://overturemaps.org/'),link('ODbL license','https://opendatacommons.org/licenses/odbl/1-0/')),el('h2','','About'),el('div','links',link('Source code and contact','https://github.com/sungmbh/next-stop'),link('Support Transitous','https://transitous.org/donate/')),note('Your saved places and recent places stay on this phone. For trips in the Bay Area, Las Vegas, Los Angeles and worldwide, your start and destination are sent to Transitous, and so are address searches in Las Vegas, Los Angeles and worldwide. In Taipei, that only happens for driving, cycling, long walks and when the built-in timetables have no route. The list of lines near you and a stop’s departures use it too, except in Taipei.'),note('For places outside the five cities, the app downloads the lists for the area you’re in or search in from its own site.'),note('App version '+(new URL(import.meta.url).searchParams.get('v')||'')+'.')].filter(Boolean));
  m.onclick=e=>{if(e.target===m)shut();};if(!m.open)m.showModal();
