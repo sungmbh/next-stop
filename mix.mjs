@@ -1,8 +1,8 @@
 // YouBike and the MRT in one trip: a ride to the station, a ride from the station, or both.
-import * as tp from './tp.mjs?v=61';
-import * as bikes from './bikes.mjs?v=61';
-import {street} from './street.mjs?v=61';
-import {metersApart as apart} from './walk.mjs?v=61';
+import * as tp from './tp.mjs?v=62';
+import * as bikes from './bikes.mjs?v=62';
+import {street} from './street.mjs?v=62';
+import {metersApart as apart} from './walk.mjs?v=62';
 const UNLOCK=1.5,DOCK=1,REACH=3800,COLOR='#e07a00';
 const roads=new Map();
 // The ride on real streets. Each pair of racks is only looked up once.

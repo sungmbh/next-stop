@@ -1,32 +1,33 @@
 import {askWalks,timeRows,footSeconds} from './foot.mjs?v=2';
 import {latestPlan} from './arrive.mjs?v=1';
-import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=61';
+import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=62';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=61';
-import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=61';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=62';
+import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=62';
 import * as gcal from './calendar.mjs?v=31';
-import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=61';
-import * as area from './area.mjs?v=61';
+import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=62';
+import * as area from './area.mjs?v=62';
 import {findCities,loadWorld} from './world.mjs?v=20';
-import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=61';
+import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=62';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=61';
-import * as tp from './tp.mjs?v=61';
-import * as globe from './globe.mjs?v=61';
+import {createMap} from './map.mjs?v=62';
+import * as tp from './tp.mjs?v=62';
+import * as globe from './globe.mjs?v=62';
+import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
 import {usAddresses,startsWithNumber} from './usaddr.mjs?v=2';
-import {street} from './street.mjs?v=61';
-import * as bikes from './bikes.mjs?v=61';
-import {mixed,worthIt} from './mix.mjs?v=61';
+import {street} from './street.mjs?v=62';
+import * as bikes from './bikes.mjs?v=62';
+import {mixed,worthIt} from './mix.mjs?v=62';
 import * as rides from './ride.mjs?v=33';
-import {sensible} from './trips.mjs?v=61';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=61';
-import * as sf from './sf.mjs?v=61';
+import {sensible} from './trips.mjs?v=62';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=62';
+import * as sf from './sf.mjs?v=62';
 import * as bay from './bay.mjs?v=8';
 import * as la from './la.mjs?v=7';
-import * as vegas from './vegas.mjs?v=61';
+import * as vegas from './vegas.mjs?v=62';
 import * as ces from './ces.mjs?v=31';
 import * as cesData from './cesdata.mjs?v=35';
-import {cesGuide,mark} from './cesguide.mjs?v=61';
+import {cesGuide,mark} from './cesguide.mjs?v=62';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -452,7 +453,8 @@ function calendarHelp(){
 // Where a street address can be typed without its town.
 const usRegion=(c,near)=>{const state={sf:'CA',la:'CA',lv:'NV'}[c];return state?{state,near,inside:xy=>inside(xy,c)}:null;};
 async function placesIn(c,q,mid){
- const [us,found]=await Promise.all([usAddresses(q,c==='tp'||c==='tc',usRegion(c,mid)),phonePlaces(c,q,mid).catch(e=>e)]);
+ const doors=c==='tc'||taichung(q)?taichungDoors(q).catch(()=>[]):[];
+ const [us,found]=await Promise.all([Promise.resolve(doors).then(d=>d.length?d:usAddresses(q,c==='tp'||c==='tc',usRegion(c,mid))),phonePlaces(c,q,mid).catch(e=>e)]);
  if(found instanceof Error){if(us.length)return us;throw found;}
  if(!us.length)return found;
  return [...us,...(found||[]).filter(p=>!us.some(o=>meters(o.xy,p.xy)<200))];
@@ -496,7 +498,7 @@ function enterSearch(){
  input.oninput=()=>{const q=input.value.trim(),id=++job;clearTimeout(wait);if(q.length<2){start();return;}
   wait=setTimeout(async()=>{if(c==='w'){worldSearch(q,id);return;}const busy=setTimeout(()=>{if(id===job&&screen==='search')list.replaceChildren(note('Searching…'),skeleton());},350),mid=around(),far=side==='to'&&!saveAs,[stops,spots,towns,airports]=await Promise.all([cities[c].engine?cities[c].engine.findStops(trad(q)).catch(()=>[]):[],placesIn(c,q,mid).catch(()=>null),far?findCities(q).catch(()=>[]):[],findAirports(q,mid,x=>inside(x,c)).catch(()=>[])]);clearTimeout(busy);if(id!==job||screen!=='search')return;
    const rail=stops.filter(s=>s.kind==='rail'),bus=stops.filter(s=>s.kind==='bus');
-   const halls=c==='lv'&&ces.on(Date.now())?ces.findHalls(q).map(h=>({label:(h.booth?'Booth '+h.booth+', ':'')+h.name,sub:h.unsure?'This number fits two halls. Check your booth listing.':h.what,xy:h.xy,kind:'ces'})):[],show=c==='lv'&&ces.on(Date.now())&&q.length>1?[...cesData.companies(q).slice(0,3).map(x=>({label:x.name,sub:'CES · '+x.where,xy:x.xy,kind:'ces'})),...cesData.events(q,Date.now()).slice(0,2).map(e=>({label:e.name,sub:'CES · '+eventDay(e.at)+' '+clock(e.at)+' · '+e.where,xy:e.xy,kind:'ces'}))]:[],local=[...landmarks(q,c),...rail.filter(s=>s.score<=2),...(spots||[]).filter(p=>!halls.length||!/^(LVCC|The Venetian Expo)/.test(p.label)),...rail.filter(s=>s.score>2),...bus].filter(p=>inside(p.xy,c)),us=(spots||[]).filter(p=>p.us&&(inside(p.xy,c)||far&&!cameFromRoutes)),all=[...us,...arrange(q,[...halls,...show],[...airports.filter(p=>inside(p.xy,c)||far&&!cameFromRoutes&&p.match<=1.3),...local.filter(p=>!p.us)])];
+   const halls=c==='lv'&&ces.on(Date.now())?ces.findHalls(q).map(h=>({label:(h.booth?'Booth '+h.booth+', ':'')+h.name,sub:h.unsure?'This number fits two halls. Check your booth listing.':h.what,xy:h.xy,kind:'ces'})):[],show=c==='lv'&&ces.on(Date.now())&&q.length>1?[...cesData.companies(q).slice(0,3).map(x=>({label:x.name,sub:'CES · '+x.where,xy:x.xy,kind:'ces'})),...cesData.events(q,Date.now()).slice(0,2).map(e=>({label:e.name,sub:'CES · '+eventDay(e.at)+' '+clock(e.at)+' · '+e.where,xy:e.xy,kind:'ces'}))]:[],local=[...landmarks(q,c),...rail.filter(s=>s.score<=2),...(spots||[]).filter(p=>!halls.length||!/^(LVCC|The Venetian Expo)/.test(p.label)),...rail.filter(s=>s.score>2),...bus].filter(p=>inside(p.xy,c)),us=(spots||[]).filter(p=>(p.us||p.tc)&&(inside(p.xy,c)||far&&!cameFromRoutes)),all=[...us,...arrange(q,[...halls,...show],[...airports.filter(p=>inside(p.xy,c)||far&&!cameFromRoutes&&p.match<=1.3),...local.filter(p=>!p.us&&!p.tc)])];
    // "Din Tai Fung Xinyi": the ones in that part of town go first, unless something here carries the whole name.
    const carries=p=>!!p&&Math.min(nameMatch(p.label,q),nameMatch(p.english,q))<=.9,plain=all,first=all[0],live=()=>id===job&&screen==='search',quiet=us.length||halls.length||show.length||first?.waypoint||carries(first)&&!first.loose,
     asked=quiet?Promise.resolve(null):area.inHoods(q,mid,{look:(rest,xy)=>findPlaces(c,rest,xy,null),allow:xy=>inside(xy,c)}).then(h=>h&&!h.last&&carries(first)?null:h,()=>null);
@@ -509,7 +511,7 @@ function enterSearch(){
    const top=airportLeads(all[0],big)||us.length||halls.length||show.length||!!part;if(top)list.append(...big.map(cityRow));else list.prepend(...big.map(cityRow));const lines=list.querySelectorAll('.row'),spot=lines[(top?0:big.length)+2];if(spot)spot.after(...rest.map(cityRow));else list.append(...rest.map(cityRow));
    if(!all.length&&!away.length){const n=note(spots===null?'Search couldn’t load. Check your connection and try again.':startsWithNumber(q)&&c!=='tp'&&c!=='tc'?'No match yet. For a US address, add the city or ZIP code.':'No match in '+cities[c].name+'. Try part of the name, or look in another city.');n.classList.add('none');list.append(n);}
    if(!all.length&&!away.length&&far){const acts=el('div','acts none');for(const [k,x] of Object.entries(cities))if(k!==c&&k!=='w')acts.append(button('second',()=>{const event=pendingEvent;cityChosen=true;setCity(k);pendingEvent=event;openSearch('to');const box=$('search').querySelector('input');box.value=q;box.dispatchEvent(new Event('input'));},'Search '+x.name));list.append(acts);}
-   if(us.length)list.append(el('div','missing',note('Street addresses from the US Census Bureau.')));
+   if(us.length)list.append(el('div','missing',note(us[0].tc?'Door numbers from Taichung City open data.':'Street addresses from the US Census Bureau.')));
    if(far)list.append(el('div','missing',note('Going somewhere else? This sends what you typed to Transitous, a free worldwide trip planner.'),button('primary',()=>worldSearch(q,job),icon('world'),'Search worldwide'),link('Look near '+cities[c].name+' in Google Maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q+' '+cities[c].name))));
    else list.append(el('div','missing',note('Not the place you want? Find it in Google Maps, copy its address, then tap Paste address on the home screen.'),link('Search in Google Maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q+' '+cities[c].name))));
    };
