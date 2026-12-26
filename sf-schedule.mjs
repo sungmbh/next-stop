@@ -1,4 +1,7 @@
-import {liveTimes} from './live.mjs?v=1';
+import {liveTimes,SOON} from './live.mjs?v=2';
+// The lines the live feed is following right now.
+const followed=new WeakMap();
+function tracked(index,rt){let set=followed.get(rt);if(!set)followed.set(rt,set=new Set(Object.keys(rt).map(id=>index.patterns[index.tripIndex[id]?.[0]]?.[0])));return set;}
 const tz='America/Los_Angeles';const part=new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 const weekdays=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
 const parse=t=>Object.fromEntries(part.formatToParts(new Date(t*1000)).map(x=>[x.type,Number(x.value)]));
@@ -12,7 +15,9 @@ export function tripTimes(index,id,day,rt){
  const sched=(i,k)=>offset[i*2+k]===null?NaN:base+offset[i*2+k],updates=rt?.[id];
  if(updates===0)return null;
  const live=updates&&liveTimes(updates,pat[3].map(x=>x[0]),seq,sched);
- return {pat,seq,live:!!live,at:live?(i,k)=>live[i]?.[k]??NaN:sched};
+ // On a followed line, a run without a prediction that should be here soon isn't running.
+ const unlisted=!live&&rt&&tracked(index,rt).has(pat[0]),until=Date.now()/1000+SOON;
+ return {pat,seq,live:!!live,at:live?(i,k)=>live[i]?.[k]??NaN:unlisted?(i,k)=>sched(i,k)<until?NaN:sched(i,k):sched};
 }
 export function timetableFeed(index,now,rt){const entries=[], days=serviceDays(now);
  for(const [id,[p,service,seq,first,offset]] of Object.entries(index.tripIndex)){

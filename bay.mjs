@@ -1,9 +1,9 @@
 // Bay Area engine: live departures and trips for every operator from the worldwide planner, with the
 // timetables built into the app (Muni, BART, Caltrain) for the map, station lists and when that can't load.
-import * as globe from './globe.mjs?v=56';
-import * as sf from './sf.mjs?v=56';
+import * as globe from './globe.mjs?v=57';
+import * as sf from './sf.mjs?v=57';
 import {latestPlan} from './arrive.mjs?v=1';
-import {predictions} from './live.mjs?v=1';
+import {predictions} from './live.mjs?v=2';
 export const indexes=sf.indexes,findStops=sf.findStops,mapData=sf.mapData,board=sf.board,timetableEnds=sf.timetableEnds,traced=sf.traced;
 // Two questions, so that frequent city buses don't push trains and ferries off the list.
 export async function nearbyLines(xy){
