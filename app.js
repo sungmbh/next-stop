@@ -2,7 +2,7 @@ import {askWalks,timeRows,footSeconds} from './foot.mjs?v=72';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=79';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=80';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
@@ -10,7 +10,7 @@ import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=72';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=79';
+import {createMap} from './map.mjs?v=80';
 import * as tp from './tp.mjs?v=64';
 import * as globe from './globe.mjs?v=72';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -22,7 +22,7 @@ import {mixed,worthIt} from './mix.mjs?v=72';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=79';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=80';
 import * as sf from './sf.mjs?v=66';
 import * as bay from './bay.mjs?v=72';
 import {feedAt,feedStop} from './live.mjs?v=4';
@@ -59,7 +59,7 @@ const inside=(xy,c)=>{const b=cities[c].bounds;return xy?.length===2&&xy.every(N
 const meters=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180));
 // A saved-Home link stores the place on this device, then disappears from the address bar.
 let launch=null;const signedBack=gcal.finishSignIn(location.hash);
-const readLaunch=()=>{const p=new URLSearchParams(location.hash.slice(1)),go=p.get('go');if(go===null)return;const at=Date.parse(p.get('at')||'');launch={text:go,title:(p.get('title')||'').slice(0,80),at:Number.isFinite(at)&&Math.abs(at-Date.now())<864e5?at:null};};
+const readLaunch=()=>{const p=new URLSearchParams(location.hash.slice(1)),go=p.get('go'),key=p.get('do');if(key==='home'||key==='22nd'){launch={key};return;}if(go===null)return;const at=Date.parse(p.get('at')||'');launch={text:go,title:(p.get('title')||'').slice(0,80),at:Number.isFinite(at)&&Math.abs(at-Date.now())<864e5?at:null};};
 try{readLaunch();const h=new URLSearchParams(location.hash.slice(1)).get('home');if(h){const data=JSON.parse(atob(h));for(const c of ['tp','sf'])if(Array.isArray(data[c])&&inside(data[c],c))store.put('home.'+c,['Home','Saved on this device',...data[c]]);}}catch{}
 if(location.hash)history.replaceState(null,'',location.pathname+location.search);
 
@@ -614,7 +614,9 @@ function calendarHelp(){
  m.replaceChildren(el('div','bar',el('div','bar-text',el('strong','','Go to your next event')),x),...googleBlock(m),note('Phones don’t let a web app read their built-in calendar. These two ways work with any calendar app.'),
   el('h2','','Any phone'),note('Copy the address from your calendar event, then tap Paste address.'),button('second wide',()=>{m.close();pasteAddress();},icon('paste'),'Paste address'),
   el('h2','','iPhone: one-tap button'),el('ol','help',el('li','','Open the Shortcuts app, tap +, and add “Find Calendar Events”.'),el('li','','Add two filters: Start Date is today, and Is Not All Day. Sort by Start Date, oldest first, and limit it to 1. To only see what’s coming up, use “is in the next 30 minutes” instead of today, if your version offers it.'),el('li','','Add “Get Details of Calendar Events” and choose Location.'),el('li','','Add “URL Encode”.'),el('li','','Add “Open URLs”. Paste the link below, then put the encoded text right after it.'),el('li','','Name it Next event and add it to your Home Screen.')),
-  button('second wide',async()=>{try{await navigator.clipboard.writeText(url);toast('Link copied');}catch{toast(url);}},icon('paste'),'Copy the link'),note('The button opens the app in Safari, even if you’ve added Next Stop to your Home Screen. The address stays in the part of the link that isn’t sent to the website.'));
+  button('second wide',async()=>{try{await navigator.clipboard.writeText(url);toast('Link copied');}catch{toast(url);}},icon('paste'),'Copy the link'),note('The button opens the app in Safari, even if you’ve added Next Stop to your Home Screen. The address stays in the part of the link that isn’t sent to the website.'),
+  el('h2','','Home and 22nd St buttons'),note('Android and computers: press and hold, or right-click, the installed app icon.'),note('iPhone: in the Shortcuts app, tap +, add “Open URLs”, paste a link below, then add it to your Home Screen. It opens in Safari, so save Home there once.'),
+  el('div','acts',...[['home','Copy the Home link'],['22nd','Copy the 22nd St link']].map(([k,label])=>button('second',async()=>{const u=location.origin+'/#do='+k;try{await navigator.clipboard.writeText(u);toast('Link copied');}catch{toast(u);}},icon('paste'),label))));
  m.onclick=e=>{if(e.target===m)m.close();};m.showModal();
 }
 
@@ -1586,6 +1588,13 @@ async function checkVersion(){if(Date.now()-checked<60000)return;checked=Date.no
 function useNewer(){if(!newer||bringing||pausedTrip()||screen!=='home'||$('menu').open)return;sessionStorage.setItem('nextstop.updated',newer);location.reload();}
 history.replaceState({s:'home',d:0},'');setCity(city);loadCalendar(true);if(!launch){checkVersion();bringBack();}
 if(signedBack)toast({ok:'Google Calendar connected',denied:'Calendar access wasn’t allowed, so nothing changed',expired:'That sign-in timed out. Please try again.',failed:'Google sign-in didn’t work. Please try again.'}[signedBack]);
-function openLaunch(){if(!launch)return;launchedAt=Date.now();const l=launch;launch=null;goToText(l.text,{title:l.title,at:l.at});}
+// A home-screen shortcut: one tap to routes home, or to 22nd Street Caltrain (the public station, not anyone's address).
+function openShortcut(key){
+ if(key==='22nd'&&city!=='sf'){cityChosen=true;setCity('sf');}else if(screen!=='home'){history.pushState({s:'home',d:deep()+1},'');show('home');}
+ if($('menu').open)$('menu').close();
+ if(key==='22nd'){directions({label:'22nd Street Caltrain',sub:'San Francisco',xy:[37.75757,-122.39246]});return;}
+ const home=saved('home');if(home)directions(home);else{openSearch('to','home');toast('Set your home once');}
+}
+function openLaunch(){if(!launch)return;launchedAt=Date.now();const l=launch;launch=null;if(l.key){openShortcut(l.key);return;}goToText(l.text,{title:l.title,at:l.at});}
 addEventListener('hashchange',()=>{readLaunch();if(location.hash)history.replaceState({s:'home',d:0},'',location.pathname+location.search);openLaunch();});openLaunch();
 if(store.get('geo'))locate();else navigator.permissions?.query({name:'geolocation'}).then(p=>{if(p.state==='granted')locate();}).catch(()=>{});
