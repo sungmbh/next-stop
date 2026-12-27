@@ -390,13 +390,18 @@ function loadNotices(){
  fetch('/api/alerts',{cache:'no-store',signal:AbortSignal.timeout(12000)}).then(r=>r.ok?r.json():null).then(d=>{if(!Array.isArray(d?.list))return;notices=d.list;if(screen==='home'&&city==='sf'&&idle())drawHome();}).catch(()=>{});
 }
 function myNotices(){
- const saved=myStops(),names=new Set(),codes=new Set(saved.map(s=>feedStop(s.stopId)||s.stopId).filter(Boolean));
- for(const s of saved)for(const r of myTimes.get(city+s.name+s.xy.join())?.rows||[])names.add(r.name);
- for(const r of near?.rows||[])if(r.distance<(saved.length?150:300))names.add(r.name);
+ const saved=myStops(),names=new Set(),codes=new Set(),stations=new Set(),code=id=>id&&codes.add(feedStop(id)||id),station=x=>x&&stations.add(x.replace(/ (Caltrain)( Station)?$/,'').toLowerCase());
+ for(const s of saved){code(s.stopId);if(s.kind==='rail')station(s.name);for(const r of myTimes.get(city+s.name+s.xy.join())?.rows||[]){names.add(r.name);code(r.stopId);}}
+ for(const r of near?.rows||[])if(r.distance<(saved.length?150:300)){names.add(r.name);code(r.stopId);if(r.kind==='rail')station(r.stop);}
  const got=[],seen=new Set();
  for(const n of notices||[]){
-  const hit=n.who.filter(w=>w.a==='CT'||(w.r?names.has(w.r):w.s?codes.has(w.s):true));
-  if(!hit.length||seen.has(n.head))continue;seen.add(n.head);
+  // Pointers to a web page aren't news.
+  if(/^(visit|for [^.]*visit)\b/i.test(n.head)||seen.has(n.head))continue;
+  // A notice about one or two stops (moved, closed, lift broken) matters only if it's your stop.
+  const stops=new Set(n.who.map(w=>w.s).filter(Boolean)),local=stops.size&&stops.size<=3;
+  const here=local&&([...stops].some(x=>codes.has(x))||n.who.some(w=>w.a==='CT')&&[...stations].some(x=>n.head.toLowerCase().includes(x)));
+  const hit=n.who.filter(w=>local?here:w.a==='CT'||(w.r?names.has(w.r):w.s?codes.has(w.s):true));
+  if(!hit.length)continue;seen.add(n.head);
   const lines=[...new Set(hit.map(w=>w.a==='CT'?'Caltrain':w.r||'Muni'))];got.push({...n,lines:lines.slice(0,4).join(', '),own:hit.some(w=>w.a==='SF'&&w.r)});
  }
  return got.sort((a,b)=>b.own-a.own);
