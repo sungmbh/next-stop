@@ -1,36 +1,36 @@
-import {askWalks,timeRows,footSeconds} from './foot.mjs?v=5';
+import {askWalks,timeRows,footSeconds} from './foot.mjs?v=72';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=69';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=72';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
 import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
-import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=63';
+import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=72';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=69';
+import {createMap} from './map.mjs?v=72';
 import * as tp from './tp.mjs?v=64';
-import * as globe from './globe.mjs?v=66';
+import * as globe from './globe.mjs?v=72';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
-import * as tc from './tc.mjs?v=4';
+import * as tc from './tc.mjs?v=72';
 import {usAddresses,startsWithNumber} from './usaddr.mjs?v=2';
-import {street} from './street.mjs?v=66';
-import * as bikes from './bikes.mjs?v=63';
-import {mixed,worthIt} from './mix.mjs?v=66';
+import {street} from './street.mjs?v=72';
+import * as bikes from './bikes.mjs?v=72';
+import {mixed,worthIt} from './mix.mjs?v=72';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=69';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=72';
 import * as sf from './sf.mjs?v=66';
-import * as bay from './bay.mjs?v=11';
+import * as bay from './bay.mjs?v=72';
 import {feedAt} from './live.mjs?v=4';
-import * as la from './la.mjs?v=10';
-import * as vegas from './vegas.mjs?v=66';
+import * as la from './la.mjs?v=72';
+import * as vegas from './vegas.mjs?v=72';
 import * as ces from './ces.mjs?v=31';
 import * as apps from './ride-apps.mjs?v=3';
 import * as cesData from './cesdata.mjs?v=35';
-import {cesGuide,mark} from './cesguide.mjs?v=66';
+import {cesGuide,mark} from './cesguide.mjs?v=72';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -108,10 +108,10 @@ function turned(e){
 }
 // A walking direction from the phone if it gives one, otherwise from how far you've moved.
 function walked(p,xy){
- const now=Date.now(),c=p.coords;if(Number.isFinite(c.heading)&&c.speed>.6)course={at:now};
+ const now=Date.now(),c=p.coords;if(Number.isFinite(c.heading)&&c.speed>.6)course={at:now,deg:c.heading};
  if(course?.at===now){lastFix={xy,at:now};point(c.heading);return;}
  if(c.accuracy>30)return;if(!lastFix||now-lastFix.at>40000){lastFix={xy,at:now};return;}
- const m=meters(lastFix.xy,xy);if(m<Math.max(9,c.accuracy*.7))return;const h=Math.atan2((xy[1]-lastFix.xy[1])*Math.cos(xy[0]*Math.PI/180),xy[0]-lastFix.xy[0])*180/Math.PI;lastFix={xy,at:now};course={at:now};point((h+360)%360);
+ const m=meters(lastFix.xy,xy);if(m<Math.max(9,c.accuracy*.7))return;const h=Math.atan2((xy[1]-lastFix.xy[1])*Math.cos(xy[0]*Math.PI/180),xy[0]-lastFix.xy[0])*180/Math.PI;lastFix={xy,at:now};course={at:now,deg:(h+360)%360};point((h+360)%360);
 }
 function listenCompass(){removeEventListener(compassEvent,turned);addEventListener(compassEvent,turned);}
 // iPhones only allow the compass after a tap; Android doesn't ask.
@@ -151,7 +151,7 @@ function locate(){
   if(!home){me=null;geoState='outside';pauseFollow();map.setMe(null);settle();if(screen==='home')drawHome();return;}
   if(home!==city&&!cityChosen&&screen==='home'){me={xy,acc,at,city:home};geoState='on';setCity(home);followFix(here());settle();return;}
   const first=!me||me.city!==home;const moved=me&&me.city===home&&at-me.at>400&&at-me.at<30000?meters(me.xy,xy)/((at-me.at)/1000):0;me={xy,acc,at,city:home,speed:Number.isFinite(p.coords.speed)?p.coords.speed:acc<60?moved:0};geoState=mine(city)?'on':'elsewhere';
-  if(mine(city)){map.setMe(xy,acc);if(checkThere&&acc<60)alreadyThere(me);if(screen==='guide')moveGuide();if(screen==='trip')moveTrip();if(screen==='ride')moveRide();followFix(here());if(follow==='off'&&first&&screen==='home'&&!place)map.near(xy);if(first||!nearAt||meters(nearAt,xy)>120)loadNear();}
+  if(mine(city)){map.setMe(xy,acc);if(checkThere&&acc<60)alreadyThere(me);if(screen==='guide')moveGuide();if(screen==='trip')moveTrip();if(screen==='ride')moveRide();followFix(here());if(mini.pip)paintMini();if(follow==='off'&&first&&screen==='home'&&!place)map.near(xy);if(first||!nearAt||meters(nearAt,xy)>120)loadNear();}
   else if(follow!=='off'){pauseFollow(true);toast('Location is outside this map. Switch cities or use Worldwide.');}
   settle();if(first&&screen==='home')drawHome();
  },e=>{if(e.code===1){geoState='denied';store.put('geo',false);if(follow!=='off'){pauseFollow(true);toast(geoMessage());}stopWatch();}else if(!me)geoState='off';if(!me){settle();if(screen==='home')drawHome();}},{enableHighAccuracy:true,maximumAge:15000,timeout:12000});
@@ -678,7 +678,7 @@ async function walkLine(c,x,online){
  if(w||!online||x.taxi||m<40||m>4000||x.on?.kind==='rail'&&x.off?.kind==='rail')return w;
  return once('online'+key,async()=>(await street('WALK',a,b,walkable(a)))?.way||null);
 }
-async function streetWalks(t){const c=city,s=shape(t),k=signature(t);await Promise.all([...s.filter(x=>x.leg).map(async x=>{x.points=await (x.leg.way.ids?sf:tp).traced(x.leg).catch(()=>null)||x.points;}),...s.filter(x=>x.walk&&!x.way).map(async x=>{const w=await walkLine(c,x,screen==='trip'||t.walkOnly);if(w){x.points=w.points;x.streets=w.streets;x.way=w;}})]);if(c!==city||previewed!==k||!['routes','trip'].includes(screen))return;map.setRoute(s);if(screen==='trip'&&trip&&signature(trip)===k){trip.drawn=s;drawTrip();}}
+async function streetWalks(t){const c=city,s=shape(t),k=signature(t);await Promise.all([...s.filter(x=>x.leg).map(async x=>{x.points=await (x.leg.way.ids?sf:tp).traced(x.leg).catch(()=>null)||x.points;}),...s.filter(x=>x.walk&&(!x.way||x.way.online)).map(async x=>{const w=await walkLine(c,x,!x.way&&(screen==='trip'||t.walkOnly));if(w){x.points=w.points;x.streets=w.streets;x.way=w;}})]);if(c!==city||previewed!==k||!['routes','trip'].includes(screen))return;map.setRoute(s);if(screen==='trip'&&trip&&signature(trip)===k){trip.drawn=s;drawTrip();}}
 function preview(t){previewed=t?signature(t):'';if(t)streetWalks(t);if(!t){map.setRoute(null);return;}const s=t.drawn||shape(t);map.setRoute(s);if(follow==='off')map.fit(s.flatMap(x=>x.points));}
 const onTime=t=>{const at=to.event?.at;if(!at)return null;const m=Math.floor((at-t.arrive)/60000);return el('span',m<0?'tardy':'early',m<0?mins(-m)+' late':m<1?'Just on time':mins(m)+' early');};
 // The moment a clock time happens on a day in this city.
@@ -1048,12 +1048,40 @@ function connCard(x,later){
 const mini={video:null,canvas:null,pip:false,notify:false,timer:null,info:null,posted:'',reg:null};
 const watching=()=>mini.pip||mini.notify;
 function watchInfo(title,sub,x){mini.info={title,sub,x};if(!mini.notify&&store.get('notify')&&globalThis.Notification?.permission==='granted')turnNotify();paintMini();postStatus();}
-function paintMini(){
- const c=mini.canvas,i=mini.info;if(!c||!i)return;const g=c.getContext('2d'),x=i.x,dark=x?.level==='tight',ink=dark?'#2e2100':'#fff';
- g.fillStyle=x?.level==='miss'?'#b3401f':dark?'#ffd666':'#07533f';g.fillRect(0,0,640,360);g.fillStyle=ink;g.textBaseline='middle';
- const line=(text,y,size,bold)=>{if(!text)return;const t=tr(text);let n=size;do{g.font=(bold?'700 ':'400 ')+n+'px system-ui,sans-serif';n-=2;}while(g.measureText(t).width>604&&n>18);g.fillText(t,18,y,604);};
- line(i.title,52,44,true);line(i.sub,108,32);line(x?.short,192,60,true);line(x?x.margin||x.fallback:'',264,40);line('Updated '+clock(Date.now()),328,26);
+// The mini window has its own copy of the street map, kept off screen and redrawn by hand:
+// animation frames stop while the app is out of sight.
+function miniScene(){
+ if(!mini.map){const c=document.createElement('canvas');c.className='mini-map';c.setAttribute('aria-hidden','true');document.body.append(c);mini.sheet=c;mini.map=createMap(c,{});mini.map.setPad({top:58,bottom:0,left:0,right:0});mini.city=null;}
+ const m=mini.map,h=here();if(mini.city!==city){mini.city=city;m.setCity(city,h?h.xy:cities[city].start);}
+ let spot=h&&Date.now()-h.at<30000?h.xy:null,gps=!!spot,route=[],zoom=.6,center=null,pin=null;
+ if(screen==='ride'&&ride?.track){
+  const r=ride,t=r.track,l=r.leg,b=r.at,stops=l.stops,last=stops.length-1;zoom=railish(l)?.42:.6;
+  if(r.on){
+   if(!(r.gps&&gps)){spot=rides.pointAt(t,r.done);gps=false;}
+   const cut=t.cum.findIndex(c=>c>r.done),i=cut<0?t.points.length:cut,p=rides.pointAt(t,r.done),marks=[];
+   if(b.next<last)marks.push({name:stops[b.next].name,xy:stops[b.next].xy,sub:'Next stop'});marks.push({name:stops[last].name,xy:stops[last].xy,sub:'Get off here',last:true});
+   route=[...(i>0?[{color:'#a9b8b0',points:[...t.points.slice(0,i),p]}]:[]),{color:l.color,points:i<t.points.length?[p,...t.points.slice(i)]:[p,p],dots:stops.slice(b.next).map(s=>s.xy),marks}];
+  }else{
+   route=[{color:l.color,points:t.points,dots:stops.map(s=>s.xy),marks:[{name:l.from.name,xy:l.from.xy,sub:'',last:true}]}];
+   // Waiting: keep both you and your stop in view.
+   if(spot){const far=meters(spot,l.from.xy);if(far<3000){center=[(spot[0]+l.from.xy[0])/2,(spot[1]+l.from.xy[1])/2];zoom=Math.min(.9,100/Math.max(1,far/1.11));}}else spot=l.from.xy;
+  }
+ }else if(screen==='guide'&&guide){
+  const points=guide.way?.points||guide.seg.points;route=[{walk:true,points}];pin=guide.end;zoom=zoomFor(guide)*.8;if(!spot)spot=points[0];
+ }
+ m.setRoute(route.length?route:null);m.setPin(pin);m.setMe(spot,20);const at=center||spot;if(at)m.moveTo(at,zoom,false);m.redraw();
+ return gps;
 }
+function paintMini(){
+ const c=mini.canvas,i=mini.info;if(!c||!i)return;const g=c.getContext('2d'),x=i.x,dark=x?.level==='tight';
+ let gps=false,drawn=false;try{gps=miniScene();if(mini.sheet.width){g.drawImage(mini.sheet,0,0,640,480);drawn=true;}}catch{}
+ if(!drawn){g.fillStyle='#eef1ec';g.fillRect(0,0,640,480);}
+ g.fillStyle=x?.level==='miss'?'#b3401f':dark?'#ffd666':'#07533f';g.fillRect(0,0,640,116);g.fillStyle=dark?'#2e2100':'#fff';g.textBaseline='middle';
+ const line=(text,y,size,bold)=>{if(!text)return;let n=size;do{g.font=(bold?'700 ':'400 ')+n+'px system-ui,sans-serif';n-=2;}while(g.measureText(text).width>612&&n>20);g.fillText(text,14,y,612);};
+ line(tr(i.title),36,42,true);line(x?[x.short,x.margin||x.fallback].filter(Boolean).map(t=>tr(t)).join(' · '):tr(i.sub),86,32);
+ const stamp=clock(Date.now())+(gps?' · GPS':' · ≈');g.font='700 22px system-ui,sans-serif';const w=g.measureText(stamp).width;g.fillStyle='#ffffffe0';g.fillRect(8,442,w+16,30);g.fillStyle='#0b2e25';g.fillText(stamp,16,458);
+}
+function dropMini(){mini.video=null;mini.canvas=null;mini.sheet?.remove();mini.sheet=null;mini.map=null;}
 function notice(title,body,more){if(!mini.notify||!mini.reg)return;mini.reg.showNotification(tr(title),{body:body?tr(body):'',icon:'/next-stop-192.png',...more}).catch(()=>{});}
 function postStatus(){
  const i=mini.info;if(!mini.notify||!i||document.visibilityState==='visible')return;const x=i.x,title=x?x.short:i.title,body=x?x.margin||x.fallback:i.sub,key=title+'|'+body;
@@ -1070,17 +1098,17 @@ function watchTick(){
 function keepWatch(){if(!mini.timer)mini.timer=setInterval(watchTick,2000);}
 function endWatch(){
  clearInterval(mini.timer);mini.timer=null;mini.notify=false;clearStatus();
- if(mini.video){if(document.pictureInPictureElement===mini.video)document.exitPictureInPicture().catch(()=>{});mini.video.remove();mini.video=null;mini.canvas=null;}mini.pip=false;
+ if(mini.video){if(document.pictureInPictureElement===mini.video)document.exitPictureInPicture().catch(()=>{});mini.video.remove();}dropMini();mini.pip=false;
 }
 const redrawWatch=()=>{if(screen==='ride'&&ride){ride.state='';drawRide();}else if(screen==='guide'&&guide)drawGuide();};
 async function openMini(){
  try{
-  const c=document.createElement('canvas');c.width=640;c.height=360;const v=document.createElement('video');v.muted=true;v.playsInline=true;v.className='mini-video';
+  const c=document.createElement('canvas');c.width=640;c.height=480;const v=document.createElement('video');v.muted=true;v.playsInline=true;v.className='mini-video';
   mini.canvas=c;mini.video=v;c.getContext('2d');v.srcObject=c.captureStream();document.body.append(v);paintMini();const nudge=setInterval(paintMini,200);
   try{await v.play();await v.requestPictureInPicture();}finally{clearInterval(nudge);}
-  mini.pip=true;keepWatch();v.addEventListener('leavepictureinpicture',()=>{mini.pip=false;v.remove();if(mini.video===v){mini.video=null;mini.canvas=null;}redrawWatch();});
+  mini.pip=true;keepWatch();v.addEventListener('leavepictureinpicture',()=>{mini.pip=false;v.remove();if(mini.video===v)dropMini();redrawWatch();});
   toast('Mini window is open. Now switch to another app.');redrawWatch();
- }catch{mini.video?.remove();mini.video=null;mini.canvas=null;toast('This phone didn’t open a mini window.');}
+ }catch{mini.video?.remove();dropMini();toast('This phone didn’t open a mini window.');}
 }
 async function turnNotify(){
  if(mini.turning)return;mini.turning=true;
@@ -1202,20 +1230,43 @@ function enterGuide(){
  if(voiceOn())say(doing[g.mode||'walk']+' to '+(g.kind==='place'?'':'the '+(g.kind==='rail'?'station, ':'stop, '))+g.name+'.',true);
  keepAwake(g);
  if(g.kind!=='place'&&!net())signAt(city,g.on?.from.xy||g.end,g.kind==='rail').then(t=>{if(guide===g&&t){g.sign=t;drawGuide();}});
- setSnap('half',true);drawGuide();fitGuide();if(!g.way)findWay();else moveGuide();
+ setSnap('half',true);drawGuide();fitGuide();if(!g.way)findWay();else{moveGuide();if(g.way.online)ownWay(g);}
  timer=setInterval(()=>{if(!idle())return;if(trip&&!trip.bike&&!trip.rode&&g.n>=0&&Date.now()-(result?.fetched||0)>fresh()&&planState!=='loading')runPlan();else{if(g.follow&&here()&&!panning()&&follow==='off')map.moveTo(here().xy,zoomFor(g));if(g.station&&bikes.isOld([g.station]))bikes.refresh([g.station]).catch(()=>{});drawGuide();}},10000);
 }
 const fitGuide=()=>{if(follow==='off')map.fit(guide.way?.points||[guide.start,guide.end],1.6);};
+// An online walk is replaced by one worked out on this phone, which names every street and knows the crossings.
+async function ownWay(g){
+ if(g.mode&&g.mode!=='walk')return;const was=g.way,w=await realWalk(city,{points:[g.start,g.end],on:g.on,off:g.off}).catch(()=>null);
+ if(!w||guide!==g||g.way!==was)return;g.way=w;g.toldWay=null;g.at=g.last=null;moveGuide();if(!g.follow)fitGuide();
+}
+// After a new route: is the way it starts behind you?
+function behind(w){
+ if(course?.deg==null||Date.now()-course.at>10000)return false;const a=w.points[0],b=w.points.find(p=>meters(a,p)>=12)||w.points.at(-1);
+ const to=Math.atan2((b[1]-a[1])*Math.cos(a[0]*Math.PI/180),b[0]-a[0])*180/Math.PI;return Math.abs((to-course.deg+540)%360-180)>135;
+}
 async function findWay(a){
  const g=guide,x={points:[a||g.start,g.on?g.on.from.xy:g.end],on:g.on||(g.kind==='rail'&&city!=='sf'?{kind:'rail',name:'',from:{name:'station'}}:null),off:a?null:g.off};if(g.finding)return;g.finding=true;const foot=!g.mode||g.mode==='walk';let w=foot?await realWalk(city,x).catch(()=>null):null;
  // Rides, drives and walks outside the app's own maps are looked up online, a limited number of times.
  if(!w&&guide===g&&meters(x.points[0],x.points.at(-1))>30&&(g.asks=(g.asks||0)+1)<=15){const r=await street({walk:'WALK',bike:'BIKE',car:'CAR'}[g.mode||'walk'],x.points[0],x.points.at(-1),walkable(x.points[0])).catch(()=>null);w=r?.way||null;}
  g.finding=false;if(guide!==g)return;
- if(w){g.way=w;g.at=null;if(!g.follow)fitGuide();}g.tried=true;moveGuide();
+ if(w){g.back=!!a&&foot&&behind(w);if(g.back&&w.steps[0]){const name=w.steps[0].text.match(/ along (.+)$/)?.[1];w={...w,steps:[{...w.steps[0],text:name?'Turn around onto '+name:'Turn around'},...w.steps.slice(1)]};}g.way=w;g.at=g.last=null;g.lost=false;g.strays=0;g.joined=!!a;if(!g.follow)fitGuide();}g.tried=true;moveGuide();
 }
 function moveGuide(){
  const g=guide;if(!g)return;const h=here();g.at=null;
- if(h&&g.way){const p=progress(g.way,h.xy);if(p.off<Math.max(45,Math.min(90,h.acc)))g.at=p;else if((g.fromHere||g.used)&&h.acc<70&&(meters(h.xy,g.end)<4000||g.mode==='car'||g.mode==='bike')&&Date.now()-(g.asked||0)>(g.mode==='car'||g.mode==='bike'?20000:12000)){g.asked=Date.now();findWay(h.xy);}
+ if(h&&g.way){const p=progress(g.way,h.xy),foot=!g.mode||g.mode==='walk';
+  // On foot a parallel street can be 50 m away, so the allowance is tighter than in a car.
+  if(p.off<(foot?Math.max(30,Math.min(55,h.acc*1.5)):Math.max(45,Math.min(90,h.acc)))){g.at=g.last=p;g.joined=true;g.strays=0;g.lost=false;}
+  else if(h.acc<(foot?60:70)&&!(foot&&h.speed>4)){
+   if(h.at!==g.strayAt){g.strayAt=h.at;g.strays=(g.strays||0)+1;if(g.strays===1)g.strayFrom=Date.now();}
+   // Every walk is watched, also the one after a train. A walk you're only looking at from far away is left alone.
+   // Two readings at least five seconds apart, so one jump of the GPS doesn't count.
+   if(g.strays>=2&&Date.now()-g.strayFrom>=5000&&(g.joined||g.fromHere||foot&&p.off<500)){
+    // Starting somewhere else than planned, such as another door of the station, just gets a new route.
+    if(!g.lost){g.asked=0;if(g.joined){g.lost=true;navigator.vibrate?.([300,120,300]);if(voiceOn())say('You’re off the route. Finding a new way.',true);}}
+    g.away=p.off;
+    if((meters(h.xy,g.end)<4000||!foot)&&Date.now()-(g.asked||0)>(foot?12000:20000)&&!g.finding){g.asked=Date.now();findWay(h.xy);}
+   }
+  }
   // A moment to see the whole way first, then the map stays with you.
   g.first||={xy:h.xy,at:Date.now()};if(!g.follow&&(meters(h.xy,g.first.xy)>12||Date.now()-g.first.at>6000)&&(g.at||meters(h.xy,g.end)<600))g.follow=true;
   if(g.follow&&!panning()&&follow==='off')map.moveTo(h.xy,zoomFor(g));}
@@ -1231,10 +1282,12 @@ function speakGuide(){
 const metric=m=>m<1000?Math.max(5,Math.round(m/(m<100?5:10))*(m<100?5:10))+' m':(m/1000).toFixed(1)+' km';
 function drawGuide(){
  const g=guide;if(!g)return;if(g.n>=0&&trip?.legs[g.n]&&!g.station)g.on=trip.legs[g.n];
- const w=g.way,p=g.at,what=g.kind==='rail'?'station':g.kind==='bus'?'stop':'destination',exit=w?.into,left=p?p.left:w?.meters??meters(g.start,g.end)*1.24,here_=p&&p.left<(g.mode==='car'?35:g.mode==='bike'?28:22),k=p?p.step:0;
+ const w=g.way,p=g.at||(g.joined&&!g.lost?g.last:null),what=g.kind==='rail'?'station':g.kind==='bus'?'stop':'destination',exit=w?.into,left=p?p.left:w?.meters??meters(g.start,g.end)*1.24,here_=p&&p.left<(g.mode==='car'?35:g.mode==='bike'?28:22),k=p?p.step:0;
  const goal=exit?(exit.number?'Exit '+exit.number:exit.name||'the station entrance'):g.name;
  const side=w?.side?' on your '+w.side:'';let ico,big,small;
  if(here_){ico='flag';big=exit?'Go in at '+goal:'You’re at '+(g.kind==='place'?g.name:'the '+what);small=exit?'Follow signs for the '+(g.on?.name||'platform'):g.on?'Look for the sign: '+(g.sign||g.name):'';}
+ else if(g.lost){ico='swap';big='You’re off the route';small=g.finding?'Finding a new way…':'Head back to the blue line, '+metric(g.away)+' away';}
+ else if(g.back&&p&&p.done<12){ico='swap';big='Turn around';small='';}
  else if(!w){ico='ahead';big=g.tried?'Head toward the '+(g.kind==='place'?'red pin':'marked '+what):'Working out the walk…';small=g.tried?'Street details are missing here, so there are no turn-by-turn steps.':'';}
  else if(p){const next=w.steps[k+1],d=(w.steps[k]?.to??w.cum.at(-1))-p.done;ico=next?next.icon:'flag';big=next?next.text:(exit?goal:g.name)+(side?side:' ahead');small='In '+metric(next?d:p.left);if(d<12&&next)small='Now';}
  else{const s=w.steps[0];ico=s?.icon||'ahead';big=(g.off&&w.out?.number?'Leave by Exit '+w.out.number+', then '+(s?s.text[0].toLowerCase()+s.text.slice(1):'walk'):s?.text)||'Walk to '+goal;small=s?'For '+metric(s.meters):'';}
