@@ -1,0 +1,25 @@
+// Well-known places (universities, airports, stadiums, museums, parks, malls, hospitals and so on) with the position
+// OpenStreetMap gives them, kept only where Wikidata knows the place too. The bulk business listings are anyone's pins,
+// so for these places this list decides where they are. Built from OpenStreetMap (ODbL) and Wikidata (CC0).
+const cache=new Map();
+export const fold=s=>String(s??'').normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/臺/g,'台').replace(/['’.]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const kinds={university:'University',college:'College',aerodrome:'Airport',place_of_worship:'Place of worship',arts_centre:'Arts centre',townhall:'City hall',ferry_terminal:'Ferry terminal',conference_centre:'Convention center',exhibition_centre:'Convention center',events_venue:'Event venue',theme_park:'Theme park',department_store:'Department store',train_station:'Station',retail:'Shopping area'};
+export const openMarks=rows=>rows.map(([label,also,lat,lon,type,fame])=>({label,names:[label,...also].map(fold).filter(Boolean),xy:[lat,lon],type:kinds[type]||(type?type[0].toUpperCase()+type.slice(1).replace(/_/g,' '):''),fame}));
+export function loadMarks(city){
+ if(!cache.has(city))cache.set(city,fetch(`/poi-marks-${city}.bin?v=1`).then(r=>{if(!r.ok||!r.body)throw Error();return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(openMarks).catch(()=>{cache.delete(city);return [];}));
+ return cache.get(city);
+}
+// 0: that is its name. 1: its name starts that way, or holds every word typed.
+export function matchMarks(marks,text){
+ const q=fold(text),words=q.split(' '),han=/\p{Script=Han}/u.test(q);if(q.length<(han?2:3))return [];
+ const out=[];for(const m of marks){let score=9;for(const n of m.names){if(n===q){score=0;break;}if(score>1&&q.length>3&&(n.startsWith(q)||words.every(w=>(' '+n).includes(' '+w))||han&&n.includes(q)))score=1;}if(score<9)out.push({...m,score});}
+ return out.sort((a,b)=>a.score-b.score||b.fame-a.fame).slice(0,6);
+}
+// A listing that carries a well-known place's name, or the name and a town, but sits somewhere else is a wrong pin.
+const big=/universit|college|airport|stadium|museum|zoo|aquarium|shopping (mall|center)|^education$/i;
+export const bigType=type=>big.test(type||'');
+export function judge(marks,label,xy,type,apart){
+ if(!bigType(type))return 'ok';const names=[fold(label),fold(String(label).split(',')[0])],same=marks.filter(m=>m.names.some(n=>names.includes(n)));
+ if(same.length)return same.some(m=>apart(m.xy,xy)<=2500)?'ok':'wrong';
+ return 'unchecked';
+}
