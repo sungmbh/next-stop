@@ -121,8 +121,31 @@ async function drive(request,env){
  if(!r.ok)return no(502);const s=(await r.json()).routes?.[0]?.summary;if(!s)return no(502);
  return new Response(JSON.stringify({seconds:s.travelTimeInSeconds,meters:s.lengthInMeters}),{headers:{'content-type':'application/json','cache-control':'no-store'}});
 }
+// Pictures for the CES planner. The app only loads images from its own address, so the event page's own picture and a
+// company's site icon are passed through here. Only these sign-up sites and picture hosts are ever asked.
+const PAGE_HOSTS=/^(www\.)?(luma\.com|lu\.ma|eventbrite\.com|partiful\.com)$/,ART_HOSTS=/(^|\.)(lumacdn\.com|luma\.com|eventbrite\.com|evbuc\.com|partiful\.com|partifulusercontent\.com)$/;
+const gone=()=>new Response('',{status:404,headers:{'cache-control':'public, max-age=3600'}});
+async function picture(url){
+ const r=await fetch(url,{headers:{'user-agent':'Mozilla/5.0 (Next Stop)',accept:'image/*'},signal:AbortSignal.timeout(8000)}),type=r.headers.get('content-type')||'';
+ if(!r.ok||!/^image\/(png|jpe?g|webp|gif|avif|x-icon|vnd\.microsoft\.icon)/.test(type))return gone();
+ const body=await r.arrayBuffer();if(body.byteLength>4e6)return gone();
+ return new Response(body,{headers:{'content-type':type,'cache-control':'public, max-age=86400','x-content-type-options':'nosniff'}});
+}
+async function art(request){
+ const u=new URL(new URL(request.url).searchParams.get('u')||'');if(u.protocol!=='https:'||!PAGE_HOSTS.test(u.hostname))return gone();
+ const r=await fetch(u.origin+u.pathname,{headers:{'user-agent':'Mozilla/5.0 (Next Stop)',accept:'text/html'},signal:AbortSignal.timeout(8000)});
+ if(!r.ok||!PAGE_HOSTS.test(new URL(r.url||u).hostname))return gone();
+ const tag=(await r.text()).match(/<meta[^>]+property="og:image"[^>]*>/i)?.[0],src=tag?.match(/content="([^"]+)"/)?.[1]?.replace(/&amp;/g,'&');if(!src)return gone();
+ const img=new URL(src);return img.protocol==='https:'&&ART_HOSTS.test(img.hostname)?picture(img.href):gone();
+}
+async function logo(request){
+ const d=new URL(request.url).searchParams.get('d')||'';if(!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(d)||d.length>80)return gone();
+ return picture('https://www.google.com/s2/favicons?sz=128&domain='+d);
+}
 export default {async fetch(request,env,ctx){
  const path=new URL(request.url).pathname;
+ if(path==='/api/art')try{return await art(request);}catch{return gone();}
+ if(path==='/api/logo')try{return await logo(request);}catch{return gone();}
  if(path==='/api/geo')try{return await addresses(request);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}
  if(path==='/api/tc'){if(!env.TDX_ID||!env.TDX_SECRET)return new Response('',{status:503});try{return await taichungLive(env,ctx);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}}
  if(path==='/api/drive')try{return await drive(request,env);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}

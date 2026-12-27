@@ -4,15 +4,15 @@ import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=91';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=92';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
-import * as gcal from './calendar.mjs?v=91';
+import * as gcal from './calendar.mjs?v=92';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
 import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=86';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=91';
+import {createMap} from './map.mjs?v=92';
 import * as tp from './tp.mjs?v=82';
 import * as globe from './globe.mjs?v=86';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -24,7 +24,7 @@ import {mixed,worthIt} from './mix.mjs?v=86';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=91';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=92';
 import * as sf from './sf.mjs?v=82';
 import * as bay from './bay.mjs?v=86';
 import {feedAt,feedStop} from './live.mjs?v=4';
@@ -33,7 +33,9 @@ import * as vegas from './vegas.mjs?v=86';
 import * as ces from './ces.mjs?v=31';
 import * as apps from './ride-apps.mjs?v=3';
 import * as cesData from './cesdata.mjs?v=91';
-import {cesGuide,mark} from './cesguide.mjs?v=91';
+import {syncCes,fixed} from './cessync.mjs?v=92';
+import {dayPlanner,redrawPlanner} from './cesmap.mjs?v=92';
+import {cesGuide,mark} from './cesguide.mjs?v=92';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -61,7 +63,7 @@ const inside=(xy,c)=>{const b=cities[c].bounds;return xy?.length===2&&xy.every(N
 const meters=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180));
 // A saved-Home link stores the place on this device, then disappears from the address bar.
 let launch=null;const signedBack=gcal.finishSignIn(location.hash);
-const readLaunch=()=>{const p=new URLSearchParams(location.hash.slice(1)),go=p.get('go'),key=p.get('do');if(key==='home'||key==='22nd'){launch={key};return;}if(go===null)return;const at=Date.parse(p.get('at')||'');launch={text:go,title:(p.get('title')||'').slice(0,80),at:Number.isFinite(at)&&Math.abs(at-Date.now())<864e5?at:null};};
+const readLaunch=()=>{const p=new URLSearchParams(location.hash.slice(1)),go=p.get('go'),key=p.get('do');if(key==='home'||key==='22nd'||key==='ces'){launch={key};return;}if(go===null)return;const at=Date.parse(p.get('at')||'');launch={text:go,title:(p.get('title')||'').slice(0,80),at:Number.isFinite(at)&&Math.abs(at-Date.now())<864e5?at:null};};
 try{readLaunch();const h=new URLSearchParams(location.hash.slice(1)).get('home');if(h){const data=JSON.parse(atob(h));for(const c of ['tp','sf'])if(Array.isArray(data[c])&&inside(data[c],c))store.put('home.'+c,['Home','Saved on this device',...data[c]]);}}catch{}
 if(location.hash)history.replaceState(null,'',location.pathname+location.search);
 
@@ -351,7 +353,7 @@ function drawHome(){
  }
  const guide=city==='lv'&&ces.on(Date.now())?button('event tap ces',openCes,icon('ces'),el('span','row-text',el('strong','','CES® 2027 guide'),el('small','','Companies, events, shuttles')),el('span','event-go','Open')):null;
  const out=eventVerdict();
- fill(...[out,homeButton(),rainLine(),alertsBlock(),resumeCard(),myStopsBlock(),aimedAt?.cal?null:eventCard(),aimedAt?.day?null:cesNext(),guide].filter(Boolean),quick,list);
+ fill(...[out,plannerCard(),homeButton(),rainLine(),alertsBlock(),resumeCard(),myStopsBlock(),aimedAt?.cal?null:eventCard(),aimedAt?.day?null:cesNext(),guide].filter(Boolean),quick,list);
 }
 // ---------- leave now? ----------
 // The first thing you see: should you set off? Green: there's time. Amber: go now. Red: this one is slipping away.
@@ -371,7 +373,7 @@ function nextOut(){
  const now=Date.now(),e=events?gcal.upNext(events)[0]:null;
  if(e?.where&&e.at>now-10*60000){const p=eventSpot(e.where);return p?{title:e.title,at:e.at,xy:p.xy,cal:e,open:()=>goToText(e.where,{title:e.title,at:e.at})}:null;}
  if(city!=='lv'||!ces.on(now))return null;const x=(store.get('ces.day')||[]).filter(x=>x.at>now-10*60000&&x.at<now+6*36e5).sort((a,b)=>a.at-b.at)[0];
- return x?{title:x.title,at:x.at,xy:x.xy,day:x,open:()=>directions({label:x.title,sub:x.sub,xy:x.xy})}:null;
+ return x?{title:x.title,at:x.at,xy:x.xy,day:x,open:()=>directions({label:x.title,sub:x.sub,xy:x.xy,event:{title:x.title,at:x.at}})}:null;
 }
 let homeAsk=null,aimedAt=null;
 async function planEvent(t){
@@ -522,7 +524,7 @@ function cesNext(){
  const at=here()?.xy,key=at?[x.id,at[0].toFixed(3),at[1].toFixed(3),Math.floor(now/120000)].join():'';
  if(key&&key!==hopFor){hopFor=key;vegas.quick(at,x.xy,Math.max(now,x.at-40*60000)).then(h=>{if(hopFor!==key)return;hop={id:x.id,min:h.min};if(screen==='home')drawHome();}).catch(()=>{});}
  const leave=at&&hop?.id===x.id?x.at-(hop.min+5)*60000:0,tell=!leave?x.sub:leave>now?'Leave by '+clock(leave)+' · about '+hop.min+' min':'Leave now · about '+hop.min+' min';
- return button('event tap ces',()=>directions({label:x.title,sub:x.sub,xy:x.xy}),icon('clock'),el('span','row-text',el('strong','',clock(x.at)+' '+x.title),el('small','',tell)),el('span','event-go','Go'));
+ return button('event tap ces',()=>directions({label:x.title,sub:x.sub,xy:x.xy,event:{title:x.title,at:x.at}}),icon('clock'),el('span','row-text',el('strong','',clock(x.at)+' '+x.title),el('small','',tell)),el('span','event-go','Go'));
 }
 const lineTime=r=>{const [first,...later]=r.times;return r.every?el('span','dep-time',el('strong','','Every '+r.every+' min'),el('small','','until '+clock(r.until))):el('span','dep-time'+(r.live?' is-live':''),el('strong','',until(first)),later.length&&minutesTo(later[0])<=90?el('small','','then '+later.slice(0,2).map(t=>Math.max(1,minutesTo(t))).join(', ')):r.live?liveTag():null);};
 const stopOf=r=>({name:r.stop,xy:r.xy,stopId:r.stopId,kind:r.kind});
@@ -755,7 +757,7 @@ function choose(p){
  go('routes',true);
 }
 let cameFromRoutes=false;
-function directions(p){paused=null;how='transit';remember(p);to=p;from=null;when=null;result=null;if(!cities[city].engine){place={...p,name:p.label};go('place');}else go('routes');}
+function directions(p){paused=null;how='transit';remember(p);to=p;from=null;when=null;arriveBy=false;result=null;if(p.event?.at-3e5>Date.now()){when=p.event.at-3e5;arriveBy=true;}if(!cities[city].engine){place={...p,name:p.label};go('place');}else go('routes');}
 function editEnd(which){cameFromRoutes=true;openSearch(which);}
 function enterPick(){
  map.setRoute(null);map.setPath(null);map.setFocus([]);map.setPin(null);const what=saveAs?slotName(saveAs):side==='from'?'starting point':'destination';
@@ -920,7 +922,7 @@ function drawRoutes(){
  if(how!=='transit'){drawDirect();return;}
  const out=[wayTabs()],chips=el('div','quick prefs');chips.append(button('chip',pickTime,icon('clock'),when?(by()?'Arrive by ':'Leave ')+stamp(when):'Leave now'));chips.setAttribute('role','group');chips.setAttribute('aria-label','Sort routes');
  for(const [k,name] of [['best','Best'],['fast','Fastest'],['walk','Less walking'],['stops','Fewer stops']]){const b=button('chip',()=>{pref=k;const got=result;if(k==='walk'&&fromService(got)&&!got.walked)shortFor(got).then(()=>showShort(got));drawRoutes();preview(ranked()[0]);},name);b.setAttribute('aria-pressed',String(pref===k));chips.append(b);}
- chips.append(el('span','gap'));if(to.event)out.push(el('div','event',icon('calendar'),el('span','clip',(to.event.title||'Calendar event')+(to.event.at?' at '+clock(to.event.at):''))));for(const [k,name] of [['bus','Bus'],['metro',cities[city].rail]]){const b=button('chip',()=>{if(modes.has(k)&&modes.size===1){toast('Keep at least one kind of transit on');return;}modes.has(k)?modes.delete(k):modes.add(k);result=null;drawRoutes();runPlan();},icon(k==='bus'?'bus':'rail'),name);b.setAttribute('aria-pressed',String(modes.has(k)));chips.append(b);}
+ chips.append(el('span','gap'));if(by()&&to.event&&result&&planned===planKey()&&ranked()[0])out.push(el('p','leave','Leave by '+stamp(ranked()[0].leaveBy)+' to arrive on time'));if(to.event)out.push(el('div','event',icon('calendar'),el('span','clip',(to.event.title||'Calendar event')+(to.event.at?' at '+clock(to.event.at):''))));for(const [k,name] of [['bus','Bus'],['metro',cities[city].rail]]){const b=button('chip',()=>{if(modes.has(k)&&modes.size===1){toast('Keep at least one kind of transit on');return;}modes.has(k)?modes.delete(k):modes.add(k);result=null;drawRoutes();runPlan();},icon(k==='bus'?'bus':'rail'),name);b.setAttribute('aria-pressed',String(modes.has(k)));chips.append(b);}
  if(city==='tp'&&bikeCity()){const b=button('chip',()=>{store.put('bikes',!bikesOn());result=null;drawRoutes();runPlan();},icon('bike'),'YouBike');b.setAttribute('aria-pressed',String(bikesOn()));chips.append(b);}
  if(city==='lv'&&ces.showDay(when||Date.now())>=5){const b=button('chip',()=>{store.put('shuttles',!shuttlesOn());vegas.useShuttles(shuttlesOn());result=null;drawRoutes();runPlan();},icon('bus'),'CES shuttles');b.setAttribute('aria-pressed',String(shuttlesOn()));chips.append(b);}
  out.push(chips);const list=ranked();loadRain();{const flag=homeFlag();if(flag)out.push(flag);}
@@ -1045,8 +1047,7 @@ function drawDirect(){
  else if(!d)out.push(el('p','note','Working out the route…'),skeleton());
  else{
   const live=how==='car'?liveNow(d):null,span=how==='car'&&!live?driveTime(d.minutes,d.meters):null,takes=live?.minutes||d.minutes,at=Math.max((by()?when-(span?span[1]:takes)*60000:when)||0,Date.now()),go=el('div','go',el('strong','',span?span[1]<60?span[0]+'–'+span[1]+' min':mins(span[0])+' – '+mins(span[1]):(how==='car'&&!live?'At least ':'')+mins(takes)),el('span','',metric(live?.meters||d.meters)+(span?' · arrive '+clock(at+span[0]*60000)+' to '+clock(at+span[1]*60000):(how==='car'&&!live?' · arrive after ':' · arrive about ')+clock(at+takes*60000))));if(live)go.append(el('span','','Live traffic from TomTom'));
-  go.append(button('find-go',()=>openLeg(0),icon(d.you?'walk':how),d.you?'Start: walk to the bikes':how==='car'?'Start driving':how==='bike'?'Start riding':'Start walking'));out.push(go);if(how==='car'){const r=rideApps(d);if(r)out.push(r);}
-  if(by())out.push(el('p','leave','Leave by '+stamp(at)));
+  go.append(button('find-go',()=>openLeg(0),icon(d.you?'walk':how),d.you?'Start: walk to the bikes':how==='car'?'Start driving':how==='bike'?'Start riding':'Start walking'));if(by())out.push(el('p','leave','Leave by '+stamp(at)+(to.event?' to arrive on time':'')));out.push(go);if(how==='car'){const r=rideApps(d);if(r)out.push(r);}
   if(to.event?.at)out.push(el('p','leave',onTime({arrive:at+takes*60000})));
   if(d.why)out.push(note(d.why));
   if(d.you){const list=el('ol','steps'),step=(kind,title,...more)=>{const li=el('li',kind,el('span','when',''),el('i','node'),el('div','what',el('strong','',title),...more));list.append(li);return li;},[a,b,c]=d.legs,low=(id,need)=>{const x=bikes.current(id),n=need==='docks'?x?.docks:x?.bikes;return el('span','rack'+(n<3?' low':''),rack(id,need));};
@@ -1625,13 +1626,39 @@ function shuttleStop(s){
   out.push(el('div','dep',el('span','dep-main',chip,el('strong','',to)),el('span','dep-time',el('strong','',w?w.now?'Every '+w.every+' min':dayOf(w.from):'Finished'),w?el('small','',(w.now?'until '+clock(w.until):'from '+clock(w.from))):null)));}
  out.push(button('second wide',openCes,icon('ces'),'Open the CES guide'));return out;
 }
-function openCes(start){cesGuide({createMap,autoMap:start==='map',m:$('menu'),el,button,link,note,icon,row,lineChip,store,ces,meters,here:()=>me?.city==='lv'?me.xy:null,go:(p,start=null,leave=0)=>{$('menu').close();if(city!=='lv'){cityChosen=true;setCity('lv');}directions(p);if(start||leave>Date.now()+5*60000){from=start;if(leave>Date.now()+5*60000)when=leave;enterRoutes();}},show:p=>{$('menu').close();if(city!=='lv'){cityChosen=true;setCity('lv');}openPlace(p);},
+function openCes(){cesGuide({planner:{open:openPlanner,sync:runSync},m:$('menu'),el,button,link,note,icon,row,lineChip,store,ces,meters,here:()=>me?.city==='lv'?me.xy:null,go:(p,start=null,leave=0)=>{$('menu').close();if(city!=='lv'){cityChosen=true;setCity('lv');}directions(p);if(start||leave>Date.now()+5*60000){from=start;if(leave>Date.now()+5*60000)when=leave;enterRoutes();}},show:p=>{$('menu').close();if(city!=='lv'){cityChosen=true;setCity('lv');}openPlace(p);},
  hotels:async t=>cesData.lodgings((await placesIn('lv',t,me?.city==='lv'?me.xy:cities.lv.start))||[]).map(p=>({label:p.label,sub:p.address||'',xy:p.xy})),
- locate:async t=>{const p=readLocation(t);if(p.online)return null;if(p.xy)return inside(p.xy,'lv')?{xy:p.xy}:null;for(const [i,x] of p.tries.entries()){const f=await placesIn('lv',x,cities.lv.start)||[],hit=i<p.address?f.find(o=>sameAddress(x,o)):f[0]?.match<=.4?f[0]:null;if(hit)return hit;}return null;},
+ locate:cesLocate,
  home:p=>{const v=store.get('home.lv'),h=v?.length>=4?{label:v[1],sub:'',xy:v.slice(2,4)}:null;if(p===undefined)return h;if(p&&(!h||store.get('home.lv.ces')))if(store.put('home.lv',['Hotel',p.label,...p.xy]))store.put('home.lv.ces',true);},
  calendar:{available:gcal.available,signedIn:gcal.signedIn,connected:gcal.connected,signIn:connectCalendar,range:gcal.loadEvents}});}
-// Coming back from Google after connecting from the party map opens it again.
-if(signedBack==='ok'&&Date.now()-(store.get('ces.pm')||0)<18e5){store.drop('ces.pm');openCes('map');}
+// ---------- My CES days ----------
+const cesLocate=async t=>{const p=readLocation(t);if(p.online)return null;if(p.xy)return inside(p.xy,'lv')?{xy:p.xy}:null;for(const [i,x] of p.tries.entries()){const f=await placesIn('lv',x,cities.lv.start)||[],hit=i<p.address?f.find(o=>sameAddress(x,o)):f[0]?.match<=.4?f[0]:null;if(hit)return hit;}return null;};
+const cesStay=()=>{const name=store.get('ces.hotel'),h=ces.hotels.find(q=>q.name===name),any=store.get('ces.stay');if(h&&cesData.HOTELS[h.name])return {label:h.name,xy:cesData.HOTELS[h.name]};return any||null;};
+let syncing=null;
+function runSync(){return syncing||=syncCes({calendar:{range:gcal.loadEvents},ces,data:cesData,meters,locate:cesLocate,store,own:gcal.account()}).finally(()=>{syncing=null;});}
+// Keeps the planner current on its own: on opening, on coming back, and every ten minutes while the app is open.
+async function freshCes(age=600000){
+ if(!ces.on(Date.now())||!gcal.connected()||!gcal.signedIn()||Date.now()-(store.get('ces.synced')||0)<age)return false;
+ try{if(await runSync()===null)return false;}catch{return false;}redrawPlanner();if(screen==='home')drawHome();return true;
+}
+function openPlanner(){
+ // An expired pass renews on the way in, and the planner opens again on the way back.
+ if(!gcal.signedIn()&&gcal.canRenew()&&navigator.onLine){store.put('ces.pm',Date.now());if(gcal.renew())return;}
+ if($('menu').open)$('menu').close();
+ dayPlanner({el,button,note,icon,createMap,store,ces,meters,walk:vegas.quick,stay:cesStay,here:()=>here()?.xy,account:gcal.account,signedIn:gcal.signedIn,signIn:()=>{store.put('ces.pm',Date.now());connectCalendar();},refresh:()=>freshCes(30000),
+  go:x=>{if(city!=='lv'){cityChosen=true;setCity('lv');}directions({label:x.title,sub:x.sub,xy:x.xy,event:{title:x.title,at:x.at}});}});
+}
+function plannerCard(){
+ if(!ces.on(Date.now()))return null;const now=Date.now(),list=[...(store.get('ces.day')||[]),...(store.get('ces.miss')||[])].filter(x=>(x.end||x.at+18e5)>now&&x.at>=ces.vegasMoment('2027-01-04',0)&&x.at<ces.vegasMoment('2027-01-09',0)).sort((a,b)=>a.at-b.at);
+ if(city!=='lv'&&!list.length)return null;const next=list[0],day=next?ces.vegasTime(next.at).date:null,there=list.filter(x=>ces.vegasTime(x.at).date===day),m=there.filter(fixed).length;
+ return button('event tap ces',openPlanner,icon('calendar'),el('span','row-text',el('strong','','My CES days'),el('small','',next?dayOf(next.at)+': '+m+(m===1?' meeting, ':' meetings, ')+(there.length-m)+(there.length-m===1?' party':' parties'):'Meetings, parties, map and timeline')),el('span','event-go','Open'));
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')freshCes(60000);});
+setInterval(()=>{if(document.visibilityState==='visible')freshCes();},60000);
+// Coming back from Google after signing in from the planner opens it again.
+if(Date.now()-(store.get('ces.pm')||0)<18e5){store.drop('ces.pm');if(signedBack)setTimeout(openPlanner,0);}
+if(launch?.key==='ces'){launch=null;setTimeout(openPlanner,0);}
+freshCes(0);
 // ---------- city and sources ----------
 function openMenu(){
  const m=$('menu'),shut=()=>m.close(),x=button('round',shut,icon('close'));x.setAttribute('aria-label','Close');
