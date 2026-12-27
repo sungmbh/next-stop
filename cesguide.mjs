@@ -1,3 +1,4 @@
+import {far} from './units.mjs?v=1';
 // The CES 2027 guide: one search for companies, booths, events and hotels, a day planner, hotel shuttles, badge pickup and getting around.
 import * as data from './cesdata.mjs?v=91';
 import {said} from './cessync.mjs?v=92';
@@ -154,7 +155,7 @@ export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,h
  const at=here(),v=ces.vegasTime(now),open=b=>{const w=day&&b.open[day];return !!w&&v.min>=w[0]&&v.min<w[1];};
  const hours=b=>{const w=day&&b.open[day];if(w&&v.min<w[1])return (open(b)?'Open now, ':'Today ')+ces.span(w);const next=Object.keys(b.open).map(Number).find(d=>now<ces.vegasMoment('2027-01-0'+d,b.open[d][0]));return next?ces.vegasTime(now).date<'2027-01-01'||next!==day?'Opens '+['Sat','Sun','Mon','Tue','Wed','Thu','Fri','Sat'][next-2]+', Jan '+next+', '+ces.span(b.open[next]):'':'Closed';};
  const spots=[...ces.badges].sort((a,b)=>Number(open(b))-Number(open(a))||(at?meters(at,a.xy)-meters(at,b.xy):0));
- const badge=b=>button('row',()=>go(place(b.name+' badge pickup',b.where,b.xy)),el('span','row-text',el('strong','',b.name),el('small','',b.where),el('small',open(b)?'ces-open':'',hours(b))),at?el('span','away',meters(at,b.xy)<950?Math.round(meters(at,b.xy)/10)*10+' m':(meters(at,b.xy)/1000).toFixed(1)+' km'):null);
+ const badge=b=>button('row',()=>go(place(b.name+' badge pickup',b.where,b.xy)),el('span','row-text',el('strong','',b.name),el('small','',b.where),el('small',open(b)?'ces-open':'',hours(b))),at?el('span','away',far(meters(at,b.xy))):null);
 
  const eventDays=()=>{const l=data.events('',Date.now()),out=[];let last='';for(const e of l){const k=dayOf(e.at);if(k!==last){out.push(el('h3','',k));last=k;}out.push(eventRow(e,false));}return [note('Each event shows who can get in. Times can change, so check its page first.'),...out];};
  m.replaceChildren(el('div','bar ces-top',mark(),el('div','bar-text',el('strong','','CES® 2027 guide'),el('small','','Las Vegas, January 6–9')),x),status,mapButton,

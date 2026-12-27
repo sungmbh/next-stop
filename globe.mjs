@@ -209,6 +209,11 @@ export async function returns(xy,rows){
   return byNearest(stops.values());});
  return addReturns(merged,far).sort(nearOrder);
 }
+// The lines that stop at one spot. The list runs into the coming days, so it isn't empty at night or on a Sunday.
+export async function linesAt(xy,rail){
+ const d=await ask('v6/stoptimes',{center:point(xy),radius:rail?220:50,n:200,exactRadius:true});
+ return nearRows(xy,d.stopTimes||[]).flatMap(r=>[r,...(r.alts||[]).map(a=>({...r,...a}))]).filter(r=>(r.kind==='rail')===rail).map(({name,color,dark,kind,toward,stop,xy,stopId})=>({name,color,dark,kind,toward,stop,xy,stopId}));
+}
 export async function nearbyLines(xy,ask_){
  const d=await ask('v6/stoptimes',{center:point(xy),radius:500,n:60,...ask_}),rows=nearRows(xy,d.stopTimes).sort(nearOrder);
  return {rows:ask_?rows:await returns(xy,rows),tz:d.stopTimes?.[0]?.place.tz||null,note:''};

@@ -9,7 +9,8 @@ import {languages,lang,setLanguage,tr} from './i18n.mjs?v=95';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=93';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
-import {findNames,townAt} from './names.mjs?v=1';
+import {findNames,townAt,baseName} from './names.mjs?v=1';
+import {far,setWhere} from './units.mjs?v=1';
 import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=86';
@@ -526,7 +527,7 @@ function keepStop(p,on){
 }
 // From a stop's own screen: keeps every line there.
 const wholeStop=p=>({name:p.name,xy:p.xy,kind:p.kind||'bus',stopId:p.stopId});
-function keepButton(p){const e=wholeStop(p),on=keptStops().some(x=>sameStop(x,e)),b=button('second'+(on?' star-on':''),()=>{keepStop(e,!on);b.replaceWith(keepButton(p));},icon('star'),on?'Remove from Favorites':'Add to Favorites');return b;}
+function keepButton(p){const e=wholeStop(p),on=keptStops().some(x=>sameStop(x,e)),b=button('second'+(on?' star-on':''),()=>{keepStop(e,!on);if(!on)stopLines(e);b.replaceWith(keepButton(p));},icon('star'),on?'Remove from Favorites':'Add to Favorites');return b;}
 // The star on every line: filled when it's one of your favorites.
 function star(r){
  const mine=myStops().filter(s=>fits(s,r)),on=mine.length>0,b=button('mine-side star'+(on?' on':''),()=>{if(on)for(const s of mine)keepStop(s,false);else keepStop(entryOf(r),true);if(screen==='home')drawHome();else if(screen==='stops')drawStops();else b.replaceWith(star(r));},icon('star'));
@@ -571,13 +572,29 @@ function stopEntry(r,{next,side,sub}){
  const main=button('mine-main',()=>r.open(),el('span','dep-main',r.chip,el('strong','',r.way),el('small','',sub)),el('span','dep-time',el('strong','',next[0]?until(next[0].t):'–'),next[1]?el('small','',until(next[1].t)):null));
  return el('div','mine',main,side);
 }
+// A saved stop shows the lines that stop there, at any hour, not only while something is due. Found once, then kept with it.
+const lineJobs=new Map();
+function stopLines(s){if(s.line)return [];if(s.lines?.length)return s.lines;loadLines(s);return lineJobs.get(entryKey(s))?.lines||[];}
+async function loadLines(s){
+ const c=city,key=entryKey(s),old=lineJobs.get(key),engine=cities[c].engine;if(!engine||old&&(old.busy||Date.now()-old.at<60000))return;
+ const job={at:Date.now(),busy:true,lines:[]};lineJobs.set(key,job);const rail=s.kind==='rail',list=[],seen=new Set();
+ const add=(rows,fresh)=>{const had=new Set(list.map(l=>l.name));for(const r of rows){const k=r.name+'|'+(dirOf(r)??r.toward);if(seen.has(k)||fresh&&had.has(r.name))continue;seen.add(k);list.push({name:r.name,kind:r.kind,color:r.color,...(r.dark?{dark:true}:{}),toward:r.toward||'',...(dirOf(r)!==null?{dir:dirOf(r)}:{}),...(r.muni||muni(r)?{muni:true}:{}),stop:r.stop,xy:r.xy,stopId:r.stopId});}};
+ add(await engine.linesAt?.(s.xy,rail).catch(()=>[])||[]);
+ // Other operators, like AC Transit at a Muni stop, and cities without their own list.
+ if(!list.length||c!=='tp'&&c!=='tc')add(await globe.linesAt(s.xy,rail).catch(()=>[]),true);
+ if(!list.length)add(await engine.nearbyLines(s.xy).then(g=>g.rows.filter(r=>(r.kind==='rail')===rail&&atStop(s,r)),()=>[]),true);
+ job.busy=false;job.lines=list;if(!list.length)return;
+ store.put('mystops.'+c,(store.get('mystops.'+c)||[]).map(x=>x&&!x.line&&sameStop(x,s)?{...x,lines:list}:x));if(city===c)redrawStops();
+}
 function savedEntry(s){
- const rows=stopRows(s),next=soonest(rows),r=next[0]?.r||rows?.[0],q=quickest(s),from=q?{name:q.stop,xy:q.xy}:s,x={...s,dir:s.dir??r?.dir,muni:s.muni||!!r&&muni(r)};
- const chip=s.line?lineChip({kind:s.kind,name:s.line.replace(/^Caltrain /,''),color:r?.color||s.color||'#22443a'}):el('span','mine-pin',icon(s.kind==='rail'?'rail':'bus'));
- const way=s.line?towardText(x):next[0]?next[0].r.name+' · '+towardText(next[0].r):s.name;
+ const at=stopLines(s),one=at.length===1?at[0]:null,rows=stopRows(s),next=soonest(rows),r=next[0]?.r||rows?.[0],q=quickest(s),from=q?{name:q.stop,xy:q.xy}:s,x={...s,dir:s.dir??r?.dir,muni:s.muni||!!r&&muni(r)};
+ const badge=l=>lineChip({kind:l.kind,name:l.name.replace(/^Caltrain /,''),color:l.color||'#22443a',dark:l.dark}),names=[...new Map(at.map(l=>[l.name,l])).values()];
+ const chip=s.line?badge({kind:s.kind,name:s.line,color:r?.color||s.color}):names.length?el('span','stop-lines',...names.slice(0,6).map(l=>badge(one&&r?.name===l.name&&r.color?{...l,color:r.color}:l)),names.length>6?el('small','','+'+(names.length-6)):null):el('span','mine-pin',icon(s.kind==='rail'?'rail':'bus'));
+ const way=s.line?towardText(x):one?towardText(one):s.name;
  const side=button('mine-side star on',()=>{keepStop(s,false);if(screen==='stops')drawStops();else drawHome();},icon('star'));side.setAttribute('aria-label','Remove from Favorites');side.setAttribute('aria-pressed','true');
- // A tap draws the line on the map and lists where it goes.
- return stopEntry({chip,way,open:()=>s.line&&r?openLine(r):openStop(s)},{next,side,sub:from.name+walkNote(from.xy)+(s.often?' · You ride this often':'')+(rows&&!next.length?' · Nothing due soon':'')});
+ const walk=walkNote(from.xy),parts=[way===from.name?walk.replace(/^ · /,''):from.name+walk,!s.line&&!one&&next[0]?'Next: '+next[0].r.name+' to '+next[0].r.toward:'',s.often?'You ride this often':'',rows&&!next.length?'Nothing due soon':''];
+ // A tap draws the line on the map and lists where it goes. A stop with several lines opens the stop.
+ return stopEntry({chip,way,open:()=>(s.line||one)&&r?openLine(r):openStop(s)},{next,side,sub:parts.filter(Boolean).join(' · ')});
 }
 function nearEntry(r){
  return stopEntry({chip:lineChip(r),way:towardText(r),open:()=>openLine(r)},{next:soonest([r]),side:star(r),sub:r.stop+walkNote(r.xy)});
@@ -608,7 +625,7 @@ function enterStops(){
  timer=setInterval(()=>{if(idle()){if(here()&&Date.now()-(near?.at||0)>(net()||near?.online?240000:40000))loadNear();else freshNear(drawStops);loadWide();drawStops();}},20000);
 }
 function drawStops(){
- const list=byDistance(myStops()),others=boarding().slice(0,30),way=s=>{const r=stopRows(s)?.[0];return dirName({...s,dir:s.dir??r?.dir,muni:s.muni||!!r&&muni(r)});};
+ const list=byDistance(myStops()),others=boarding().slice(0,30),way=s=>{if(!s.line&&s.lines?.length>1)return '';const r=stopRows(s)?.[0],one=!s.line&&s.lines?.length===1?s.lines[0]:s;return dirName({...one,dir:one.dir??r?.dir,muni:one.muni||!!r&&muni(r)});};
  const group=(title,items)=>items.length?[title?el('h2','',title):null,el('div','my-stops',...items.map(s=>savedEntry(s)))]:[];
  const inbound=list.filter(s=>way(s)==='Inbound'),outbound=list.filter(s=>way(s)==='Outbound'),rest=list.filter(s=>!way(s));
  fill(...[tabs(),...(list.length?[...group('Inbound',inbound),...group('Outbound',outbound),...group(inbound.length||outbound.length?'Other':'',rest)]:[note('Tap ☆ next to a line to add it to Favorites.')]),
@@ -755,7 +772,9 @@ function openSearch(which,key=null){side=which;saveAs=key;go('search');}
 // Every US office or branch of the name you typed, in any city. Add a city to see only the ones there.
 function everywhere(q,mid,list,pick,away){
  const box=el('div','names'),local=x=>[...list.querySelectorAll('.row')].filter(r=>!box.contains(r)).some(r=>nameKey(r.querySelector('strong')?.textContent).startsWith(nameKey(x)));
- let top=null;const place=()=>{if(!box.childElementCount)return;for(const x of list.querySelectorAll('.none'))x.remove();top??=box.dataset.top==='1'||!local(q);if(top)list.prepend(box);else{const end=list.querySelector(':scope>.missing');end?end.before(box):list.append(box);}};
+ let top=null,found=null;const place=()=>{if(!box.childElementCount)return;for(const x of list.querySelectorAll('.none'))x.remove();top??=box.dataset.top==='1'||!local(q);
+  // The same business from the other search: one row per spot, and the number at the top always matches the rows.
+  for(const row of list.querySelectorAll('.row')){const p=row.place;if(!p||box.contains(row)||baseName(p.label)!==found.base)continue;if(!found.have.some(xy=>meters(xy,p.xy)<700)){if(found.town&&meters(p.xy,found.town)>40000){row.remove();top=true;continue;}found.have.push(p.xy);found.extra++;found.head.after(row);found.title();}else row.remove();top=true;}if(top)list.prepend(box);else{const end=list.querySelector(':scope>.missing');end?end.before(box):list.append(box);}};
  if(!/[a-z]{2}/i.test(q))return {place};
  (async()=>{
   const dc=q.match(/^(.{3,}?)[\s,]+(?:in\s+)?(?:washington(?:[\s,]+d\.?\s?c\.?)?|d\.?c\.?)$/i),named=dc?{town:{label:'Washington, D.C.',xy:[38.9,-77.04]},rest:dc[1]}:await area.inCity(q).catch(()=>null);
@@ -765,16 +784,18 @@ function everywhere(q,mid,list,pick,away){
   const atEnd=!!named&&nameKey(q).startsWith(nameKey(named.rest)),inTown=!!there?.list.length&&(atEnd||!all.list.length);let r=inTown?there:all,where=inTown?'in and around '+named.town.label:'in the US',note0='';
   if(!inTown&&!all.list.length&&named&&atEnd){r=await findNames(named.rest,{at:mid});if(r.list.length)note0='None listed near '+named.town.label+'. ';}
   if(!r.list.length||!box.isConnected&&!list.isConnected)return;
-  const n=r.main,seen=new Map();for(const p of r.list.slice(0,n)){const k=p.label.toLowerCase(),o=seen.get(k)||{label:p.label,n:0};o.n++;seen.set(k,o);}
+  const n=r.main,all_=r.list.slice(0,n),seen=new Map();for(const p of r.list.slice(0,n)){const k=p.label.toLowerCase(),o=seen.get(k)||{label:p.label,n:0};o.n++;seen.set(k,o);}
   const title=[...seen.values()].sort((a,b)=>b.n-a.n||a.label.length-b.label.length)[0]?.label||r.list[0].label;
   const rows=async l=>Promise.all(l.map(async p=>{const town=await townAt(p.xy).catch(()=>''),sub=(p.address?[p.address,town].filter(Boolean).join(' · '):town&&'near '+town)||p.type;return row('pin',p.label,sub,()=>pick({label:p.label,sub,xy:p.xy,kind:'pin'}),away(p.xy));}));
-  const first=await rows(r.list.slice(0,6)),more=r.list.length>6?button('text',async()=>{const next=await rows(r.list.slice(6,150));more.replaceWith(...next,...(r.list.length>150?[note('Add a city to narrow the list, like “'+title+' Chicago”.')]:[]));},'Show all '+Math.min(150,r.list.length)+' matches'):null;
+  const first=await rows(all_.slice(0,6)),more=all_.length>6?button('text',async()=>{const next=await rows(all_.slice(6,150));more.replaceWith(...next,...(all_.length>150?[note('Add a city to narrow the list, like “'+title+' Chicago”.')]:[]));},'Show all '+Math.min(150,all_.length)+' locations'):null;
   box.dataset.top=inTown?'1':'0';
-  box.replaceChildren(el('h2','',note0+title+' · '+(r.more?'at least ':'')+n+(n===1?' location ':' locations ')+where),...first,...(more?[more]:[]));place();
+  const head=el('h2');found={base:baseName(title),have:all_.map(p=>p.xy),extra:0,head,town:inTown?named.town.xy:null,title:()=>{const k=n+found.extra;head.textContent=note0+title+' · '+(r.more?'at least ':'')+k+(k===1?' location ':' locations ')+where;}};found.title();
+  box.replaceChildren(head,...first,...(more?[more]:[]));place();
  })().catch(()=>{});
  return {place};
 }
-const distance=m=>m<950?Math.round(m/10)*10+' m':m<20000?(m/1000).toFixed(1)+' km':Math.round(m/1000).toLocaleString('en')+' km';
+const distance=far;
+setWhere(()=>here()?.xy||cities[city]?.start);
 // Transit directions from where you are, in Google Maps.
 const mapsCoords=(to,from)=>'https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+encodeURIComponent(to.join(','))+(from?'&origin='+encodeURIComponent(from.join(',')):'');
 const mapsTo=text=>'https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+encodeURIComponent(text);
@@ -811,7 +832,7 @@ function enterSearch(){
    const draw=part=>{
    const l=(part?.list||[]).filter(p=>inside(p.xy,c)),same=(a,b)=>nameKey(a.label)===nameKey(b.label)&&meters(a.xy,b.xy)<200,all=[...l,...plain.filter(p=>!l.some(o=>same(o,p)))];
    rankedJob=id;chooseTerminal=wantsAirport(q)&&!all[0]?.waypoint||!!all[0]?.terminal&&all.some((p,i)=>i>0&&p.terminal&&p.group===all[0].group);
-   list.replaceChildren(...all.map(p=>{const m=meters(p.xy,mid);return row(glyph(p),p.label,p.sub,()=>pickPlace(p,!inside(p.xy,c)),here()?el('span','away',m<950?Math.round(m/10)*10+' m':(m/1000).toFixed(1)+' km'):null);}));
+   list.replaceChildren(...all.map(p=>{const m=meters(p.xy,mid);return Object.assign(row(glyph(p),p.label,p.sub,()=>pickPlace(p,!inside(p.xy,c)),here()?el('span','away',distance(m)):null),{place:p});}));
    // Big cities go first, others after the closest local matches. The city you're already in is left out.
    const away=towns.filter(t=>!(t.label===cities[c].name&&inside(t.xy,c))),cityRow=t=>row('world',t.label,'City · '+t.sub,()=>openCity(t),here()?el('span','away',distance(meters(t.xy,here().xy))):null),big=away.filter(t=>t.exact&&(t.people>=50||t.code==='TW')),rest=away.filter(t=>!big.includes(t)).slice(0,2);
    const top=airportLeads(all[0],big)||us.length||halls.length||show.length||!!part;if(top)list.append(...big.map(cityRow));else list.prepend(...big.map(cityRow));const lines=list.querySelectorAll('.row'),spot=lines[(top?0:big.length)+2];if(spot)spot.after(...rest.map(cityRow));else list.append(...rest.map(cityRow));
@@ -826,8 +847,8 @@ function enterSearch(){
    // "Noma Copenhagen", typed in Taipei: look in the list for that city. The text itself stays on the phone.
    const elsewhere=()=>{if(far&&!us.length)area.inCity(q).then(async named=>{const town=named&&named.town.people>=100&&named.rest.length>2&&!inside(named.town.xy,c),spot=town?area.around(named.town.xy,1600):null;await spot?.all.catch(()=>{});if(!live())return;
     // No city in the text, or nothing there: "Dishoom Shoreditch", "Balthazar Soho New York".
-    let hits=town?area.cityHits(named,spot,q):null;if(!hits?.strong){hits=plain.some(carries)?null:await area.inHoods(q,mid,{far:true,named:town?named:null,allow:xy=>!inside(xy,c)}).catch(()=>null);if(!hits||!live())return;}const rows=hits.list.slice(0,5).map(p=>row(glyph(p),p.label,p.sub,()=>pickPlace(p,true),here()?el('span','away',distance(meters(p.xy,here().xy))):null));
-    if(plain.some(p=>Math.min(nameMatch(p.label,q),nameMatch(p.english,q))<=1.3))list.append(...rows);else{for(const x of list.querySelectorAll('.none'))x.remove();list.prepend(...rows);}}).catch(()=>{});};
+    let hits=town?area.cityHits(named,spot,q):null;if(!hits?.strong){hits=plain.some(carries)?null:await area.inHoods(q,mid,{far:true,named:town?named:null,allow:xy=>!inside(xy,c)}).catch(()=>null);if(!hits||!live())return;}const rows=hits.list.slice(0,5).map(p=>Object.assign(row(glyph(p),p.label,p.sub,()=>pickPlace(p,true),here()?el('span','away',distance(meters(p.xy,here().xy))):null),{place:p}));
+    if(plain.some(p=>Math.min(nameMatch(p.label,q),nameMatch(p.english,q))<=1.3))list.append(...rows);else{for(const x of list.querySelectorAll('.none'))x.remove();list.prepend(...rows);}wider.place();}).catch(()=>{});};
    // Rows don't wait for the neighborhood files. On a slow connection the order changes once they're here.
    const soon=await Promise.race([asked.then(part=>({part})),new Promise(r=>setTimeout(r,600))]);if(!live())return;draw(soon?.part);if(soon){if(!soon.part)elsewhere();}else asked.then(part=>{if(!live())return;if(part)draw(part);else elsewhere();});},cities[c].net?450:160);};
  // Three places to look: the list of places around you, the list for a city you named, and Transitous for the rest of the world.
@@ -838,7 +859,7 @@ function enterSearch(){
   const known=airports.some(p=>p.asked&&p.match<=1.3),there=!named||known?null:near&&meters(named.town.xy,mid)<30000?near:area.around(named.town.xy,1600),lists=known?[]:[near,there].filter(Boolean);
   let hood=null,looked=false;const part=known||!mid&&!named?null:area.inHoods(q,mid,{named}).then(h=>hood=h,()=>{}).finally(()=>looked=true);
   const [spots]=await Promise.all([known?[]:globe.lookup(q,mid).catch(()=>null),Promise.race([Promise.allSettled([...lists.map(l=>l.first),part]),pause(2500)])]);if(!live())return;
-  const pick=p=>pickPlace(p,side==='to'&&!saveAs&&!cameFromRoutes),n=p=>el('span','away',distance(meters(p.xy,here().xy))),line=p=>row(glyph(p),p.label,p.sub,()=>pick(p),here()?n(p):null);
+  const pick=p=>pickPlace(p,side==='to'&&!saveAs&&!cameFromRoutes),n=p=>el('span','away',distance(meters(p.xy,here().xy))),line=p=>Object.assign(row(glyph(p),p.label,p.sub,()=>pick(p),here()?n(p):null),{place:p});
   const wider=everywhere(q,mid,list,pick,xy=>here()?el('span','away',distance(meters(xy,here().xy))):null);
   let shown,fits=false;const full=()=>lists.every(l=>l.done)&&(!part||looked),draw=done=>{
    const all=rankWaypoints(q,[...airports,...nearestTwin(spots||[],mid),...(near&&!known?area.searchAround(near,q):[])],mid).slice(0,14),city=there?area.cityHits(named,there,q,spots||[]):null,found=city?.list||[];
@@ -1052,7 +1073,7 @@ function drawRoutes(){
  else if(!result)out.push(el('p','note',from||here()?'Finding routes…':'Finding your location…'),skeleton());
  else{
   {const n=noMrt(list);if(n)out.push(n);}
-  list.forEach((t,i)=>{const mode=t.walkOnly?`About ${t.meters<1000?t.meters+' m':(t.meters/1000).toFixed(1)+' km'}`:t.legs[0].kind==='bike'?(rack(t.legs[0].from.id,'bikes')||'YouBike')+' at '+t.legs[0].from.name:'From '+t.legs[0].from.name;
+  list.forEach((t,i)=>{const mode=t.walkOnly?`About ${distance(t.meters)}`:t.legs[0].kind==='bike'?(rack(t.legs[0].from.id,'bikes')||'YouBike')+' at '+t.legs[0].from.name:'From '+t.legs[0].from.name;
    const c=button('option'+(i?'':' top'),e=>{const chip=e.target.closest?.('[data-leg]');if(chip){openTimes(t,+chip.dataset.leg);return;}trip=t;go('trip');},el('span','option-head',strip(t),el('strong','big',mins(duration(t)))),el('span','option-sub',el('span','',(t.flex?'About ':'')+clock(Math.max(t.leaveBy,result.now,Date.now()))+' – '+clock(t.arrive)),el('span','',mode)),el('span','leave',leaveText(t),t.live?liveTag():null,onTime(t)),lastMrt(t),t.flex?el('span','also',often(t.legs[0])):alsoLine(t));
    c.setAttribute('aria-label',(t.walkOnly?'Walk':t.legs.map(l=>l.name).join(', then '))+', '+mins(duration(t))+', arrive '+clock(t.arrive)+', '+leaveText(t));out.push(c);});
   if(pref==='walk'&&result.short&&!result.walked)out.push(note('Looking for routes with less walking…'));
@@ -1661,7 +1682,7 @@ function speakGuide(){
  const text=cue(g,{goal:spot+side,arrived:(exit?'You’re at '+spot+'. Follow the signs inside.':g.station?'You’re at the YouBike station, '+g.name+'.'+(g.need==='docks'?' Return your bike here.':''):'You’ve arrived at '+g.name+'.')+(leaves&&leaves.slice(1)+'.'),summary:mins(Math.max(1,Math.ceil((g.at?.left??w.meters)/pace(g))))+', '+metric(g.at?.left??w.meters)+leaves});
  if(text&&voiceOn())say(text,/ now\.$/.test(text));
 }
-const metric=m=>m<1000?Math.max(5,Math.round(m/(m<100?5:10))*(m<100?5:10))+' m':(m/1000).toFixed(1)+' km';
+const metric=far;
 function drawGuide(){
  const g=guide;if(!g)return;if(g.n>=0&&trip?.legs[g.n]&&!g.station)g.on=trip.legs[g.n];
  const w=g.way,p=g.at||(g.joined&&!g.lost?g.last:null),what=g.kind==='rail'?'station':g.kind==='bus'?'stop':'destination',exit=w?.into,left=p?p.left:w?.meters??meters(g.start,g.end)*1.24,here_=p&&p.left<(g.mode==='car'?35:g.mode==='bike'?28:22),k=p?p.step:0;

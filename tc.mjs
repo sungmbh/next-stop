@@ -67,6 +67,11 @@ async function linesWithin(xy,radius){
   rows.set(key,{...v,toward:head,stop:d.stops[id][0],xy:xyOf(d,id),distance:Math.round(m),ref:{tc:pi,from:i},times:times.slice(0,12).map(x=>x[0]*1000),live:times[0][1]});}
  return [...rows.values()].sort((a,b)=>Math.round(a.distance/150)-Math.round(b.distance/150)||a.times[0]-b.times[0]);
 }
+export async function linesAt(xy,rail){
+ if(rail)return [];const d=await data(),out=new Map();
+ for(const [id,at] of d.serving){const spot=xyOf(d,id);if(meters(xy,spot)>45)continue;for(const [pi,i] of at){if(i>=d.patterns[pi][3].length-1)continue;const [route,,toward]=d.patterns[pi],v=look(d,route);out.set(v.name+'|'+toward,{...v,toward,stop:d.stops[id][0],xy:spot,stopId:id});}}
+ return [...out.values()];
+}
 export async function nearbyLines(xy){return {rows:await linesWithin(xy,500),tz:'Asia/Taipei',note:''};}
 export async function onward(r){
  const d=await data(),{tc,from}=r.ref,[,,,stops,,off]=d.patterns[tc];
