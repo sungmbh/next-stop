@@ -28,8 +28,8 @@ import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible,catchable} from './trips.mjs?v=98';
 import {canSpeak,say,hush,cue} from './voice.mjs?v=93';
-import * as sf from './sf.mjs?v=103';
-import * as bay from './bay.mjs?v=103';
+import * as sf from './sf.mjs?v=104';
+import * as bay from './bay.mjs?v=104';
 import {feedAt,feedStop} from './live.mjs?v=4';
 import * as la from './la.mjs?v=86';
 import * as vegas from './vegas.mjs?v=86';
@@ -642,15 +642,17 @@ function cesNext(){
  const leave=at&&hop?.id===x.id?x.at-(hop.min+5)*60000:0,tell=!leave?x.sub:leave>now?'Leave by '+clock(leave)+' · about '+hop.min+' min':'Leave now · about '+hop.min+' min';
  return button('event tap ces',()=>directions({label:x.title,sub:x.sub,xy:x.xy,event:{title:x.title,at:x.at}}),icon('clock'),el('span','row-text',el('strong','',clock(x.at)+' '+x.title),el('small','',tell)),el('span','event-go','Go'));
 }
-const lineTime=r=>{const [first,...later]=r.times;return r.every?el('span','dep-time',el('strong','','Every '+r.every+' min'),el('small','','until '+clock(r.until))):el('span','dep-time'+(r.live?' is-live':''),el('strong','',until(first)),later.length&&minutesTo(later[0])<=90?el('small','','then '+later.slice(0,2).map(t=>Math.max(1,minutesTo(t))).join(', ')):r.live?liveTag():null);};
+const lineTime=r=>{const [first,...later]=r.times;if(!r.every&&!first)return el('span','dep-time',el('strong','','–'),el('small','','none this week'));return r.every?el('span','dep-time',el('strong','','Every '+r.every+' min'),el('small','','until '+clock(r.until))):el('span','dep-time'+(r.live?' is-live':''),el('strong','',until(first)),later.length&&minutesTo(later[0])<=90?el('small','','then '+later.filter(t=>minutesTo(t)<=90).slice(0,2).map(t=>Math.max(1,minutesTo(t))).join(', ')):r.live?liveTag():null);};
 const stopOf=r=>({name:r.stop,xy:r.xy,stopId:r.stopId,kind:r.kind});
 // Tapping a line shows where it goes. Lines without a list of stops open the stop instead.
 const openLine=r=>{if(!r.ref){openStop(stopOf(r));return;}line={...r,city};go('line');};
 // Lines in the order their nearest departure came, each with all its directions together.
 const HOME_LINES=8;
+// Far stops are compared by distance; working out a walk to every stop in the city would be wasted.
+const lineCost=r=>{const at=here()?.xy;return r.listed&&at&&meters(at,r.xy)>=2000?meters(at,r.xy)*1.24/74*60:walkCost(r);};
 function byLine(rows){const lines=new Map();for(const r of rows){const k=r.kind+r.name;if(!lines.has(k))lines.set(k,[]);lines.get(k).push(r);}return [...lines.values()];}
 const starred=(r,row)=>el('div','fav-row',row,star(r));
-function lineBlock(g){const head=lineChip(g[0]);head.group=g;return el('section','near-line',head,...[...g].sort((a,b)=>walkCost(a)-walkCost(b)).map(r=>starred(r,button('dep',()=>openLine(r),el('span','dep-main',el('strong','',towardText(r)),el('small','',[r.stop,typeof r.foot==='number'&&screen==='place'?footText(r.foot):walkLabel(screen==='place'?place.xy:here()?.xy,r.xy)].filter(Boolean).join(' · '))),lineTime(r)))));}
+function lineBlock(g){const head=lineChip(g[0]);head.group=g;return el('section','near-line',head,...[...g].sort((a,b)=>lineCost(a)-lineCost(b)).map(r=>starred(r,button('dep',()=>openLine(r),el('span','dep-main',el('strong','',towardText(r)),el('small','',[r.stop,typeof r.foot==='number'&&screen==='place'?footText(r.foot):r.listed&&meters(here().xy,r.xy)>=2000?distance(meters(here().xy,r.xy))+' away':walkLabel(screen==='place'?place.xy:here()?.xy,r.xy)].filter(Boolean).join(' · '))),lineTime(r)))));}
 function nearRow(r){
  const b=button('dep',()=>openLine(r),el('span','dep-main',lineChip(r),el('strong','',towardText(r)),el('small','',r.stop+walkNote(r.xy))),lineTime(r));return starred(r,b);}
 const footText=sec=>sec<45?'You’re here':Math.ceil(sec/60)+' min walk';
@@ -674,16 +676,27 @@ function enterNear(){
  if(here()){map.near(here().xy);showNearest();}drawNear();if(Date.now()-(near?.at||0)>20000||!cities[city].engine)loadNear();
  timer=setInterval(()=>{if(idle()){if(Date.now()-(near?.at||0)>(net()||near?.online||!cities[city].engine?240000:40000))loadNear();else freshNear(drawNear);}},15000);
 }
+const inCitySF=()=>{const p=here()?.xy;return city==='sf'&&!!p&&p[0]>37.707&&p[0]<37.84&&p[1]>-122.53&&p[1]<-122.35;};
+let muniBart=null;
+function cityLines(){
+ const at=here().xy;
+ if(!muniBart||!muniBart.busy&&(meters(muniBart.xy,at)>150||Date.now()-muniBart.at>60000)){const job=muniBart={xy:at,at:Date.now(),busy:true,rows:muniBart?.rows||null};
+  bay.everyLine(at).then(rows=>{job.rows=rows;}).catch(()=>{}).finally(()=>{job.busy=false;if(muniBart===job&&job.rows&&screen==='near'&&idle())drawNear();});}
+ return muniBart.rows;
+}
 function drawNear(){
  const own=!cities[city].engine?[note('Taichung’s city buses aren’t in this app yet, so only trains are listed.'),link('Taichung buses','https://citybus.taichung.gov.tw/cms/en/')]:[];
  if(!here()){fill(el('div','ask',el('p','',geoState==='finding'?'Finding your location…':geoMessage()),geoState==='denied'||geoState==='finding'?null:button('primary',locate,'Use my location')));return;}
  if(!near){fill(...(nearError?[note('Departures couldn’t load.'),button('text',loadNear,'Try again')]:[skeleton()]),...own);return;}
- const now=Date.now(),all=near.rows.map(r=>({...r,times:r.times.filter(t=>t>now-30000)})).filter(r=>r.times.length||r.every&&r.until>now),kinds=new Set(all.map(r=>r.kind)),kind=kinds.has(nearKind)?nearKind:'all';
- const groups=byLine(all.filter(r=>kind==='all'||r.kind===kind)),first=g=>Math.min(...g.map(r=>r.every?now+60000*(parseInt(r.every)||8)/2:r.times[0])),away=g=>Math.min(...g.map(walkCost));groups.sort((a,b)=>nearSort==='soon'?first(a)-first(b):Math.round(away(a)/120)-Math.round(away(b)/120)||first(a)-first(b));
+ // In San Francisco this is the whole list of Muni and BART lines, whether or not anything is due.
+ const whole=inCitySF()?cityLines():null,// Where the live list has a stop that's a shorter walk for the same line and way, that one is shown.
+ shown=whole?[...whole.map(w=>{const n=near.rows.flatMap(stopChoices).filter(r=>r.name===w.name&&sameWay({line:w.name,dir:w.dir,toward:w.toward},{line:r.name,dir:r.dir,toward:r.toward})&&soonest([r]).length).sort((a,b)=>walkCost(a)-walkCost(b))[0];return n&&walkCost(n)<lineCost(w)?{...n,listed:true}:w;}),...near.rows.filter(r=>!(muni(r)||r.muni||/^BART /.test(r.name)))]:near.rows;
+ const now=Date.now(),all=shown.map(r=>({...r,times:r.times.filter(t=>t>now-30000)})).filter(r=>r.listed||r.times.length||r.every&&r.until>now),kinds=new Set(all.map(r=>r.kind)),kind=kinds.has(nearKind)?nearKind:'all';
+ const groups=byLine(all.filter(r=>kind==='all'||r.kind===kind)),first=g=>Math.min(...g.map(r=>r.every?now+60000*(parseInt(r.every)||8)/2:r.times[0]??Infinity)),away=g=>Math.min(...g.map(lineCost));groups.sort((a,b)=>nearSort==='soon'?first(a)-first(b):Math.round(away(a)/120)-Math.round(away(b)/120)||first(a)-first(b));
  const chips=el('div','quick prefs'),chip=(on,fn,t)=>{const b=button('chip',()=>{fn();drawNear();},t);b.setAttribute('aria-pressed',String(on));chips.append(b);};
  chip(nearSort==='close',()=>{nearSort='close';},'Closest first');chip(nearSort==='soon',()=>{nearSort='soon';},'Leaving first');
  if(kinds.size>1){chip(kind==='bus',()=>{nearKind=kind==='bus'?'all':'bus';},'Bus');chip(kind==='rail',()=>{nearKind=kind==='rail'?'all':'rail';},cities[city].rail||'Rail');}
- fill(chips,...groups.map(lineBlock),
+ fill(chips,...(whole?[note(new Set(whole.map(r=>r.name)).size+' Muni and BART lines, nearest first.')]:city==='sf'&&inCitySF()?[note('Loading every Muni and BART line…')]:[]),...groups.map(lineBlock),
   ...(groups.length?[]:[note('Nothing is due to leave near you soon.')]),...(near.note?[note(near.note)]:[]),...own,...(net()||near.online||!cities[city].engine?[credit()]:[]),city==='sf'&&!near.online?note('Times are from the published timetable.'+endsSoon):null);
 }
 // One line: when it leaves, and every stop from yours to the end.
