@@ -96,7 +96,8 @@ export function createMap(canvas,{onTap,onMove,onMark}){
   }else{c.fillStyle='#4a6156';c.font='14px system-ui';c.textAlign='center';const [x,y]=middle();c.fillText(tr(failed?'The map couldn’t load. Search still works.':'Loading map…'),x,y);}
   if(route){
    for(const seg of route){c.beginPath();seg.points.forEach((p,i)=>{const [x,y]=toScreen(...p);i?c.lineTo(x,y):c.moveTo(x,y);});
-    if(seg.walk){c.setLineDash([1,9]);c.strokeStyle='#2f7bf6';c.lineWidth=5.5;c.stroke();c.setLineDash([]);}
+    if(seg.taxi){c.setLineDash([12,7]);c.strokeStyle='#5d6b76';c.lineWidth=5;c.stroke();c.setLineDash([]);}
+    else if(seg.walk){c.setLineDash([1,9]);c.strokeStyle='#2f7bf6';c.lineWidth=5.5;c.stroke();c.setLineDash([]);}
     else{c.strokeStyle=casing(seg.color);c.lineWidth=9;c.stroke();c.strokeStyle=seg.color;c.lineWidth=6;c.stroke();if(scale>.06)for(const p of seg.dots||seg.points)dot(c,p,2.2,'#fff');}}
    for(const seg of route)if(!seg.walk){const ring=pale(seg.color)?casing(seg.color):seg.color;dot(c,seg.points[0],6,'#fff',ring,3);dot(c,seg.points.at(-1),6,'#fff',ring,3);}
    {const taken=[];if(city==='w'||city==='lv'||city==='la')for(const seg of route)if(seg.ends?.[0])for(const [i,xy] of [seg.points[0],seg.points.at(-1)].entries()){const [x,y]=toScreen(...xy);tag(c,taken,seg.ends[i],x,y,true,null,true);}drawNames(c,taken);

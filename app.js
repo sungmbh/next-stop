@@ -24,7 +24,7 @@ import * as bikes from './bikes.mjs?v=86';
 import {mixed,worthIt} from './mix.mjs?v=86';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
-import {sensible} from './trips.mjs?v=63';
+import {sensible,catchable} from './trips.mjs?v=98';
 import {canSpeak,say,hush,cue} from './voice.mjs?v=93';
 import * as sf from './sf.mjs?v=93';
 import * as bay from './bay.mjs?v=93';
@@ -89,7 +89,7 @@ const duration=t=>Math.max(1,Math.round((t.arrive-Math.max(t.leaveBy,Date.now())
 // With a time picked, it's either when you leave or when you want to be there.
 const by=()=>!!when&&arriveBy;
 // The latest you can set off and still make it walking briskly (100 m a minute, against the planner's 74).
-const canMake=(t,now=Date.now())=>t.walkOnly||t.leaveBy+(t.walkIn||0)*60000*(1-74/BRISK)>=now-60000;
+const canMake=(t,now=Date.now())=>catchable(t,now);
 // What makes one way better than another: time, plus walking and changes.
 const bestCost=(t,base)=>base/60000+(t.walkOnly?.35:.75)*t.walk+3*t.changes;
 const leaveText=t=>{if(t.walkOnly)return by()?'Leave by '+stamp(t.leaveBy):when?'Leave '+stamp(when):'Leave any time';if(when)return (t.flex?'Leave ':'Leave by ')+stamp(t.leaveBy);const m=minutesTo(t.leaveBy);return m<-1?(canMake(t)?'Hurry to make it':'May have left'):m<1?'Leave now':'Leave in '+mins(m);};
@@ -898,7 +898,7 @@ function showShort(got){if(result!==got||screen!=='routes'||how!=='transit')retu
 // Every list of trips is timed the same way: the walk along real streets, and for a direct ride any earlier run that
 // a brisk walk still makes, so the home card, the route list and the trip screen agree.
 async function fitTrips(c,a,trips){
- if(c!=='sf'&&c!=='tp')return;const engine=cities[c].engine,mine=trips.filter(t=>!t.walkOnly&&!t.bike&&!t.flex&&t.legs?.[0]?.from);
+ if(c!=='sf'&&c!=='tp')return;const engine=cities[c].engine,mine=trips.filter(t=>!t.walkOnly&&!t.bike&&!t.flex&&!t.taxiIn&&t.legs?.[0]?.from);
  await askWalks(a,mine.map(t=>t.legs[0].from.xy));
  await Promise.all(mine.map(async t=>{const l=t.legs[0],s=footSeconds(a,l.from.xy);if(typeof s==='number'){const extra=Math.max(1,Math.ceil(s/60))-Math.max(1,Math.round(t.walkIn));t.walkIn+=extra;t.walk+=extra;t.leaveBy-=extra*60000;}
   if(l.every||!engine.later)return;
