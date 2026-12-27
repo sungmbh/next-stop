@@ -1631,4 +1631,5 @@ export default {"My CES days":"我的 CES 日程",
 "Arrive at {0}":"到达 {0}",
 "No faster transit or walk found. Waiting for the {0} is still best.":"没有更快的公交或步行路线，等 {0} 仍是最好的。",
 "Long wait: the best way leaves in {0}.":"需久候：最佳路线 {0}后出发。",
-"Home about {0}":"约 {0} 到家"};
+"Home about {0}":"约 {0} 到家",
+"Other matches":"其他结果"};

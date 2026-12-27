@@ -5,18 +5,18 @@ import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=119';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=116';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=121';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=110';
 import * as gcal from './calendar.mjs?v=93';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=120';
 import {findNames,townAt,baseName} from './names.mjs?v=117';
 import {corners,trails} from './corners.mjs?v=1';
-import {far,setWhere} from './units.mjs?v=116';
+import {far,setWhere} from './units.mjs?v=121';
 import * as area from './area.mjs?v=120';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=110';
 import {bindMic,stopDictation} from './entry.mjs?v=116';
-import {createMap} from './map.mjs?v=116';
+import {createMap} from './map.mjs?v=121';
 import * as tp from './tp.mjs?v=82';
 import * as globe from './globe.mjs?v=119';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -29,7 +29,7 @@ import {mixed,worthIt} from './mix.mjs?v=119';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible,catchable} from './trips.mjs?v=98';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=116';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=121';
 import * as sf from './sf.mjs?v=119';
 import * as bay from './bay.mjs?v=119';
 import {feedAt,feedStop} from './live.mjs?v=4';
@@ -40,7 +40,7 @@ import * as apps from './ride-apps.mjs?v=3';
 import * as cesData from './cesdata.mjs?v=91';
 import {syncCes,fixed} from './cessync.mjs?v=93';
 import {dayPlanner,redrawPlanner} from './cesmap.mjs?v=93';
-import {cesGuide,mark} from './cesguide.mjs?v=119';
+import {cesGuide,mark} from './cesguide.mjs?v=121';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -840,7 +840,7 @@ function everywhere(q,mid,list,pick,away){
   const corner=[...list.querySelectorAll('.row')].find(r=>!box.contains(r))?.place;
   top=!typed&&!(corner&&(corner.lead||corner.sub==='Intersection'))&&(box.dataset.top==='1'||!!mid&&found.have.some(xy=>meters(xy,mid)<60000)||!near());
   // The same business from the other search: one row per spot, and the number at the top always matches the rows.
-  for(const row of list.querySelectorAll('.row')){const p=row.place;if(!p||p.lead||box.contains(row)||baseName(p.label)!==found.base)continue;if(!found.have.some(xy=>meters(xy,p.xy)<700)){if(found.town&&meters(p.xy,found.town)>40000){row.remove();continue;}found.have.push(p.xy);found.extra++;found.head.after(row);found.title();}else row.remove();}if(top)list.prepend(box);else{const end=list.querySelector(':scope>.missing');end?end.before(box):list.append(box);}};
+  for(const row of list.querySelectorAll('.row')){const p=row.place;if(!p||p.lead||box.contains(row))continue;const b=baseName(p.label);if(b!==found.base&&!(b.includes(' ')&&found.base.startsWith(b+' '))){if(found.listed.some(o=>o.key===nameKey(p.label)&&meters(o.xy,p.xy)<150))row.remove();continue;}if(!found.have.some(xy=>meters(xy,p.xy)<700)){if(found.town&&meters(p.xy,found.town)>40000){row.remove();continue;}found.have.push(p.xy);found.extra++;found.head.after(row);found.title();}else row.remove();}if(top)list.prepend(box);else{const end=list.querySelector(':scope>.missing');end?end.before(box):list.append(box);}list.querySelector(':scope>h2.others')?.remove();if(top&&box.nextElementSibling?.matches('.row'))box.after(el('h2','others','Other matches'));};
  if(!/[a-z]{2}/i.test(q))return {place};
  (async()=>{
   const dc=q.match(/^(.{3,}?)[\s,]+(?:in\s+)?(?:washington(?:[\s,]+d\.?\s?c\.?)?|d\.?c\.?)$/i),named=dc?{town:{label:'Washington, D.C.',xy:[38.9,-77.04]},rest:dc[1]}:await area.inCity(q).catch(()=>null);
@@ -861,7 +861,7 @@ function everywhere(q,mid,list,pick,away){
   const rows=async l=>Promise.all(l.map(async p=>{const town=await townAt(p.xy).catch(()=>''),sub=(p.address?[p.address,town].filter(Boolean).join(' · '):town&&'near '+town)||p.type;return row('pin',p.label,sub,()=>pick({label:p.label,sub,xy:p.xy,kind:'pin'}),away(p.xy));}));
   const first=await rows(all_.slice(0,6)),more=all_.length>6?button('text',async()=>{const next=await rows(all_.slice(6,150));more.replaceWith(...next,...(all_.length>150?[note('Add a city to narrow the list, like “'+title+' Chicago”.')]:[]));},'Show all '+Math.min(150,all_.length)+' locations'):null;
   box.dataset.top=inTown?'1':'0';
-  const head=el('h2');found={base:baseName(title),have:all_.map(p=>p.xy),extra:0,head,town:inTown?named.town.xy:null,title:()=>{const k=n+found.extra;head.textContent=note0+title+' · '+(r.more?'at least ':'')+k+(k===1?' location ':' locations ')+where;}};found.title();
+  const head=el('h2');found={base:baseName(title),listed:all_.map(p=>({key:nameKey(p.label),xy:p.xy})),have:all_.map(p=>p.xy),extra:0,head,town:inTown?named.town.xy:null,title:()=>{const k=n+found.extra;head.textContent=note0+title+' · '+(r.more?'at least ':'')+k+(k===1?' location ':' locations ')+where;}};found.title();
   box.replaceChildren(head,...first,...(more?[more]:[]));place();
  })().catch(()=>{});
  return {place};

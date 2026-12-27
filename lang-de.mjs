@@ -1631,4 +1631,5 @@ export default {"My CES days":"Meine CES-Tage",
 "Arrive at {0}":"Ankunft an {0}",
 "No faster transit or walk found. Waiting for the {0} is still best.":"Kein schnellerer Weg gefunden. Auf die {0} zu warten ist am besten.",
 "Long wait: the best way leaves in {0}.":"Lange Wartezeit: der beste Weg startet in {0}.",
-"Home about {0}":"Zu Hause gegen {0}"};
+"Home about {0}":"Zu Hause gegen {0}",
+"Other matches":"Weitere Treffer"};
