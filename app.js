@@ -2,7 +2,7 @@ import {askWalks,timeRows,footSeconds} from './foot.mjs?v=72';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=74';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=75';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
@@ -10,7 +10,7 @@ import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=72';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=74';
+import {createMap} from './map.mjs?v=75';
 import * as tp from './tp.mjs?v=64';
 import * as globe from './globe.mjs?v=72';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -21,7 +21,7 @@ import * as bikes from './bikes.mjs?v=72';
 import {mixed,worthIt} from './mix.mjs?v=72';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=74';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=75';
 import * as sf from './sf.mjs?v=66';
 import * as bay from './bay.mjs?v=72';
 import {feedAt} from './live.mjs?v=4';
@@ -338,7 +338,7 @@ function drawHome(){
   }else if(nearError)list.append(note('Departures couldn’t load.'),button('text',loadNear,'Try again'));else list.append(skeleton());
  }
  const guide=city==='lv'&&ces.on(Date.now())?button('event tap ces',openCes,icon('ces'),el('span','row-text',el('strong','','CES® 2027 guide'),el('small','','Companies, events, shuttles')),el('span','event-go','Open')):null;
- fill(...[verdictCard(),resumeCard(),eventCard(),cesNext(),guide].filter(Boolean),quick,list);
+ fill(...[verdictCard(),resumeCard(),myStopsBlock(),eventCard(),cesNext(),guide].filter(Boolean),quick,list);
 }
 // ---------- leave now? ----------
 // The first thing you see: should you set off? Green: there's time. Amber: go now. Red: this one is slipping away.
@@ -381,6 +381,30 @@ function nearVerdict(){
 function verdictCard(){
  if(!cities[city].engine||!here())return null;
  const dest=goingTo();if(!dest)return nearVerdict();planVerdict(dest);return tripVerdict(dest);
+}
+// ---------- my stops ----------
+// Stops you keep on the home screen, closest first, each with its next two departures.
+const myStops=()=>(store.get('mystops.'+city)||[]).filter(x=>x&&typeof x.name==='string'&&inside(x.xy,city));
+const sameStop=(a,b)=>a.name===b.name&&meters(a.xy,b.xy)<40;
+function keepStop(p,on){const rest=myStops().filter(x=>!sameStop(x,p));store.put('mystops.'+city,on?[...rest,{name:p.name,xy:p.xy,kind:p.kind||'bus',stopId:p.stopId}].slice(-6):rest);toast(on?'Added to My stops':'Removed from My stops');}
+function keepButton(p){const on=myStops().some(x=>sameStop(x,p)),b=button('second',()=>{keepStop(p,!on);b.replaceWith(keepButton(p));},icon(on?'trash':'plus'),on?'Remove from My stops':'Keep on home screen');return b;}
+const myTimes=new Map();
+async function loadMine(s){
+ const c=city,key=c+s.name+s.xy.join(),old=myTimes.get(key),engine=cities[c].engine;if(!engine||old&&(old.busy||Date.now()-old.at<(net()?240000:60000)))return;
+ const job={at:Date.now(),busy:true,rows:old?.rows||null};myTimes.set(key,job);
+ try{const got=await engine.nearbyLines(s.xy);if(got.online)await engine.retime?.(got.rows);const rail=s.kind==='rail';job.rows=got.rows.filter(r=>meters(r.xy,s.xy)<(rail?220:45)&&(r.kind==='rail')===rail);}catch{job.failed=true;}
+ job.busy=false;if(screen==='home'&&city===c&&idle())drawHome();
+}
+function stopTile(s){
+ loadMine(s);const job=myTimes.get(city+s.name+s.xy.join()),now=Date.now(),next=(job?.rows||[]).flatMap(r=>r.times.filter(t=>t>now-30000).map(t=>({r,t}))).sort((a,b)=>a.t-b.t).slice(0,2);
+ return button('stop-tile',()=>openStop(s),el('strong','stop-name',s.name),el('small','',here()&&meters(here().xy,s.xy)<2500?footText(footSeconds(here().xy,s.xy),meters(here().xy,s.xy)):s.kind==='rail'?'Station':'Stop'),
+  ...next.map(({r,t})=>el('span','stop-next',lineChip({...r,name:r.name.replace(/^Caltrain /,'')}),el('b','',until(t)),el('small','','to '+(r.toward||'end of line')))),
+  next.length?null:el('span','stop-none',job?.rows?'Nothing due soon':job?.failed?'Times couldn’t load':'Checking times…'));
+}
+function myStopsBlock(){
+ if(!cities[city].engine)return null;const at=here()?.xy,list=myStops();if(at)list.sort((a,b)=>meters(at,a.xy)-meters(at,b.xy));
+ if(!list.length){const r=at&&[...(near?.rows||[])].sort((a,b)=>a.distance-b.distance)[0];return r?button('stop-add',()=>{keepStop(stopOf(r),true);drawHome();},icon('plus'),el('span','row-text',el('strong','','Keep your stops here'),el('small','','Add '+r.stop))):null;}
+ return el('div','my-stops',el('h2','','My stops'),el('div','stop-grid',...list.map(stopTile)));
 }
 // The next thing in your CES day, with the time to leave from where you are now.
 let hop=null,hopFor='';
@@ -1390,6 +1414,7 @@ function enterPlace(){
  const target={label:p.label,sub:p.sub||'',xy:p.xy},acts=el('div','acts');
  if(cities[city].engine)acts.append(button('primary',()=>directions(target),icon('next'),'Directions'),button('second',()=>{from=target;to=null;side='to';saveAs=null;go('search');},'Start here'));
  else acts.append(link('Directions in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+p.xy.map(v=>v.toFixed(6)).join('%2C'),'primary'),button('second',()=>{to=target;from=null;how='car';go('routes');},icon('car'),'Drive, bike or walk'));
+ if(p.stop&&cities[city].engine)acts.append(keepButton(p));
  for(const k of slots())acts.append(button('second',()=>savePlace(k,target),icon(k),'Save as '+slotName(k)));
  if(here()&&meters(here().xy,p.xy)>=40&&meters(here().xy,p.xy)<2500)acts.append(button('second',()=>guideTo(p),icon('walk'),'Walk there'));
  const list=el('div','near');$('body').replaceChildren(...(way.textContent?[way]:[]),acts,list);
