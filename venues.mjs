@@ -25,7 +25,7 @@ function byAddress(all,raw,near){
 }
 const lineText=(x,i)=>x.hay.slice(x.at[i]+1,x.at[i+1]).trim();
 async function part(city,n){
- const r=await fetch(`/poi-places-${city}-${n}.bin?v=3`);if(!r.ok||!r.body)throw Error();return openPlaces(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json());
+ const r=await fetch(`/poi-places-${city}-${n}.bin?v=4`);if(!r.ok||!r.body)throw Error();return openPlaces(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json());
 }
 export function openPlaces(d){
  const size=d.lat.length,lat=new Float64Array(size),lon=new Float64Array(size);let la=0,lo=0;for(let i=0;i<size;i++){lat[i]=(la+=d.lat[i])/1e5;lon[i]=(lo+=d.lon[i])/1e5;}
