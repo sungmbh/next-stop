@@ -1,6 +1,7 @@
 // The CES 2027 guide: one search for companies, booths, events and hotels, a day planner, hotel shuttles, badge pickup and getting around.
-import * as data from './cesdata.mjs?v=35';
+import * as data from './cesdata.mjs?v=91';
 import {quick,boarding} from './vegas.mjs?v=86';
+import {partyMap,isMeeting} from './cesmap.mjs?v=1';
 let typed='';
 // The two authoritative campus PDFs, linked from the CES LVCC and Venetian campus pages.
 const MAPS=[
@@ -18,7 +19,7 @@ export function mark(){
  for(const x of [17.200,23.900,30.600])add('path',{d:`M${x} 17h4.700l-4.200 14h-4.700z`,fill:'#231f8f'});
  return s;
 }
-export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,here,go,show,hotels,locate,home,calendar}){
+export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,here,go,show,hotels,locate,home,calendar,createMap,autoMap}){
  const fmt=o=>t=>new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',...o}).format(new Date(t)).replace(':00',''),clock=fmt({hour:'numeric',minute:'2-digit'}),dayOf=fmt({weekday:'short',month:'short',day:'numeric'});
  const now=Date.now(),day=ces.showDay(now),x=button('second ces-close',()=>m.close(),'Close guide');
  const place=(label,sub,xy)=>({label,sub,xy}),chip=r=>lineChip({kind:'bus',name:r===9?'Tech Express':'CES '+r,color:ces.colors[r]});
@@ -81,7 +82,7 @@ export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,h
  input.oninput=search;
 
  // ---- my day ----
- const plan=el('div',''),form=el('div',''),items=()=>(store.get('ces.day')||[]).filter(x=>(x.end||x.at+18e5)>Date.now()-36e5).sort((a,b)=>a.at-b.at),save=l=>{store.put('ces.day',l.slice(0,60));drawDay();};
+ const plan=el('div',''),form=el('div',''),items=()=>(store.get('ces.day')||[]).filter(x=>(x.end||x.at+18e5)>Date.now()-36e5).sort((a,b)=>a.at-b.at),save=l=>{store.put('ces.day',l.slice(0,150));drawDay();};
  const put=x=>{const l=items();if(l.some(y=>y.title===x.title&&y.at===x.at)){say('Already in your day');return;}save([...l,{...x,id:Date.now().toString(36)+l.length}]);say('Added to your day');};
  const say=t=>{status2.textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>{status2.textContent='';},4000);},status2=el('p','ces-said','');status2.setAttribute('role','status');
  const ask=(title,sub,xy)=>{
@@ -103,7 +104,7 @@ export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,h
    if(hop){const spare=prev.end?Math.round((x.at-prev.end)/60000):null,tight=spare!==null&&spare<hop.min+5;leave=x.at-(hop.min+5)*60000;
     parts.push(el('p','ces-hop'+(tight?' tight':''),icon(hop.by==='walk'?'walk':hop.by==='taxi'?'car':'bus'),el('span','','About '+hop.min+' min '+(hop.by==='walk'?'on foot':hop.by==='taxi'?'by taxi':'with '+hop.name)+(prev.start?' from your hotel':'')+(tight?'. Too tight: you have '+Math.max(0,spare)+' min':'. Leave by '+clock(leave)))));}
    const from=prev,route=()=>go(place(x.title,x.sub,x.xy),here()?null:from&&place(from.title,'',from.xy),leave);
-   const gone=button('round small',()=>{save(items().filter(y=>y.id!==x.id));drawDayItems(k,content);},icon('trash'));gone.setAttribute('aria-label','Remove '+x.title);
+   const gone=button('round small',()=>{if(x.cal)store.put('ces.gone',[...(store.get('ces.gone')||[]),x.title+'|'+x.at].slice(-200));save(items().filter(y=>y.id!==x.id));drawDayItems(k,content);},icon('trash'));gone.setAttribute('aria-label','Remove '+x.title);
    parts.push(el('div','ces-row',button('ces-main opens',()=>savedPage(x,route),el('strong','',clock(x.at)+' '+x.title),x.sub?el('small','',x.sub):null),el('span','ces-acts',gone,button('event-go',route,'Go'))));
    prev={title:x.title,xy:x.xy,end:x.end||x.at+18e5};
   }
@@ -113,10 +114,29 @@ export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,h
   const byDay=new Map();for(const x of items()){const k=ces.vegasTime(x.at).date;const entry=byDay.get(k);if(entry)entry.total++;else byDay.set(k,{title:dayOf(x.at),total:1});}
   const days=[...byDay].map(([k,{title,total}])=>button('row ces-day',()=>dayPage(k,title),icon('calendar'),el('span','row-text',el('strong','',title),el('small','',total===1?'1 saved stop':total+' saved stops')),icon('next')));
   plan.replaceChildren(...[backHome(),...days,days.length?null:note('Add companies, halls and events with the + button. You’ll see how long each move takes and when to leave.'),
-   calendar&&calendar.available()?button('second',async()=>{if(!calendar.signedIn()){calendar.signIn();return;}say('Checking your calendar…');try{const got=await calendar.range(Math.max(Date.now(),ces.vegasMoment('2027-01-03',0)),ces.vegasMoment('2027-01-11',0)),miss=[];let n=0;const l2=items();
-     for(const e of got||[]){if(!e.where||l2.some(y=>y.title===e.title&&y.at===e.at))continue;const p=data.placeIn(e.where+' '+e.title,ces)||await locate(e.where).catch(()=>null);if(p){l2.push({title:e.title,sub:e.where.replace(/\s+/g,' ').slice(0,90),xy:p.xy,at:e.at,end:e.end,id:'c'+e.at+l2.length});n++;}else miss.push(e.title);}
-     save(l2);say(got===null?'Google needs a quick sign-in again':n?'Added '+n+' from your calendar'+(miss.length?'. No place found for '+miss.slice(0,3).join(', '):''):miss.length?'No place found for '+miss.slice(0,3).join(', '):'No new meetings with an address during the show');}catch{say('Your calendar couldn’t load');}},icon('calendar'),calendar.signedIn()?'Add meetings from my calendar':'Connect Google Calendar'):null].filter(Boolean));
+   calendar&&calendar.available()?button('second',async()=>{if(!calendar.signedIn()){calendar.signIn();return;}say('Checking your calendar…');say(await sync());},icon('calendar'),calendar.signedIn()?'Add meetings from my calendar':'Connect Google Calendar'):null].filter(Boolean));
  };
+
+ // ---- calendar and party map ----
+ // Calendar entries are replaced each time, so moved and declined ones don't linger. Ones you removed stay removed.
+ const vegas=[36.115,-115.17],spot=async e=>{
+  const online=/teams|zoom|google meet|meet\.google|https?:/i.test(e.where),w=online?'':e.where.trim();if(/^las vegas(, ?nv)?( \d{5})?(, ?(usa|united states))?$/i.test(w))return data.placeIn(e.title);
+  let p=(w&&data.placeIn(w))||data.placeIn(e.title);if(!p&&w&&(/las vegas|nevada|\bNV\b|paradise/i.test(w)||!w.includes(',')))p=await locate(w).catch(()=>null);return p&&meters(vegas,p.xy)<30000?p:null;};
+ const sync=async()=>{try{
+  const got=await calendar.range(Math.max(Date.now()-6*36e5,ces.vegasMoment('2027-01-04',0)),ces.vegasMoment('2027-01-09',0));if(got===null)return 'Google needs a quick sign-in again';
+  const gone=new Set(store.get('ces.gone')||[]),open=got.filter(e=>!gone.has(e.title+'|'+e.at)&&(e.where||data.placeIn(e.title)||isMeeting(e.title))),found=await Promise.all(open.map(spot)),cal=[],miss=[];
+  open.forEach((e,i)=>{const x={title:e.title,sub:e.where.replace(/\s+/g,' ').slice(0,90),at:e.at,end:e.end,meet:isMeeting(e.title,e.where)};if(found[i])cal.push({...x,xy:found[i].xy,id:'c'+e.at+'.'+i,cal:true});else if(!/teams|zoom|google meet|meet\.google/i.test(e.where))miss.push(x);});
+  save([...items().filter(x=>!x.cal&&!/^c\d/.test(x.id)&&!cal.some(c=>c.title===x.title&&c.at===x.at)),...cal].sort((a,b)=>a.at-b.at));store.put('ces.miss',miss.slice(0,60));store.put('ces.synced',Date.now());
+  return cal.length+miss.length?'Updated from your calendar: '+cal.length+' on the map'+(miss.length?', '+miss.length+' without a place':''):'No events with an address during the show';
+ }catch{return 'Your calendar couldn’t load';}};
+ const usable=calendar&&calendar.available()&&createMap;
+ const openMap=()=>{
+  const update=usable?async()=>{if(!calendar.signedIn()){store.put('ces.pm',Date.now());calendar.signIn();return '';}return sync();}:null;
+  if(update)update.label=()=>calendar.signedIn()||calendar.connected()?'Update from my calendar':'Connect Google Calendar';
+  const view=partyMap({el,button,note,icon,createMap,store,ces,meters,walk:quick,stay,here,events:items,homeless:()=>(store.get('ces.miss')||[]).filter(x=>(x.end||x.at)>Date.now()-36e5),update,go:x=>go(place(x.title,x.sub,x.xy))});
+  if(update&&calendar.signedIn())view.refresh();
+ };
+ const mapButton=createMap?button('primary wide',openMap,icon('map'),'Meetings and parties map'):null;
 
  // ---- hotel shuttle ----
  const box=el('div',''),pick=el('select','time');pick.setAttribute('aria-label','Your hotel');
@@ -154,7 +174,7 @@ export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,h
  const badge=b=>button('row',()=>go(place(b.name+' badge pickup',b.where,b.xy)),el('span','row-text',el('strong','',b.name),el('small','',b.where),el('small',open(b)?'ces-open':'',hours(b))),at?el('span','away',meters(at,b.xy)<950?Math.round(meters(at,b.xy)/10)*10+' m':(meters(at,b.xy)/1000).toFixed(1)+' km'):null);
 
  const eventDays=()=>{const l=data.events('',Date.now()),out=[];let last='';for(const e of l){const k=dayOf(e.at);if(k!==last){out.push(el('h3','',k));last=k;}out.push(eventRow(e,false));}return [note('Each event shows who can get in. Times can change, so check its page first.'),...out];};
- m.replaceChildren(el('div','bar ces-top',mark(),el('div','bar-text',el('strong','','CES® 2027 guide'),el('small','','Las Vegas, January 6–9')),x),status,
+ m.replaceChildren(el('div','bar ces-top',mark(),el('div','bar-text',el('strong','','CES® 2027 guide'),el('small','','Las Vegas, January 6–9')),x),status,mapButton||'',
   input,found,form,status2,el('h2','','Venue maps'),el('div','ces-maps',...MAPS.map(([name,url])=>{const a=link('',url,'ces-map');a.append(icon('map'),el('span','row-text',el('strong','',name),el('small','','Official CES PDF')),icon('next'));return a;})),el('h2','','My CES day'),plan,el('h2','','Shuttle from your hotel'),pick,other,list2,box,
   el('h2','','More'),
   part('Events',...eventDays()),part('Companies',note('From company announcements and press guides. Booths can move, so check the official directory.'),...data.all().map(companyRow),official('')),
@@ -171,4 +191,5 @@ export function cesGuide({m,el,button,link,note,icon,lineChip,store,ces,meters,h
   note('From the CES flyers of September 29 and October 22, 2026. Details can change, so check the official pages on the day. CES® is a registered trademark of the Consumer Technology Association. This app isn’t affiliated with or endorsed by it.'));
  if(typed){input.value=typed;search();}
  m.onclick=e=>{if(e.target!==m)return;const r=m.getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)return;if(trail.length)goBack();else m.close();};if(!m.open)m.showModal();m.scrollTop=0;
+ if(autoMap&&createMap)openMap();
 }
