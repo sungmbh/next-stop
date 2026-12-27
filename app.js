@@ -548,10 +548,19 @@ function nearEntry(r){
  const add=button('mine-side',()=>{keepStop(entryOf(r),true);if(screen==='stops')drawStops();else drawHome();},icon('plus'));add.setAttribute('aria-label','Keep this stop');
  return stopEntry({chip:lineChip(r),way:towardText(r),open:()=>openLine(r)},{next:soonest([r]),side:add,sub:r.stop+walkNote(r.xy)});
 }
+// My Stops also looks farther than the home list: a line you use can be a longer walk than the ones around it.
+let wide=null;
+async function loadWide(){
+ const at=here()?.xy,c=city;if(!at||!['sf','la','lv','w'].includes(c)||wide?.busy||wide?.city===c&&meters(wide.xy,at)<150&&Date.now()-wide.at<120000)return;
+ const job=wide={city:c,xy:at,at:Date.now(),busy:true,rows:wide?.city===c?wide.rows:[]};
+ try{job.rows=(await globe.nearbyLines(at,{n:400,radius:900,mode:'BUS,TRAM'})).rows;}catch{}
+ job.busy=false;if(city===c&&screen==='stops')redrawStops();
+}
 // The stop you would board at for each line and direction near you, inbound first.
 function boarding(){
  const best=new Map(),mine=myStops();
- for(const r of near?.rows||[]){if(!soonest([r]).length||mine.some(s=>fits(s,r)))continue;const k=r.kind+r.name+(dirName(r)||r.toward),old=best.get(k);if(!old||r.distance<old.distance)best.set(k,r);}
+ const farther=screen==='stops'&&wide?.city===city&&here()&&meters(wide.xy,here().xy)<300?wide.rows:[];
+ for(const r of [...near?.rows||[],...farther]){if(!soonest([r]).length||mine.some(s=>fits(s,r)))continue;const k=r.kind+r.name+(dirName(r)||r.toward),old=best.get(k);if(!old||r.distance<old.distance)best.set(k,r);}
  return [...best.values()].sort((a,b)=>(dirName(b)==='Inbound')-(dirName(a)==='Inbound')||a.distance-b.distance);
 }
 const byDistance=list=>{const at=here()?.xy;return at?[...list].sort((a,b)=>meters(at,a.xy)-meters(at,b.xy)):list;};
@@ -563,11 +572,11 @@ function myStopsBlock(){
   ...(list.length?list.slice(0,4).map(s=>savedEntry(s)):picks.map(nearEntry)));
 }
 function enterStops(){
- map.setPin(null);map.setRoute(null);map.setPath(null);$('top').replaceChildren(header('My stops','Closest first'));setSnap('tall',true);drawStops();if(here()&&(!near||Date.now()-near.at>60000))loadNear();
- timer=setInterval(()=>{if(idle()){if(here()&&Date.now()-(near?.at||0)>(net()||near?.online?240000:40000))loadNear();else freshNear(drawStops);drawStops();}},20000);
+ map.setPin(null);map.setRoute(null);map.setPath(null);$('top').replaceChildren(header('My stops','Closest first'));setSnap('tall',true);drawStops();loadWide();if(here()&&(!near||Date.now()-near.at>60000))loadNear();
+ timer=setInterval(()=>{if(idle()){if(here()&&Date.now()-(near?.at||0)>(net()||near?.online?240000:40000))loadNear();else freshNear(drawStops);loadWide();drawStops();}},20000);
 }
 function drawStops(){
- const list=byDistance(myStops()),others=boarding().slice(0,16);
+ const list=byDistance(myStops()),others=boarding().slice(0,30);
  fill(el('div','my-stops',...(list.length?list.map(s=>savedEntry(s,true)):[note('Tap + on a line below to keep it here.')])),
   el('h2','','Near you'),...(!here()?[note('Turn on location to see stops near you.')]:!near?[skeleton()]:others.length?[el('div','my-stops',...others.map(nearEntry))]:[note('Nothing is due to leave near you soon.')]));
 }
