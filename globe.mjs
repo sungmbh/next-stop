@@ -51,7 +51,10 @@ async function route(from,to,modes,at,n=6,carIn=true,carOut=true,arriveBy=false)
  const q={fromPlace:point(from),toPlace:point(to),time:new Date(at).toISOString(),numItineraries:n,maxPreTransitTime:1800,maxPostTransitTime:1800,transitModes:allowed(modes),...(arriveBy?{arriveBy:true}:{})};
  const get=async extra=>((await ask('v6/plan',{...q,...extra})).itineraries||[]).map(view).filter(Boolean);
  // If no station is close enough to walk to, a taxi may do that part.
- let trips=await get({});if(!trips.length&&(carIn||carOut))trips=await get({...(carIn?{preTransitModes:'WALK,CAR'}:{}),...(carOut?{postTransitModes:'WALK,CAR'}:{})});return trips;
+ let trips=await get({});
+ // Before any taxi: a longer walk, or a later departure, such as the first train of a Sunday.
+ if(!trips.length)trips=await get({searchWindow:14400,maxPreTransitTime:2700,maxPostTransitTime:2700}).catch(()=>[]);
+ if(!trips.length&&(carIn||carOut))trips=await get({...(carIn?{preTransitModes:'WALK,CAR'}:{}),...(carOut?{postTransitModes:'WALK,CAR'}:{})});return trips;
 }
 const stations=[[25.0478,121.5170],[25.0493,121.5779],[25.0532,121.6070],[25.0141,121.4635]],closest=xy=>[...stations].sort((a,b)=>apart(a,xy)-apart(b,xy))[0];
 function join(a,b,gap){

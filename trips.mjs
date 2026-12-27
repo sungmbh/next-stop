@@ -9,7 +9,16 @@ const twice=t=>!t.walkOnly&&pairs(t).some(([a,b])=>a.name===b.name&&a.kind===b.k
 const special=t=>t.bike||t.taxiIn||t.taxiOut||t.legs.some(l=>l.long||l.fare&&l.fare!=='Free');
 // A direct ride also counts with its later buses, not only with the first one.
 const chances=u=>[[u.leaveBy,u.arrive],...(u.legs.length===1?(u.legs[0].lines||[]).flatMap(x=>x.times).filter(x=>x.at>u.legs[0].depart).map(x=>[u.leaveBy+x.at-u.legs[0].depart,u.arrive+x.at-u.legs[0].depart]):[])];
+// Can the first ride still be made? Hurrying (100 m a minute against the planner's 74) helps on foot, never in a taxi.
+export const catchable=(t,now=Date.now())=>!!t.walkOnly||t.leaveBy+Math.max(0,(t.walkIn||0)-(t.taxiIn||0))*MIN*(1-74/100)>=now-MIN;
+// A trip that can't happen as written: a ride that ends before it starts, or one boarded before you get there.
+export const broken=t=>!t.walkOnly&&!t.flex&&(!t.legs?.length||t.arrive<t.leaveBy||t.legs.some((l,i)=>l.arrive<l.depart-MIN||i&&!l.every&&l.depart<t.legs[i-1].arrive-MIN)||t.arrive<t.legs.at(-1).arrive-MIN);
+const cab=t=>!!(t.taxiIn||t.taxiOut);
+// A taxi is only offered when going on foot to the ride would get you there much later, or not at all.
+const needless=(t,trips)=>cab(t)&&trips.some(u=>u!==t&&!cab(u)&&!broken(u)&&u.arrive<=t.arrive+120*MIN);
 export function sensible(trips,now=Date.now()){
+ // Half an hour in a taxi just to reach a bus or train is no transit route.
+ trips=trips.filter(t=>!broken(t)&&(t.taxiIn||0)+(t.taxiOut||0)<=30);trips=trips.filter(t=>!needless(t,trips));
  const open=trips.filter(t=>!t.walkOnly&&t.legs?.length&&(t.flex||t.leaveBy>=now-MIN));
  const pointless=t=>{
   if(t.walkOnly||t.legs.length<2)return false;
