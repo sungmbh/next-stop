@@ -1631,4 +1631,5 @@ export default {"My CES days":"나의 CES 일정",
 "Arrive at {0}":"{0} 도착",
 "No faster transit or walk found. Waiting for the {0} is still best.":"더 빠른 방법이 없습니다. {0}을(를) 기다리는 것이 가장 좋습니다.",
 "Long wait: the best way leaves in {0}.":"긴 대기: 가장 좋은 경로는 {0} 후 출발합니다.",
-"Home about {0}":"{0}쯤 집 도착"};
+"Home about {0}":"{0}쯤 집 도착",
+"Other matches":"다른 검색 결과"};
