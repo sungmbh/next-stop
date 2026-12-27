@@ -12,7 +12,7 @@ export function loadMarks(city){
 // 0: that is its name. 1: its name starts that way, or holds every word typed.
 export function matchMarks(marks,text){
  const q=fold(text),words=q.split(' '),han=/\p{Script=Han}/u.test(q);if(q.length<(han?2:3))return [];
- const out=[];for(const m of marks){let score=9;for(const n of m.names){if(n===q){score=0;break;}if(score>1&&q.length>3&&(n.startsWith(q)||words.every(w=>(' '+n).includes(' '+w))||han&&n.includes(q)))score=1;}if(score<9)out.push({...m,score});}
+ const out=[];for(const m of marks){let score=9;for(const n of m.names){if(n===q||han&&m.type==='Station'&&n.replace(/^捷運/,'').replace(/(?<!車)站$/,'')===q){score=0;break;}if(score>1&&q.length>3&&(n.startsWith(q)||words.every(w=>(' '+n).includes(' '+w))||han&&n.includes(q)))score=1;}if(score<9)out.push({...m,score});}
  return out.sort((a,b)=>a.score-b.score||b.fame-a.fame).slice(0,6);
 }
 // A listing that carries a well-known place's name, or the name and a town, but sits somewhere else is a wrong pin.

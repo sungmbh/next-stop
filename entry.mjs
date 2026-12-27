@@ -10,8 +10,11 @@ export async function places(city,raw,addressSearch){
  const key=norm(raw);if(key.length<2)return [];
  const [data,addr]=await Promise.all([get(city),addressSearch?addressSearch(city,raw).catch(()=>[]):[]]);
  const found=data.places.flatMap(({row,keys})=>{const [label,address,lat,lon,kind,,ref]=row,score=Math.min(...keys.map(v=>match(v,key)));return score<Infinity?[{label,address,lat,lon,kind,ref,score}]:[]});
- const q=raw.toLowerCase().replace(/\bintersection\b|\bcross streets?\b/g,'').split(/\s+and\s+|\s*&\s*|\s*\/\s*|\s+at\s+/).map(norm).filter(Boolean);
- if(q.length===2&&q.every(v=>v.length>=2)){for(const {row:[lat,lon,names],keys} of data.junctions){for(let i=0;i<keys.length;i++)for(let j=i+1;j<keys.length;j++){const s=Math.min(match(keys[i],q[0])+match(keys[j],q[1]),match(keys[j],q[0])+match(keys[i],q[1]));if(Number.isFinite(s))found.push({label:names[i]+' & '+names[j],lat,lon,score:s-.3,kind:'intersection'});}}}
+ // "Geary x Divisadero", "corner of Fillmore and Union": both are one street corner.
+ const q=raw.toLowerCase().replace(/\bintersection( of)?\b|\bcross streets?\b|^\s*(the )?corner of\b/g,'').split(/\s+and\s+|\s*&\s*|\s*\/\s*|\s+at\s+|\s+x\s+|\s*@\s*/).map(norm).filter(Boolean);
+ // Both streets named in full, with or without "St" or "Ave": that corner is the answer.
+ const bare=v=>v.replace(/ (street|road|avenue|boulevard|drive)$/,''),side=(k,v)=>bare(k)===bare(v)?0:match(k,v);
+ if(q.length===2&&q.every(v=>v.length>=2)){for(const {row:[lat,lon,names],keys} of data.junctions){for(let i=0;i<keys.length;i++)for(let j=i+1;j<keys.length;j++){const s=Math.min(side(keys[i],q[0])+side(keys[j],q[1]),side(keys[j],q[0])+side(keys[i],q[1]));if(Number.isFinite(s))found.push({label:names[i]+' & '+names[j],lat,lon,score:s-.3,kind:'intersection'});}}}
  for(const x of addr)found.push({...x,address:x.label,score:x.score-.15,kind:'address'});
  found.sort((a,b)=>a.score-b.score||Number(!b.address)-Number(!a.address)||a.label.length-b.label.length||a.label.localeCompare(b.label));
  const seen=[];for(const x of found){if(seen.some(y=>norm(y.label)===norm(x.label)&&meters(y.lat,y.lon,x.lat,x.lon)<110))continue;x.cross=x.kind==='intersection'?null:junctionAt(data.junctions,x.lat,x.lon);seen.push(x);if(seen.length>=6)break;}return seen;
