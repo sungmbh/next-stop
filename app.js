@@ -4,7 +4,7 @@ import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=85';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=86';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
@@ -12,7 +12,7 @@ import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=86';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=85';
+import {createMap} from './map.mjs?v=86';
 import * as tp from './tp.mjs?v=82';
 import * as globe from './globe.mjs?v=86';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -24,7 +24,7 @@ import {mixed,worthIt} from './mix.mjs?v=86';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=85';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=86';
 import * as sf from './sf.mjs?v=82';
 import * as bay from './bay.mjs?v=86';
 import {feedAt,feedStop} from './live.mjs?v=4';
@@ -375,7 +375,7 @@ function tripVerdict(dest){
  if(t.walkOnly)return verdict('go','Walk there now',t.walk+' min walk to '+dest.name,'There about '+clock(arrive(t)),go);
  // The street walk is already in the trip's times (fitTrips), so this card and the list it opens say the same.
  const l=t.legs[0],walk=Math.max(1,Math.round(t.walkIn)),spare=Math.floor((t.leaveBy-now)/60000),next=list.find(x=>!x.walkOnly&&x.leaveBy>=t.leaveBy+120000);
- return verdict(spare>=3?'go':spare>=0?'soon':'stop',spare>=3?'Leave in '+mins(spare):spare>=0?'Leave now':'Run now',
+ return verdict(spare>=3?'go':spare>=0?'soon':'stop',spare>=1?'Leave in '+mins(spare):spare>=0?'Leave now':'Run now',
   l.name+' at '+clock(l.depart)+' · '+walk+' min walk to '+l.from.name,
   spare<0&&next?'Or take the next one and leave at '+clock(next.leaveBy):'To '+dest.name+' · there about '+clock(t.arrive),go);
 }
@@ -799,8 +799,18 @@ async function fitTrips(c,a,trips){
  if(c!=='sf'&&c!=='tp')return;const engine=cities[c].engine,mine=trips.filter(t=>!t.walkOnly&&!t.bike&&!t.flex&&t.legs?.[0]?.from);
  await askWalks(a,mine.map(t=>t.legs[0].from.xy));
  await Promise.all(mine.map(async t=>{const l=t.legs[0],s=footSeconds(a,l.from.xy);if(s!==null){const extra=Math.max(0,Math.ceil(s/60)-Math.max(1,Math.round(t.walkIn)));t.walkIn+=extra;t.walk+=extra;t.leaveBy-=extra*60000;}
-  if(t.legs.length>1||l.every||!engine.later)return;const got=await Promise.race([engine.later(l,Date.now()).catch(()=>null),new Promise(done=>setTimeout(done,3000))]),reach=Date.now()+t.walkIn*60000*74/BRISK,x=got?.times.find(x=>x.at>=reach&&x.at<l.depart-60000);if(!x)return;
-  const arrive=x.arrive||l.arrive+x.at-l.depart,after=t.arrive-l.arrive;l.depart=x.at;l.arrive=arrive;t.arrive=arrive+after;t.leaveBy=x.at-t.walkIn*60000;l.live=t.live=!!x.live;}));
+  if(l.every||!engine.later)return;
+  const later=leg=>Promise.race([engine.later(leg,Date.now()).catch(()=>null),new Promise(done=>setTimeout(done,3000))]);
+  let ready=Date.now()+t.walkIn*60000*74/BRISK;const moved=[];
+  for(const [i,leg] of t.legs.entries()){
+   if(i)ready=moved[i-1].arrive+((t.between?.[i]??t.transferWalk??0)+1)*60000;
+   if(leg.every)return;const x=(await later(leg))?.times.find(x=>x.at>=ready);
+   // No sooner run of this leg: keep the planned one if you still make it.
+   if(!x||x.at>leg.depart-60000){if(!i||ready>leg.depart)return;moved.push({depart:leg.depart,arrive:leg.arrive,live:leg.live});continue;}
+   moved.push({depart:x.at,arrive:x.arrive||leg.arrive+x.at-leg.depart,live:!!x.live});
+  }
+  const last=t.legs.at(-1),arrive=moved.at(-1).arrive+t.arrive-last.arrive;if(arrive>t.arrive-60000)return;
+  t.legs.forEach((leg,i)=>Object.assign(leg,moved[i]));t.arrive=arrive;t.leaveBy=moved[0].depart-t.walkIn*60000;t.live=moved.some(m=>m.live);}));
 }
 async function runPlan(){
  if(!cities[city].engine)return;const job=++planJob,key=planKey(),c=city;planState='loading';
@@ -830,7 +840,7 @@ const often=l=>l.loop?(l.opens>(when||Date.now())?'Opens '+clock(l.opens)+'. ':'
 const covers=(a,b)=>!a.walkOnly&&!b.walkOnly&&a.legs.length===b.legs.length&&b.legs.every((l,i)=>{const k=a.legs[i];return !(l.long&&Math.abs(k.depart-l.depart)>60000)&&k.kind===l.kind&&(k.name===l.name||others(k).some(x=>x.name===l.name))&&meters(k.from.xy,l.from.xy)<(i?400:160)&&meters(k.to.xy,l.to.xy)<400;});
 let moreRoutes=false;
 function ranked(){
- if(!result)return [];const base=t=>by()?when-t.leaveBy:t.arrive-result.now,cost={best:t=>bestCost(t,base(t)),fast:base,walk:t=>Math.round(t.walk)*1e6+base(t)/1000,stops:t=>(t.walkOnly?1e4:t.stops)*1e6+base(t)/1000}[pref];
+ if(!result)return [];const base=t=>by()?when-t.leaveBy:t.arrive-result.now,cost={best:t=>wet()?base(t)/60000+2*t.walk:bestCost(t,base(t)),fast:base,walk:t=>Math.round(t.walk)*1e6+base(t)/1000,stops:t=>(t.walkOnly?1e4:t.stops)*1e6+base(t)/1000}[pref];
  const seen=new Set(),kept=[];return result.trips.map(slide).filter(running).filter(t=>(canMake(t))&&(!by()||t.arrive<=when)).sort((a,b)=>cost(a)-cost(b)||a.arrive-b.arrive).filter(t=>{const k=t.walkOnly?'walk':t.legs.map(l=>l.name+l.toward+(l.long?l.depart:'')).join('>');if(seen.has(k)||kept.some(x=>covers(x,t)))return false;seen.add(k);kept.push(t);return true;}).slice(0,moreRoutes?24:8);
 }
 function shape(t){const end=to.xy,a=result.a;if(t.walkOnly)return [{walk:true,points:[a,end]}];
@@ -1254,7 +1264,7 @@ function connCard(x,later){
 
 // ---------- keeping watch outside the app ----------
 // A small floating window (picture-in-picture, drawn here) and notifications, for the ride you're on.
-const mini={video:null,canvas:null,pip:false,notify:false,timer:null,info:null,posted:'',reg:null};
+const mini={video:null,canvas:null,pip:false,notify:false,timer:null,info:null,posted:'',buzzed:'',reg:null};
 const watching=()=>mini.pip||mini.notify;
 function watchInfo(title,sub,x){mini.info={title,sub,x};if(!mini.notify&&store.get('notify')&&globalThis.Notification?.permission==='granted')turnNotify();paintMini();postStatus();}
 // The mini window has its own copy of the street map, kept off screen and redrawn by hand:
@@ -1294,7 +1304,9 @@ function dropMini(){mini.video=null;mini.canvas=null;mini.sheet?.remove();mini.s
 function notice(title,body,more){if(!mini.notify||!mini.reg)return;mini.reg.showNotification(tr(title),{body:body?tr(body):'',icon:'/next-stop-192.png',...more}).catch(()=>{});}
 function postStatus(){
  const i=mini.info;if(!mini.notify||!i||document.visibilityState==='visible')return;const x=i.x,title=x?x.short:i.title,body=x?x.margin||x.fallback:i.sub,key=title+'|'+body;
- if(key===mini.posted)return;mini.posted=key;notice(title,body,{tag:'ride',silent:true});
+ if(key===mini.posted)return;mini.posted=key;
+ const near=screen==='ride'&&ride?.on&&ride.at?.left<=1?ride.n+':'+ride.at.left:'',buzz=near&&near!==mini.buzzed;if(buzz)mini.buzzed=near;
+ notice(title,body,buzz?{tag:'ride',renotify:true,vibrate:[300,120,300,120,300]}:{tag:'ride',silent:true});
 }
 const clearStatus=()=>{mini.posted='';mini.reg?.getNotifications({tag:'ride'}).then(l=>l.forEach(n=>n.close())).catch(()=>{});};
 // The screen's own timers rest while the app is out of sight, so this one carries on.

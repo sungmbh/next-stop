@@ -1,5 +1,5 @@
 import {tidy} from './places.mjs?v=63';
-import {tr} from './i18n.mjs?v=85';
+import {tr} from './i18n.mjs?v=86';
 // Full-screen street map drawn on a canvas. It knows about stops, pins and routes, not about screens.
 const deg=Math.PI/180,E=100000;
 const files={sf:'poi-map-sf.bin',tp:'tpe-map.bin',tc:'tc-map.bin',lv:'poi-map-lv.bin',la:'poi-map-la.bin'},smallest={w:.00002,la:.0012,sf:.002};
@@ -70,6 +70,8 @@ export function createMap(canvas,{onTap,onMove}){
   if(scale>=.2)for(const s of shown)if(s.sign&&!near.has(s.key)){const [x,y]=toScreen(...s.xy);tag(c,taken,s.name.replace(/^CES shuttle, /,''),x,y,true);}
   if(scale>=.45)for(const s of shown)if(!s.sign&&!s.rail&&!near.has(s.key)){const [x,y]=toScreen(...s.xy);tag(c,taken,s.name,x,y,false);}
  }
+ // A pale line colour, such as Caltrain Local's grey, would vanish inside a white edge on a light map.
+ const pale=h=>/^#[0-9a-f]{6}$/i.test(h||'')&&[299,587,114].reduce((a,w,i)=>a+w*parseInt(h.slice(1+i*2,3+i*2),16),0)/1000>190,casing=h=>pale(h)?'#4a5a54':'#fff';
  function draw(){
   const W=canvas.clientWidth,H=canvas.clientHeight;if(!W||!H)return;const px=Math.min(devicePixelRatio||1,2);
   if(canvas.width!==Math.round(W*px)||canvas.height!==Math.round(H*px)){canvas.width=Math.round(W*px);canvas.height=Math.round(H*px);}
@@ -94,8 +96,8 @@ export function createMap(canvas,{onTap,onMove}){
   if(route){
    for(const seg of route){c.beginPath();seg.points.forEach((p,i)=>{const [x,y]=toScreen(...p);i?c.lineTo(x,y):c.moveTo(x,y);});
     if(seg.walk){c.setLineDash([1,9]);c.strokeStyle='#2f7bf6';c.lineWidth=5.5;c.stroke();c.setLineDash([]);}
-    else{c.strokeStyle='#fff';c.lineWidth=9;c.stroke();c.strokeStyle=seg.color;c.lineWidth=6;c.stroke();if(scale>.06)for(const p of seg.dots||seg.points)dot(c,p,2.2,'#fff');}}
-   for(const seg of route)if(!seg.walk){dot(c,seg.points[0],6,'#fff',seg.color,3);dot(c,seg.points.at(-1),6,'#fff',seg.color,3);}
+    else{c.strokeStyle=casing(seg.color);c.lineWidth=9;c.stroke();c.strokeStyle=seg.color;c.lineWidth=6;c.stroke();if(scale>.06)for(const p of seg.dots||seg.points)dot(c,p,2.2,'#fff');}}
+   for(const seg of route)if(!seg.walk){const ring=pale(seg.color)?casing(seg.color):seg.color;dot(c,seg.points[0],6,'#fff',ring,3);dot(c,seg.points.at(-1),6,'#fff',ring,3);}
    {const taken=[];if(city==='w'||city==='lv'||city==='la')for(const seg of route)if(seg.ends?.[0])for(const [i,xy] of [seg.points[0],seg.points.at(-1)].entries()){const [x,y]=toScreen(...xy);tag(c,taken,seg.ends[i],x,y,true,null,true);}drawNames(c,taken);
     // Stops worth naming while you ride: the next one and the one where you get off.
     for(const seg of route)for(const m of seg.marks||[]){const [x,y]=toScreen(...m.xy);dot(c,m.xy,m.last?9:6,'#fff',seg.color,m.last?5:3);taken.push([x-9,y-9,x+9,y+9]);tag(c,taken,m.name,x,y,true,m.sub,true);}}
