@@ -1,5 +1,5 @@
 // Feet and miles for English in the United States, meters and kilometers everywhere else.
-import {lang} from './i18n.mjs?v=109';
+import {lang} from './i18n.mjs?v=110';
 let where=()=>null;
 export const setWhere=f=>{where=f;};
 const US=[[24.4,49.4,-125,-66.8],[18.8,22.4,-160.5,-154.6],[51,71.5,-170,-129.9]];
