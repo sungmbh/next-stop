@@ -2,9 +2,11 @@
 let held=null,asked=0,job=null;
 // The relay's answer, or null when there is none or it's too old to trust.
 export async function predictions(now=Date.now()){
- if(now-asked>45000){asked=now;job=fetch('/api/rt',{signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.json():null).then(d=>{held=d?.at?d:null;}).catch(()=>{});}
+ if(now-asked>25000){asked=now;job=fetch('/api/rt',{cache:'no-store',signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.json():null).then(d=>{held=d?.at?d:null;}).catch(()=>{});}
  await job;return held&&now/1000-held.at<240?held:null;
 }
+// How old the feed's own times are, in seconds, or null when none are in use.
+export const feedAt=(now=Date.now())=>held&&now/1000-held.at<240?held.at*1000:null;
 // A run that's due soon on a line the feed is following, but that the feed doesn't list, isn't coming:
 // the agency's own stop signs don't show it either. Further ahead, runs may just not be listed yet.
 export const SOON=1800;

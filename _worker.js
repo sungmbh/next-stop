@@ -1,7 +1,7 @@
 // Relay for Bay Area live predictions (every agency in the regional feed) from 511.org. The key stays here (Pages secret KEY_511),
-// and the answer is shared for 90 seconds so the hourly limit on the key isn't used up. Nothing about the
+// and the answer is shared for 70 seconds so the hourly limit on the key isn't used up. Nothing about the
 // person asking is sent on. Only /api/* comes here (see _routes.json).
-const TTL=90;
+const TTL=70;
 // Just enough protobuf to read a GTFS-realtime feed.
 function* fields(b){let i=0;const num=()=>{let n=0,s=1,c;do{c=b[i++];n+=(c&127)*s;s*=128;}while(c>127);return n;};
  while(i<b.length){const tag=num(),f=tag>>>3,w=tag&7;if(w===0)yield [f,num()];else if(w===2){const n=num();yield [f,b.subarray(i,i+=n)];}else if(w===5)i+=4;else if(w===1)i+=8;else throw Error('feed');}}
