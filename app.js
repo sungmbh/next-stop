@@ -2,7 +2,7 @@ import {askWalks,timeRows,footSeconds} from './foot.mjs?v=72';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=75';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=76';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
@@ -10,7 +10,7 @@ import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=72';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=75';
+import {createMap} from './map.mjs?v=76';
 import * as tp from './tp.mjs?v=64';
 import * as globe from './globe.mjs?v=72';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -21,10 +21,10 @@ import * as bikes from './bikes.mjs?v=72';
 import {mixed,worthIt} from './mix.mjs?v=72';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=75';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=76';
 import * as sf from './sf.mjs?v=66';
 import * as bay from './bay.mjs?v=72';
-import {feedAt} from './live.mjs?v=4';
+import {feedAt,feedStop} from './live.mjs?v=4';
 import * as la from './la.mjs?v=72';
 import * as vegas from './vegas.mjs?v=72';
 import * as ces from './ces.mjs?v=31';
@@ -338,7 +338,7 @@ function drawHome(){
   }else if(nearError)list.append(note('Departures couldn’t load.'),button('text',loadNear,'Try again'));else list.append(skeleton());
  }
  const guide=city==='lv'&&ces.on(Date.now())?button('event tap ces',openCes,icon('ces'),el('span','row-text',el('strong','','CES® 2027 guide'),el('small','','Companies, events, shuttles')),el('span','event-go','Open')):null;
- fill(...[verdictCard(),resumeCard(),myStopsBlock(),eventCard(),cesNext(),guide].filter(Boolean),quick,list);
+ fill(...[verdictCard(),alertsBlock(),resumeCard(),myStopsBlock(),eventCard(),cesNext(),guide].filter(Boolean),quick,list);
 }
 // ---------- leave now? ----------
 // The first thing you see: should you set off? Green: there's time. Amber: go now. Red: this one is slipping away.
@@ -381,6 +381,36 @@ function nearVerdict(){
 function verdictCard(){
  if(!cities[city].engine||!here())return null;
  const dest=goingTo();if(!dest)return nearVerdict();planVerdict(dest);return tripVerdict(dest);
+}
+// ---------- service alerts ----------
+// Muni and Caltrain notices for the lines you use: your stops' lines, what's right around you, and Caltrain.
+let notices=null,noticesAsked=0;
+function loadNotices(){
+ if(Date.now()-noticesAsked<300000)return;noticesAsked=Date.now();
+ fetch('/api/alerts',{cache:'no-store',signal:AbortSignal.timeout(12000)}).then(r=>r.ok?r.json():null).then(d=>{if(!Array.isArray(d?.list))return;notices=d.list;if(screen==='home'&&city==='sf'&&idle())drawHome();}).catch(()=>{});
+}
+function myNotices(){
+ const saved=myStops(),names=new Set(),codes=new Set(saved.map(s=>feedStop(s.stopId)||s.stopId).filter(Boolean));
+ for(const s of saved)for(const r of myTimes.get(city+s.name+s.xy.join())?.rows||[])names.add(r.name);
+ for(const r of near?.rows||[])if(r.distance<(saved.length?150:300))names.add(r.name);
+ const got=[],seen=new Set();
+ for(const n of notices||[]){
+  const hit=n.who.filter(w=>w.a==='CT'||(w.r?names.has(w.r):w.s?codes.has(w.s):true));
+  if(!hit.length||seen.has(n.head))continue;seen.add(n.head);
+  const lines=[...new Set(hit.map(w=>w.a==='CT'?'Caltrain':w.r||'Muni'))];got.push({...n,lines:lines.slice(0,4).join(', '),own:hit.some(w=>w.a==='SF'&&w.r)});
+ }
+ return got.sort((a,b)=>b.own-a.own);
+}
+function showNotices(list){
+ const d=el('dialog','svc-list',el('h2','','Service alerts'),...list.map(n=>el('section','',el('strong','',n.lines),el('p','',n.head),n.body&&n.body!==n.head?el('p','note',n.body):null)),
+  button('primary wide',()=>d.close(),'Got it'));
+ d.onclose=()=>{d.remove();store.put('alerts.seen',(notices||[]).map(n=>n.id).slice(0,300));if(screen==='home')drawHome();};document.body.append(d);d.showModal();
+}
+function alertsBlock(){
+ if(city!=='sf')return null;loadNotices();const list=myNotices();if(!list.length)return null;
+ const seen=new Set(store.get('alerts.seen')||[]),fresh=list.filter(n=>!seen.has(n.id));
+ if(!fresh.length)return button('text svc-seen',()=>showNotices(list),'Service alerts ('+list.length+')');
+ return button('svc-alert',()=>showNotices(list),el('strong','','Service alert: '+fresh[0].lines),el('span','',fresh[0].head),fresh.length>1?el('small','','+'+(fresh.length-1)+' more'):null);
 }
 // ---------- my stops ----------
 // Stops you keep on the home screen, closest first, each with its next two departures.
