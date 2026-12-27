@@ -53,7 +53,7 @@ export async function linesAt(xy,rail){
  for(const {provider,index} of all){const trips=new Map();for(const [pi] of Object.values(index.tripIndex))trips.set(pi,(trips.get(pi)||0)+1);
   index.patterns.forEach(([route,dir,to,stops],pi)=>{for(let i=0;i<stops.length-1;i++){if(!stops[i][1])continue;const s=index.stops[stops[i][0]];if(!s||meters(xy,s.slice(1,3))>(rail?220:45))continue;
    const [label,mode]=index.routes[route]||[route,3],v=look(provider,label,mode);if((v.kind==='rail')!==rail)break;
-   const key=v.name+'|'+(provider==='SF'?dir:to),n=trips.get(pi)||0;if(!found.has(key)||found.get(key).n<n)found.set(key,{n,...v,toward:to||'',...(provider==='SF'?{dir,muni:true}:{}),stop:s[0],xy:s.slice(1,3),stopId:stops[i][0]});break;}});}
+   const key=v.name+'|'+(provider==='CT'?to:dir),n=trips.get(pi)||0;if(!found.has(key)||found.get(key).n<n)found.set(key,{n,...v,toward:sign(index,provider,pi),...(provider==='CT'?{}:{dir}),...(provider==='SF'?{muni:true}:{}),stop:s[0],xy:s.slice(1,3),stopId:stops[i][0]});break;}});}
  return [...found.values()].map(({n,...x})=>x);
 }
 // Upcoming departures for a set of pattern positions: Map(patternIndex -> stop position).
@@ -73,31 +73,39 @@ export async function nearbyLines(xy){
 export async function nextRuns(xy){return linesWithin(xy,0,129600);}
 // Every Muni line, and every BART line at its San Francisco stations, from the stop nearest to you, however far.
 // Each comes with its next times; a line that isn't running today is looked up to a week ahead.
-const inSF=s=>s[1]>37.707&&s[1]<37.84&&s[2]>-122.53&&s[2]<-122.35;
+const inSF=s=>s[1]>37.70&&s[1]<37.84&&s[2]>-122.53&&s[2]<-122.35;
+// BART signs one direction several ways ("SFO / SF / Antioch", "Antioch"), so its lines are grouped by direction
+// and the sign says where the train in question is going.
+function sign(index,provider,pi){
+ const [,,to,stops]=index.patterns[pi];if(provider!=='BA')return to||'';
+ const end=/^SFO \//.test(to||'')?index.stops[stops.at(-1)[0]]?.[0]:to;
+ return String(end||'').replace(/ \([^)]*\)/,'');
+}
 export async function everyLine(xy){
  const all=await indexes(),now=Math.floor(Date.now()/1000),rt=await predictions(),out=[];
  for(const {provider,index} of all){if(provider==='CT')continue;
   const groups=new Map(),wanted=new Map();
   index.patterns.forEach(([route,dir,to,stops],pi)=>{let best=null;for(let i=0;i<stops.length-1;i++){if(!stops[i][1])continue;const s=index.stops[stops[i][0]];if(!s||provider==='BA'&&!inSF(s))continue;const d=meters(xy,s.slice(1,3));if(!best||d<best.d)best={d,i,s,pi,dir,to,route,id:stops[i][0]};}
-   if(!best)return;const label=(index.routes[route]||[route])[0].replace(/-[NSEW]$/,''),key=label+'|'+(provider==='SF'?dir:to);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(best);wanted.set(pi,best.i);});
+   if(!best)return;const label=(index.routes[route]||[route])[0].replace(/-[NSEW]$/,''),key=label+'|'+(provider==='CT'?to:dir);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(best);wanted.set(pi,best.i);});
   const times=new Map();
   for(let day=0;day<8&&wanted.size;day++){for(const [pi,found] of upcoming(index,wanted,now+day*86400,86400,day?undefined:rt?.trips[provider])){times.set(pi,found);}
    for(const list of groups.values())if(list.some(x=>times.has(x.pi)))for(const x of list)wanted.delete(x.pi);}
   for(const list of groups.values()){const due=list.filter(x=>times.has(x.pi)),near=Math.min(...(due.length?due:list).map(x=>x.d)),first=x=>times.has(x.pi)?Math.min(...times.get(x.pi).keys()):Infinity;
    const x=(due.length?due:list).filter(x=>x.d<=near+250).sort((a,b)=>first(a)-first(b)||a.d-b.d)[0],merged=new Map();
-   for(const o of list)if(o.id===x.id)for(const [t,live] of times.get(o.pi)||[])merged.set(t,live);
-   const sorted=[...merged.keys()].sort((a,b)=>a-b),[label,mode]=index.routes[x.route]||[x.route,3];
-   out.push({...look(provider,label,mode),...(provider==='SF'?{dir:x.dir,muni:true}:{}),listed:true,toward:x.to||'',stop:x.s[0],xy:x.s.slice(1,3),stopId:x.id,distance:Math.round(x.d),ref:{provider,pattern:x.pi,from:x.i},times:sorted.slice(0,6).map(t=>t*1000),live:!!merged.get(sorted[0])});}}
+   for(const o of list)if(o.id===x.id)for(const [t,live] of times.get(o.pi)||[])merged.set(t,{live,pi:o.pi,i:o.i});
+   const sorted=[...merged.keys()].sort((a,b)=>a-b),[label,mode]=index.routes[x.route]||[x.route,3],next=merged.get(sorted[0])||x;
+   out.push({...look(provider,label,mode),...(provider==='CT'?{}:{dir:x.dir}),...(provider==='SF'?{muni:true}:{}),listed:true,toward:sign(index,provider,next.pi),stop:x.s[0],xy:x.s.slice(1,3),stopId:x.id,distance:Math.round(x.d),ref:{provider,pattern:next.pi,from:next.i},times:sorted.slice(0,6).map(t=>t*1000),live:!!merged.get(sorted[0])?.live});}}
  return out;
 }
 async function linesWithin(xy,extra,horizon=5400){
- const all=await indexes(),now=Math.floor(Date.now()/1000),rows=new Map(),rt=await predictions();
+ const all=await indexes(),now=Math.floor(Date.now()/1000),rows=new Map(),rt=await predictions(),indexesBy=Object.fromEntries(all.map(x=>[x.provider,x.index]));
  for(const {provider,index} of all){const max=(provider==='SF'?500:1200)+extra,wanted=new Map(),info=new Map();
   index.patterns.forEach(([route,,to,stops],pi)=>{let best=null;for(let i=0;i<stops.length-1;i++){if(!stops[i][1])continue;const s=index.stops[stops[i][0]];if(!s)continue;const d=meters(xy,s.slice(1,3));if(d<=max&&(!best||d<best.d))best={d,i,s};}if(best){wanted.set(pi,best.i);info.set(pi,{...best,route,to,pi,id:stops[best.i][0]});}});
-  for(const [pi,found] of upcoming(index,wanted,now,horizon,rt?.trips[provider])){const times=[...found.keys()].sort((a,b)=>a-b),live=found.get(times[0]);const x=info.get(pi),[label,mode]=index.routes[x.route]||[x.route,3],key=provider+'|'+label.replace(/-[NSEW]$/,'')+'|'+x.to,old=rows.get(key),d=Math.round(x.d);
-   if(old&&old.distance<d-1)continue;const same=old&&Math.abs(old.distance-d)<=1,merged=same?new Set([...old.all,...times]):new Set(times);
-   rows.set(key,{...look(provider,label,mode),...(provider==='SF'?{dir:index.patterns[x.pi][1]}:{}),toward:x.to||'',stop:x.s[0],xy:x.s.slice(1,3),stopId:x.id,distance:d,ref:{provider,pattern:x.pi,from:x.i},all:merged,live:same?old.live||live:live});}}
- return [...rows.values()].map(({all,...x})=>({...x,times:[...all].sort((a,b)=>a-b).slice(0,12).map(t=>t*1000)}));
+  for(const [pi,found] of upcoming(index,wanted,now,horizon,rt?.trips[provider])){const times=[...found.keys()].sort((a,b)=>a-b),live=found.get(times[0]);const x=info.get(pi),[label,mode]=index.routes[x.route]||[x.route,3],key=provider+'|'+label.replace(/-[NSEW]$/,'')+'|'+(provider==='BA'?index.patterns[pi][1]:x.to),old=rows.get(key),d=Math.round(x.d);
+   if(old&&old.distance<d-1)continue;const same=old&&Math.abs(old.distance-d)<=1,merged=new Map([...(same?old.all:[]),...times.map(t=>[t,{pi:x.pi,i:x.i,live:found.get(t)}])]);
+   rows.set(key,{...look(provider,label,mode),...(provider==='CT'?{}:{dir:index.patterns[x.pi][1]}),toward:x.to||'',stop:x.s[0],xy:x.s.slice(1,3),stopId:x.id,distance:d,ref:{provider,pattern:x.pi,from:x.i},all:merged,live:same?old.live||live:live});}}
+ return [...rows.values()].map(({all,...x})=>{const sorted=[...all.keys()].sort((a,b)=>a-b),next=all.get(sorted[0]),index=all.size&&indexesBy[x.ref.provider];
+  return {...x,...(x.ref.provider==='BA'&&next?{toward:sign(index,'BA',next.pi),ref:{provider:'BA',pattern:next.pi,from:next.i},live:next.live}:{}),times:sorted.slice(0,12).map(t=>t*1000)};});
 }
 // When these runs leave these stops, from the built-in timetable and the live feed, which have every stop.
 // Each ask is {provider,stop,trips}. null: nothing to say, so keep what the trip service gave.
@@ -133,7 +141,7 @@ export async function board(st){
  const all=await indexes(),now=Math.floor(Date.now()/1000),holder=all.find(x=>x.provider===(st.mode==='BART'?'BA':st.mode==='Caltrain'?'CT':'SF')),out=[];if(!holder)return out;const {index,provider}=holder,wanted=new Map();
  const rt=(await predictions())?.trips[provider];
  index.patterns.forEach(([,,,stops],pi)=>{const i=stops.findIndex(([id,on])=>{const x=index.stops[id];return on&&x&&(id===st.id||(st.mode!=='Muni'&&x[0]===st.name&&meters(x.slice(1,3),st.xy)<170));});if(i>=0&&i<stops.length-1)wanted.set(pi,i);});
- for(const [pi,times] of upcoming(index,wanted,now,7200,rt)){const [route,,to]=index.patterns[pi],[label,mode]=index.routes[route]||[route,3];for(const [t,live] of times)out.push({...look(provider,label,mode),toward:to||'',time:t*1000,live});}
+ for(const [pi,times] of upcoming(index,wanted,now,7200,rt)){const [route]=index.patterns[pi],to=sign(index,provider,pi),[label,mode]=index.routes[route]||[route,3];for(const [t,live] of times)out.push({...look(provider,label,mode),toward:to||'',time:t*1000,live});}
  return out.sort((a,b)=>a.time-b.time);
 }
 // Stops and train lines for the map. One direction per line keeps the drawing clean.
