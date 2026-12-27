@@ -9,7 +9,7 @@ import {languages,lang,setLanguage,tr} from './i18n.mjs?v=116';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=110';
 import * as gcal from './calendar.mjs?v=93';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=116';
-import {findNames,townAt,baseName} from './names.mjs?v=2';
+import {findNames,townAt,baseName} from './names.mjs?v=117';
 import {far,setWhere} from './units.mjs?v=116';
 import * as area from './area.mjs?v=116';
 import {findCities,loadWorld} from './world.mjs?v=20';
@@ -1012,10 +1012,13 @@ function shortFor(got){
 function showShort(got){if(result!==got||screen!=='routes'||how!=='transit')return;drawRoutes();const best=ranked()[0];if(best&&signature(best)!==previewed)preview(best);}
 // Every list of trips is timed the same way: the walk along real streets, and for a direct ride any earlier run that
 // a brisk walk still makes, so the home card, the route list and the trip screen agree.
-async function fitTrips(c,a,trips){
+async function fitTrips(c,a,trips,dest){
  if(c!=='sf'&&c!=='tp')return;const engine=cities[c].engine,mine=trips.filter(t=>!t.walkOnly&&!t.bike&&!t.flex&&!t.taxiIn&&t.legs?.[0]?.from);
- await askWalks(a,mine.map(t=>t.legs[0].from.xy));
+ // The walk after the last ride too, so the list, the ride screen and the arrival time all use the same walk.
+ const off=t=>!t.taxiOut&&dest&&t.legs.at(-1).to?.xy;
+ await Promise.all([askWalks(a,mine.map(t=>t.legs[0].from.xy)),...mine.filter(off).map(t=>askWalks(off(t),[dest]))]);
  await Promise.all(mine.map(async t=>{const l=t.legs[0],s=footSeconds(a,l.from.xy);if(typeof s==='number'){const extra=Math.max(1,Math.ceil(s/60))-Math.max(1,Math.round(t.walkIn));t.walkIn+=extra;t.walk+=extra;t.leaveBy-=extra*60000;}
+  const out=off(t)?footSeconds(off(t),dest):null;if(typeof out==='number'){const extra=Math.max(1,Math.ceil(out/60))-Math.round(t.walkOut||0);t.walkOut=(t.walkOut||0)+extra;t.walk+=extra;t.arrive+=extra*60000;}
   if(l.every||!engine.later)return;
   const later=leg=>Promise.race([engine.later(leg,Date.now()).catch(()=>null),new Promise(done=>setTimeout(done,3000))]);
   let ready=Date.now()+t.walkIn*60000*74/BRISK;const moved=[];
@@ -1036,7 +1039,7 @@ async function runPlan(){
  if(!from){await needLocation();if(job!==planJob)return;if(!here()){planState='nowhere';if(screen==='routes')drawRoutes();return;}}
  const a=from?from.xy:here().xy;
  try{if(meters(a,to.xy)<25){result={now:Date.now(),fetched:Date.now(),trips:[],untimed:[],note:'You’re already there.',a};}
-  else{const mix=mixes(c,a,to.xy),held=mix&&planned===key&&result?.trips.some(t=>t.bike),r=await planFor(c,a,to.xy);if(job!==planJob)return;if(!when){await fitTrips(c,a,r.trips);if(job!==planJob)return;}await askWalks(a,[to.xy]);if(job!==planJob)return;let w=walkTrip(a,to.xy,r.now);if(w&&by()){const leave=when-(w.arrive-w.leaveBy);w=leave>=Date.now()-60000?{...w,leaveBy:leave,arrive:when}:null;}if(r.tz&&c==='w')cities.w.tz=r.tz;const trips=sensible(w?[w,...r.trips]:r.trips);
+  else{const mix=mixes(c,a,to.xy),held=mix&&planned===key&&result?.trips.some(t=>t.bike),r=await planFor(c,a,to.xy);if(job!==planJob)return;if(!when){await fitTrips(c,a,r.trips,to.xy);if(job!==planJob)return;}await askWalks(a,[to.xy]);if(job!==planJob)return;let w=walkTrip(a,to.xy,r.now);if(w&&by()){const leave=when-(w.arrive-w.leaveBy);w=leave>=Date.now()-60000?{...w,leaveBy:leave,arrive:when}:null;}if(r.tz&&c==='w')cities.w.tz=r.tz;const trips=sensible(w?[w,...r.trips]:r.trips);
    // The first list doesn't wait for the bikes. Later ones do, so those trips don't blink out and back.
    if(held){trips.push(...worthIt(await mix,trips));if(job!==planJob)return;}const got={...r,fetched:Date.now(),trips,a,city:c};
    // Same for the short-walk routes: a list that already has them doesn't lose them while it updates.

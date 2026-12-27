@@ -44,10 +44,13 @@ export async function findNames(text,{town=null,at=null,reach=40000}={}){
  // One office is often on file twice, a few doors apart. Keep the entry that has a street.
  const kept=[];
  for(const p of list){p.base=baseName(p.name);const same=kept.findIndex(o=>o.base===p.base&&apart(o.xy,p.xy)<500);if(same<0)kept.push(p);else if(!kept[same].street&&p.street)kept[same]=p;}
+ // A pin with no street, near one of the same name that has one, is often a stray: it never comes before that one.
+ const rank=p=>{const far=apart(p.xy,from),twin=!p.street&&kept.find(o=>o.street&&o.base===p.base&&apart(o.xy,p.xy)<2000);return twin?Math.max(far,apart(twin.xy,from)+1):far;};
+ if(from)kept.sort((x,y)=>rank(x)-rank(y));
  // The name itself first ("Cooley LLP"), longer names after it ("Cooley Landing Park").
  const own=kept.filter(p=>p.base===base),rest=kept.filter(p=>p.base!==base);
  const ordered=[...own,...rest];
  // With more than one word typed, a nearby longer name beats the exact one a long way off.
- if(at&&q.includes(' ')){const band=p=>apart(p.xy,at)>100000?1:0;ordered.sort((x,y)=>band(x)-band(y)||(x.base===base?0:1)-(y.base===base?0:1)||apart(x.xy,at)-apart(y.xy,at));}
+ if(at&&q.includes(' ')){const band=p=>apart(p.xy,at)>100000?1:0;ordered.sort((x,y)=>band(x)-band(y)||(x.base===base?0:1)-(y.base===base?0:1)||rank(x)-rank(y));}
  return {list:ordered.map(p=>({label:p.name,address:p.street,xy:p.xy,type:p.type,own:p.base===base})),main:q.includes(' ')||!own.length?kept.length:own.length,more:hi-lo+1>MOST};
 }
