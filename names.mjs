@@ -46,5 +46,8 @@ export async function findNames(text,{town=null,at=null,reach=40000}={}){
  for(const p of list){p.base=baseName(p.name);const same=kept.findIndex(o=>o.base===p.base&&apart(o.xy,p.xy)<500);if(same<0)kept.push(p);else if(!kept[same].street&&p.street)kept[same]=p;}
  // The name itself first ("Cooley LLP"), longer names after it ("Cooley Landing Park").
  const own=kept.filter(p=>p.base===base),rest=kept.filter(p=>p.base!==base);
- return {list:[...own,...rest].map(p=>({label:p.name,address:p.street,xy:p.xy,type:p.type,own:p.base===base})),main:q.includes(' ')||!own.length?kept.length:own.length,more:hi-lo+1>MOST};
+ const ordered=[...own,...rest];
+ // With more than one word typed, a nearby longer name beats the exact one a long way off.
+ if(at&&q.includes(' ')){const band=p=>apart(p.xy,at)>100000?1:0;ordered.sort((x,y)=>band(x)-band(y)||(x.base===base?0:1)-(y.base===base?0:1)||apart(x.xy,at)-apart(y.xy,at));}
+ return {list:ordered.map(p=>({label:p.name,address:p.street,xy:p.xy,type:p.type,own:p.base===base})),main:q.includes(' ')||!own.length?kept.length:own.length,more:hi-lo+1>MOST};
 }
