@@ -9,6 +9,7 @@ import {languages,lang,setLanguage,tr} from './i18n.mjs?v=95';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=93';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
+import {findNames,townAt} from './names.mjs?v=1';
 import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=86';
@@ -751,6 +752,28 @@ async function phonePlaces(c,q,mid){
 }
 let looking=null; // the part of a large area you chose to search in
 function openSearch(which,key=null){side=which;saveAs=key;go('search');}
+// Every US office or branch of the name you typed, in any city. Add a city to see only the ones there.
+function everywhere(q,mid,list,pick,away){
+ const box=el('div','names'),local=x=>[...list.querySelectorAll('.row')].filter(r=>!box.contains(r)).some(r=>nameKey(r.querySelector('strong')?.textContent).startsWith(nameKey(x)));
+ let top=null;const place=()=>{if(!box.childElementCount)return;for(const x of list.querySelectorAll('.none'))x.remove();top??=box.dataset.top==='1'||!local(q);if(top)list.prepend(box);else{const end=list.querySelector(':scope>.missing');end?end.before(box):list.append(box);}};
+ if(!/[a-z]{2}/i.test(q))return {place};
+ (async()=>{
+  const dc=q.match(/^(.{3,}?)[\s,]+(?:in\s+)?(?:washington(?:[\s,]+d\.?\s?c\.?)?|d\.?c\.?)$/i),named=dc?{town:{label:'Washington, D.C.',xy:[38.9,-77.04]},rest:dc[1]}:await area.inCity(q).catch(()=>null);
+  if(named)named.rest=named.rest.replace(/\s+(in|near)$/i,'');
+  const [all,there]=await Promise.all([findNames(q,{at:mid}),named?findNames(named.rest,{town:named.town.xy}):null]);
+  // "Cooley San Diego" means Cooley there. "Boston Consulting Group" is one name.
+  const atEnd=!!named&&nameKey(q).startsWith(nameKey(named.rest)),inTown=!!there?.list.length&&(atEnd||!all.list.length);let r=inTown?there:all,where=inTown?'in and around '+named.town.label:'in the US',note0='';
+  if(!inTown&&!all.list.length&&named&&atEnd){r=await findNames(named.rest,{at:mid});if(r.list.length)note0='None listed near '+named.town.label+'. ';}
+  if(!r.list.length||!box.isConnected&&!list.isConnected)return;
+  const n=r.main,seen=new Map();for(const p of r.list.slice(0,n)){const k=p.label.toLowerCase(),o=seen.get(k)||{label:p.label,n:0};o.n++;seen.set(k,o);}
+  const title=[...seen.values()].sort((a,b)=>b.n-a.n||a.label.length-b.label.length)[0]?.label||r.list[0].label;
+  const rows=async l=>Promise.all(l.map(async p=>{const town=await townAt(p.xy).catch(()=>''),sub=(p.address?[p.address,town].filter(Boolean).join(' · '):town&&'near '+town)||p.type;return row('pin',p.label,sub,()=>pick({label:p.label,sub,xy:p.xy,kind:'pin'}),away(p.xy));}));
+  const first=await rows(r.list.slice(0,6)),more=r.list.length>6?button('text',async()=>{const next=await rows(r.list.slice(6,150));more.replaceWith(...next,...(r.list.length>150?[note('Add a city to narrow the list, like “'+title+' Chicago”.')]:[]));},'Show all '+Math.min(150,r.list.length)+' matches'):null;
+  box.dataset.top=inTown?'1':'0';
+  box.replaceChildren(el('h2','',note0+title+' · '+(r.more?'at least ':'')+n+(n===1?' location ':' locations ')+where),...first,...(more?[more]:[]));place();
+ })().catch(()=>{});
+ return {place};
+}
 const distance=m=>m<950?Math.round(m/10)*10+' m':m<20000?(m/1000).toFixed(1)+' km':Math.round(m/1000).toLocaleString('en')+' km';
 // Transit directions from where you are, in Google Maps.
 const mapsCoords=(to,from)=>'https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+encodeURIComponent(to.join(','))+(from?'&origin='+encodeURIComponent(from.join(',')):'');
@@ -797,7 +820,9 @@ function enterSearch(){
    if(us.length)list.append(el('div','missing',note(us[0].tc?'Door numbers from Taichung City open data.':'Street addresses from the US Census Bureau.')));
    if(far)list.append(el('div','missing',note('Going somewhere else? This sends what you typed to Transitous, a free worldwide trip planner.'),button('primary',()=>worldSearch(q,job),icon('world'),'Search worldwide'),link('Look near '+cities[c].name+' in Google Maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q+' '+cities[c].name))));
    else list.append(el('div','missing',note('Not the place you want? Find it in Google Maps, copy its address, then tap Paste address on the home screen.'),link('Search in Google Maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q+' '+cities[c].name))));
+   wider.place();
    };
+   const wider=everywhere(q,mid,list,p=>pickPlace(p,!inside(p.xy,c)),xy=>here()?el('span','away',distance(meters(xy,here().xy))):null);
    // "Noma Copenhagen", typed in Taipei: look in the list for that city. The text itself stays on the phone.
    const elsewhere=()=>{if(far&&!us.length)area.inCity(q).then(async named=>{const town=named&&named.town.people>=100&&named.rest.length>2&&!inside(named.town.xy,c),spot=town?area.around(named.town.xy,1600):null;await spot?.all.catch(()=>{});if(!live())return;
     // No city in the text, or nothing there: "Dishoom Shoreditch", "Balthazar Soho New York".
@@ -814,6 +839,7 @@ function enterSearch(){
   let hood=null,looked=false;const part=known||!mid&&!named?null:area.inHoods(q,mid,{named}).then(h=>hood=h,()=>{}).finally(()=>looked=true);
   const [spots]=await Promise.all([known?[]:globe.lookup(q,mid).catch(()=>null),Promise.race([Promise.allSettled([...lists.map(l=>l.first),part]),pause(2500)])]);if(!live())return;
   const pick=p=>pickPlace(p,side==='to'&&!saveAs&&!cameFromRoutes),n=p=>el('span','away',distance(meters(p.xy,here().xy))),line=p=>row(glyph(p),p.label,p.sub,()=>pick(p),here()?n(p):null);
+  const wider=everywhere(q,mid,list,pick,xy=>here()?el('span','away',distance(meters(xy,here().xy))):null);
   let shown,fits=false;const full=()=>lists.every(l=>l.done)&&(!part||looked),draw=done=>{
    const all=rankWaypoints(q,[...airports,...nearestTwin(spots||[],mid),...(near&&!known?area.searchAround(near,q):[])],mid).slice(0,14),city=there?area.cityHits(named,there,q,spots||[]):null,found=city?.list||[];
    // "Hotel Adlon Berlin": the match in Berlin comes first, unless a place near you carries the whole name.
@@ -822,7 +848,7 @@ function enterSearch(){
     own=hit&&!!mid&&meters(all[0].xy,mid)<50000&&!(all[0].loose&&hood?.near&&hood.last),inPart=!!hood&&!own&&!(lead&&(city.whole||!hood.near||hood.rest!==named.rest)),rest=lead?join(found,all):join(all,found),order=inPart?join(hood.list,rest):hood?join(rest,hood.list):rest,now=order.map(p=>p.label+p.xy).join('|')||String(done);fits=hit||lead||inPart;if(now===shown)return;shown=now;const places=order.map(line);
    const same=towns.filter(t=>t.exact).slice(0,2),townRows=same.map(t=>row('world',t.label,'City · '+t.sub,()=>pick(t),here()?n(t):null));
    rankedJob=id;chooseTerminal=wantsAirport(q)&&!all[0]?.waypoint||!!all[0]?.terminal&&all.some((p,i)=>i>0&&p.terminal&&p.group===all[0].group);list.replaceChildren(...(lead||inPart||airportLeads(all[0],same)||placeLeads(all[0],q,same)?[...places,...townRows]:[...townRows,...places]));
-   if(!list.querySelector('.row'))list.append(note(!done?'Searching worldwide…':spots?'Nothing found. Try adding the city, or check the spelling.':'Worldwide search couldn’t load. Check your connection and try again.'));list.append(el('div','missing',order.some(p=>p.us)?note('Street addresses from the US Census Bureau.'):null,credit(),link('Find it in Google Maps',mapsTo(q))));};
+   if(!list.querySelector('.row'))list.append(note(!done?'Searching worldwide…':spots?'Nothing found. Try adding the city, or check the spelling.':'Worldwide search couldn’t load. Check your connection and try again.'));list.append(el('div','missing',order.some(p=>p.us)?note('Street addresses from the US Census Bureau.'):null,credit(),link('Find it in Google Maps',mapsTo(q))));wider.place();};
   draw(full());if(!full()){await Promise.allSettled([...lists.map(l=>l.all),part]);if(!live())return;draw(true);}
   // Nothing fits so far: it may be a well-known part of a city somewhere else, like "Dishoom Shoreditch".
   if(!known&&!fits){hood=await area.inHoods(q,null,{far:true}).catch(()=>null);if(hood&&live())draw(true);}};
