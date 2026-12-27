@@ -19,6 +19,7 @@ import {createMap} from './map.mjs?v=93';
 import * as tp from './tp.mjs?v=82';
 import * as globe from './globe.mjs?v=86';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
+import {officialAddresses} from './officialaddr.mjs?v=1';
 import * as tc from './tc.mjs?v=86';
 import {usAddresses,startsWithNumber} from './usaddr.mjs?v=2';
 import {street} from './street.mjs?v=86';
@@ -377,7 +378,7 @@ const spots=new Map();
 async function findSpot(text){
  const p=readLocation(text),c=city,mid=here()?.xy||cities[c].start;if(p.online)return null;if(p.xy)return {xy:p.xy};
  const line=String(text).replace(/\s*[\r\n]+\s*/g,', ').match(/(?:^|[,;]\s*)(\d+[a-z]?\s+[a-z0-9].*)$/i)?.[1];
- if(line){const us=await usAddresses(line,c==='tp'||c==='tc',usRegion(c,here()?.xy));if(us.length===1)return {xy:us[0].xy};}
+ if(line){const city_=await officialAddresses(c,line).catch(()=>[]),us=city_.length?city_:await usAddresses(line,c==='tp'||c==='tc',usRegion(c,here()?.xy));if(us.length===1)return {xy:us[0].xy};}
  for(const [i,q] of p.tries.entries()){const found=rankWaypoints(q,[...landmarks(q,c),...await placesIn(c,q,mid).catch(()=>[])]),street=i<p.address,hit=street?found.find(o=>sameAddress(q,o)):found[0]?.match<=.4?found[0]:null;if(hit)return {xy:hit.xy};}
  return null;
 }
@@ -657,7 +658,7 @@ function cesNext(){
  return button('event tap ces',()=>directions({label:x.title,sub:x.sub,xy:x.xy,event:{title:x.title,at:x.at}}),icon('clock'),el('span','row-text',el('strong','',clock(x.at)+' '+x.title),el('small','',tell)),el('span','event-go','Go'));
 }
 const NOT_TRACKED='scheduled, not tracked';
-const lineTime=r=>{if(r.untracked?.includes(r.times[0])){const box=lineTime({...r,untracked:null});box.append(el('small','',NOT_TRACKED));return box;}if(r.far){const box=lineTime({...r,far:false});box.classList.add('is-far');box.append(el('small','','too far to walk'));return box;}const [first,...later]=r.times;if(!r.every&&!first)return el('span','dep-time',el('strong','','–'),el('small','','none this week'));return r.every?el('span','dep-time',el('strong','','Every '+r.every+' min'),el('small','','until '+clock(r.until))):el('span','dep-time'+(r.live?' is-live':''),...(minutesTo(first)>90&&dayOf(first)!==dayOf(Date.now())?[el('strong','',clock(first)),el('small','',dayOf(first))]:[el('strong','',until(first))]),later.length&&minutesTo(later[0])<=90?el('small','','then '+later.filter(t=>minutesTo(t)<=90).slice(0,2).map(t=>Math.max(1,minutesTo(t))).join(', ')):r.live?liveTag():null);};
+const lineTime=r=>{if(r.sooner){const box=lineTime({...r,sooner:null}),early=r.sooner.filter(t=>minutesTo(t)<=90).slice(-2);if(early.length)box.append(el('small','is-early','sooner '+early.map(t=>Math.max(1,minutesTo(t))+(r.untracked?.includes(t)?'*':'')).join(', ')+' min'));if(early.some(t=>r.untracked?.includes(t))&&!box.textContent.includes(NOT_TRACKED))box.append(el('small','','* '+NOT_TRACKED));return box;}if(r.untracked?.length){const box=lineTime({...r,untracked:null,marks:r.untracked}),shown=r.times.slice(0,3).filter((t,i)=>!i||minutesTo(t)<=90);if(shown.some(t=>r.untracked.includes(t)))box.append(el('small','',(r.untracked.includes(r.times[0])?'':'* ')+NOT_TRACKED));return box;}if(r.far){const box=lineTime({...r,far:false});box.classList.add('is-far');box.append(el('small','','too far to walk'));return box;}const [first,...later]=r.times;if(!r.every&&!first)return el('span','dep-time',el('strong','','–'),el('small','','none this week'));return r.every?el('span','dep-time',el('strong','','Every '+r.every+' min'),el('small','','until '+clock(r.until))):el('span','dep-time'+(r.live?' is-live':''),...(minutesTo(first)>90&&dayOf(first)!==dayOf(Date.now())?[el('strong','',clock(first)),el('small','',dayOf(first))]:[el('strong','',until(first))]),later.length&&minutesTo(later[0])<=90?el('small','','then '+later.filter(t=>minutesTo(t)<=90).slice(0,2).map(t=>Math.max(1,minutesTo(t))+(r.marks?.includes(t)&&!r.marks.includes(r.times[0])?'*':'')).join(', ')):r.live?liveTag():null);};
 const stopOf=r=>({name:r.stop,xy:r.xy,stopId:r.stopId,kind:r.kind});
 // Tapping a line shows where it goes. Lines without a list of stops open the stop instead.
 const openLine=r=>{if(!r.ref){openStop(stopOf(r));return;}line={...r,city};go('line');};
@@ -668,12 +669,12 @@ const lineCost=r=>{const at=here()?.xy;return r.listed&&at&&meters(at,r.xy)>=200
 function byLine(rows){const lines=new Map();for(const r of rows){const k=r.listed||variant(r.name)?parentName(r.name):r.kind+r.name;if(!lines.has(k))lines.set(k,[]);lines.get(k).push(r);}return [...lines.values()];}
 const starred=(r,row)=>el('div','fav-row',row,star(r));
 const firstDue=r=>r.every?Date.now()+60000*(parseInt(r.every)||8)/2:r.times[0]??Infinity;
-// A run you couldn't walk to in time is still shown, greyed and marked.
-const reachable=r=>{const cost=r.listed?lineCost(r):0;return cost>600&&r.times[0]<Date.now()+(cost-60)*1000?{...r,far:true}:r;};
+// A far stop leads with the first run you can walk to; sooner ones stay listed under it.
+const reachable=r=>{const cost=r.listed?lineCost(r):0;if(!(cost>600))return r;const from=Date.now()+(cost-60)*1000,i=r.times.findIndex(t=>t>=from);return i===0?r:i<0?{...r,far:true}:{...r,times:r.times.slice(i),sooner:r.times.slice(0,i),live:false};};
 function lineBlock(g){
  const head=lineChip(g.find(r=>!variant(r.name))||g[0]);head.group=g;if(variant(head.line.name)){head.lastChild.textContent=parentName(head.line.name);}
  const row=r=>starred(r,button('dep',()=>openLine(r),el('span','dep-main',el('strong','',(variant(r.name)?plainName(r.name)+' · ':'')+towardText(r)),el('small','',[r.stop,typeof r.foot==='number'&&screen==='place'?footText(r.foot):r.listed&&meters(here().xy,r.xy)>=2000?distance(meters(here().xy,r.xy))+' away':walkLabel(screen==='place'?place.xy:here()?.xy,r.xy)].filter(Boolean).join(' · '))),lineTime(reachable(r))));
- const rows=[...g].sort((a,b)=>firstDue(reachable(a))-firstDue(reachable(b))||lineCost(a)-lineCost(b)),soon=Math.max(Date.now(),firstDue(rows[0]))+5400000;
+ const rows=[...g].sort((a,b)=>firstDue(reachable(a))-firstDue(reachable(b))||lineCost(a)-lineCost(b)),soon=Math.max(Date.now(),firstDue(reachable(rows[0])))+5400000;
  const shown=rows.filter(r=>!r.listed||firstDue(reachable(r))<=soon),rest=rows.filter(r=>!shown.includes(r));
  const more=rest.length?el('details','line-later',el('summary','','Later ('+rest.length+')'),...rest.map(row)):null;
  return el('section','near-line',head,...shown.map(row),more);}
@@ -765,7 +766,7 @@ async function goToText(text,event=null){
  toast('Looking up the address…');
  // A full US address goes to the Census as one line. The steps below split off the town, which it needs.
  const line=String(text).replace(/\s*[\r\n]+\s*/g,', ').match(/(?:^|[,;]\s*)(\d+[a-z]?\s+[a-z0-9].*)$/i)?.[1];
- if(line){const us=await usAddresses(line,c==='tp'||c==='tc',usRegion(c,here()?.xy));if(c!==city||screen!=='home')return;if(us.length===1){done({label:p.name&&!(us[0].sub+' '+us[0].label).toLowerCase().includes(p.name.toLowerCase())?p.name:us[0].label,sub:us[0].label+', '+us[0].sub,xy:us[0].xy});return;}}
+ if(line){const city_=await officialAddresses(c,line).catch(()=>[]),us=city_.length?city_:await usAddresses(line,c==='tp'||c==='tc',usRegion(c,here()?.xy));if(c!==city||screen!=='home')return;if(us.length===1){done({label:p.name&&!(us[0].sub+' '+us[0].label).toLowerCase().includes(p.name.toLowerCase())?p.name:us[0].label,sub:us[0].label+', '+us[0].sub,xy:us[0].xy});return;}}
  for(let i=0;i<p.tries.length;i++){let found=[];try{const q=p.tries[i],mid=here()?.xy||cities[c].start;found=rankWaypoints(q,[...await findAirports(q,mid,x=>inside(x,c)).catch(()=>[]),...landmarks(q,c),...await placesIn(c,q,mid).catch(()=>[])]);}catch{}if(c!==city||screen!=='home')return;const street=i<p.address,hits=street?found.filter(o=>sameAddress(p.tries[i],o)):[],best=street?hits[0]:found[0];
   // Only an exact match goes straight to routes. Anything less is shown for you to pick.
   const exact=best&&(street?!hits.some(o=>meters(o.xy,best.xy)>250):best.match<=.4&&!found.some(o=>o!==best&&o.match<=best.match&&apartFar(o,best)));
@@ -794,7 +795,31 @@ function calendarHelp(){
 // Las Vegas and Los Angeles have no full address list on the phone, so street addresses and rare names are also looked up online.
 // Where a street address can be typed without its town.
 const usRegion=(c,near)=>{const state={sf:'CA',la:'CA',lv:'NV'}[c];return state?{state,near,inside:xy=>inside(xy,c)}:null;};
+// A pin you moved stays where you put it, on this phone.
+const pinKey=p=>nameKey(p.label)+'|'+(p.orig||p.xy).map(v=>v.toFixed(3)).join(',');
+function ownPin(p){const f=(store.get('pinfix')||{})[pinKey(p)];return f?{...p,orig:p.orig||p.xy,xy:f,sub:[p.sub,'your pin'].filter(Boolean).join(' · ')}:p;}
+const addressLike=q=>/^\s*\d+[a-z]?\s+.*\b(st|street|ave?|avenue|blvd|boulevard|rd|road|dr|drive|way|ln|lane|ct|court|pl|place|ter|terrace|cir|hwy|highway|broadway)\b/i.test(q)||/\d\s*號/.test(q.normalize('NFKC'));
+// A house number comes from the city's own address file where there is one. Anything else says how sure it is.
 async function placesIn(c,q,mid){
+ const [official,list]=await Promise.all([addressLike(q)||/^\s*\d{1,5}\s+[a-z]{3,}/i.test(q)?officialAddresses(c,q).catch(()=>[]):[],lookIn(c,q,mid).catch(e=>e)]);
+ if(list instanceof Error){if(official.length)return official.map(ownPin);throw list;}
+ // "1 Ferry Building" is how people write the Ferry Building.
+ const titled=!official.length&&q.match(/^\s*1\s+(.*\b(?:building|center|centre|tower|plaza|square|market)\b.*)$/i)?.[1];
+ if(titled&&!list.length){const found=await lookIn(c,titled,mid).catch(()=>[]);if(found.length)return found.map(ownPin);}
+ if(!addressLike(q)&&!official.length)return list.map(ownPin);
+ if(official.length){
+  const other=list.find(p=>p.us&&meters(p.xy,official[0].xy)>150);if(other&&official.length===1)official[0].sub+=' · other map data is '+distance(meters(other.xy,official[0].xy))+' off';
+  return [...official,...list.filter(p=>p.type!=='address'&&!official.some(o=>meters(o.xy,p.xy)<200))].map(ownPin);
+ }
+ const no=q.normalize('NFKC').match(/^\s*(\d+)/)?.[1]||q.normalize('NFKC').match(/(\d+)\s*號/)?.[1];
+ return list.map(p=>ownPin(p.tc?p:{...p,sub:[p.sub,p.us?'approximate position':no&&p.label.normalize('NFKC').includes(no)?'approximate, check the pin':'approximate, street only'].filter(Boolean).join(' · ')}));
+}
+// The same check in Google Maps, one tap. Only a link: nothing from Google comes into the app.
+const googleText=p=>(/^\d|號/.test(p.label)?p.label+', '+String(p.sub||'').split(' · ')[0]:p.xy.map(v=>v.toFixed(6)).join(','));
+const googlePlace=p=>link('Check in Google Maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(googleText(p)),'second');
+const googleTrip=()=>link('Check this trip in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+encodeURIComponent(googleText(to))+(from?'&origin='+encodeURIComponent(googleText(from)):''),'second wide');
+let fixing=null;
+async function lookIn(c,q,mid){
  const doors=c==='tc'||taichung(q)?taichungDoors(q).catch(()=>[]):[];
  const [us,found]=await Promise.all([Promise.resolve(doors).then(d=>d.length?d:usAddresses(q,c==='tp'||c==='tc',usRegion(c,mid))),phonePlaces(c,q,mid).catch(e=>e)]);
  if(found instanceof Error){if(us.length)return us;throw found;}
@@ -814,7 +839,8 @@ function openSearch(which,key=null){side=which;saveAs=key;go('search');}
 function everywhere(q,mid,list,pick,away){
  const box=el('div','names'),near=()=>{const start=nameKey(q).split(' ')[0].slice(0,3);return [...list.querySelectorAll('.row')].some(r=>!box.contains(r)&&r.place&&mid&&meters(r.place.xy,mid)<60000&&nameKey(r.place.label).split(' ').some(w=>w.startsWith(start)));};
  let top=null,found=null;const place=()=>{if(!box.childElementCount)return;for(const x of list.querySelectorAll('.none'))x.remove();// On top when you named a town, the list itself has one near you, or nothing else near you fits.
-  top=box.dataset.top==='1'||!!mid&&found.have.some(xy=>meters(xy,mid)<60000)||!near();
+  const typed=/^\s*\d{2,5}\s+[a-z]/i.test(q)&&[...list.querySelectorAll('.row')].some(r=>!box.contains(r)&&r.place?.label.toLowerCase().startsWith(q.trim().toLowerCase()));// A street number you typed beats a business with that number in its name.
+  top=!typed&&(box.dataset.top==='1'||!!mid&&found.have.some(xy=>meters(xy,mid)<60000)||!near());
   // The same business from the other search: one row per spot, and the number at the top always matches the rows.
   for(const row of list.querySelectorAll('.row')){const p=row.place;if(!p||box.contains(row)||baseName(p.label)!==found.base)continue;if(!found.have.some(xy=>meters(xy,p.xy)<700)){if(found.town&&meters(p.xy,found.town)>40000){row.remove();continue;}found.have.push(p.xy);found.extra++;found.head.after(row);found.title();}else row.remove();}if(top)list.prepend(box);else{const end=list.querySelector(':scope>.missing');end?end.before(box):list.append(box);}};
  if(!/[a-z]{2}/i.test(q))return {place};
@@ -886,6 +912,7 @@ function enterSearch(){
    const top=airportLeads(all[0],big)||us.length||halls.length||show.length||!!part;if(top)list.append(...big.map(cityRow));else list.prepend(...big.map(cityRow));const lines=list.querySelectorAll('.row'),spot=lines[(top?0:big.length)+2];if(spot)spot.after(...rest.map(cityRow));else list.append(...rest.map(cityRow));
    if(!all.length&&!away.length){const n=note(spots===null?'Search couldn’t load. Check your connection and try again.':startsWithNumber(q)&&c!=='tp'&&c!=='tc'?'No match yet. For a US address, add the city or ZIP code.':'No match in '+cities[c].name+'. Try part of the name, or look in another city.');n.classList.add('none');list.append(n);}
    if(!all.length&&!away.length&&far){const acts=el('div','acts none');for(const [k,x] of Object.entries(cities))if(k!==c&&k!=='w')acts.append(button('second',()=>{const event=pendingEvent;cityChosen=true;setCity(k);pendingEvent=event;openSearch('to');const box=$('search').querySelector('input');box.value=q;box.dispatchEvent(new Event('input'));},'Search '+x.name));list.append(acts);}
+   if(all.some(p=>p.official))list.append(el('div','missing',note(city==='tp'?'Door positions from Taipei City open data.':'Door positions from the City of San Francisco’s address file.')));
    if(us.length)list.append(el('div','missing',note(us[0].tc?'Door numbers from Taichung City open data.':'Street addresses from the US Census Bureau.')));
    if(far)list.append(el('div','missing',note('Going somewhere else? This sends what you typed to Transitous, a free worldwide trip planner.'),button('primary',()=>worldSearch(q,job),icon('world'),'Search worldwide'),link('Look near '+cities[c].name+' in Google Maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q+' '+cities[c].name))));
    else list.append(el('div','missing',note('Not the place you want? Find it in Google Maps, copy its address, then tap Paste address on the home screen.'),link('Search in Google Maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q+' '+cities[c].name))));
@@ -910,7 +937,7 @@ function enterSearch(){
   const pick=p=>pickPlace(p,side==='to'&&!saveAs&&!cameFromRoutes),n=p=>el('span','away',distance(meters(p.xy,here().xy))),line=p=>Object.assign(row(glyph(p),p.label,p.sub,()=>pick(p),here()?n(p):null),{place:p});
   const wider=everywhere(q,mid,list,pick,xy=>here()?el('span','away',distance(meters(xy,here().xy))):null);
   let shown,fits=false;const full=()=>lists.every(l=>l.done)&&(!part||looked),draw=done=>{
-   const all=rankWaypoints(q,[...airports,...nearestTwin(spots||[],mid),...(near&&!known?area.searchAround(near,q):[])],mid).slice(0,14),city=there?area.cityHits(named,there,q,spots||[]):null,found=city?.list||[];
+   const ranked=rankWaypoints(q,[...airports,...nearestTwin(spots||[],mid),...(near&&!known?area.searchAround(near,q):[])],mid),all=[...ranked.filter(p=>p.official),...ranked.filter(p=>!p.official)].slice(0,14),city=there?area.cityHits(named,there,q,spots||[]):null,found=city?.list||[];
    // "Hotel Adlon Berlin": the match in Berlin comes first, unless a place near you carries the whole name.
    const hit=!!all[0]&&nameMatch(all[0].label,q)<=.9,lead=!!city?.strong&&!(hit&&mid&&meters(all[0].xy,mid)<50000)&&(city.whole||!hit),join=(a,b)=>[...a,...b.filter(p=>!a.some(o=>meters(o.xy,p.xy)<200&&nameKey(o.label)===nameKey(p.label)))],
     // "Ichiran Shibuya": the one in that part of town comes first, by the same rule. Xinyi near you beats the city of Xinyi in China.
@@ -949,6 +976,8 @@ let cameFromRoutes=false;
 function directions(p){paused=null;how='transit';remember(p);to=p;from=null;when=null;arriveBy=false;result=null;if(p.event?.at-3e5>Date.now()){when=p.event.at-3e5;arriveBy=true;}if(!cities[city].engine){place={...p,name:p.label};go('place');}else go('routes');}
 function editEnd(which){cameFromRoutes=true;openSearch(which);}
 function enterPick(){
+ if(fixing){const p=fixing;map.setRoute(null);map.setPath(null);map.setFocus([]);map.setPin(null);$('top').replaceChildren(header('Move the map','Put the marker on the door of '+p.label));
+  $('body').replaceChildren(button('primary wide',()=>{const xy=map.center(),all=store.get('pinfix')||{},orig=p.orig||p.xy;all[pinKey(p)]=xy;store.put('pinfix',all);const fixed={...p,orig,xy,sub:[String(p.sub||'').replace(/ · your pin$/,''),'your pin'].filter(Boolean).join(' · ')};if(p.end){delete fixed.end;to=fixed;result=null;}else place=fixed;fixing=null;toast('Pin saved on this phone');back();},'Set pin here'));setSnap('peek',true);map.near(p.xy);return;}
  map.setRoute(null);map.setPath(null);map.setFocus([]);map.setPin(null);const what=saveAs?slotName(saveAs):side==='from'?'starting point':'destination';
  $('top').replaceChildren(header('Move the map','Put the marker on your '+what));
  $('body').replaceChildren(button('primary wide',()=>{const xy=map.center();if(!inside(xy,city)||!map.covers(xy)){toast('Pick a spot inside the map area');return;}choose({label:'Dropped pin',sub:'Chosen on the map',xy});},'Set '+what));setSnap('peek',true);
@@ -1136,6 +1165,8 @@ function drawRoutes(){
   if(result.wide)out.push(credit());
   if(net()){out.push(credit());if(taiwanTrip())out.push(link('HSR timetable and tickets','https://en.thsrc.com.tw/','second wide'));out.push(link('Compare in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+to.xy.map(v=>v.toFixed(6)).join('%2C')+(from?'&origin='+from.xy.map(v=>v.toFixed(6)).join('%2C'):''),'second wide'));}
   else if(!result.wide)out.push(note(city==='sf'?'Muni, BART and Caltrain times are from the published timetable. Walking times are estimates.':city==='tc'?'“Live” uses TDX bus predictions. Other bus times are estimates and MRT times follow its usual frequency. Walking times are estimates.'+(list.some(t=>t.bike)?' Bike and dock counts are live from YouBike.':''):'“Live” uses Taipei’s bus predictions; MRT times are from the timetable. Ride and walking times are estimates.'+(list.some(t=>t.bike)?' Bike and dock counts are live from YouBike.':'')));
+  if(!net()&&to)out.push(googleTrip());
+  if(to&&!to.stop)out.push(button('second wide',()=>{fixing={...to,end:true};go('pick');},icon('map'),'Destination pin wrong? Move it'));
  }
  fill(...out);
 }
@@ -1377,7 +1408,7 @@ function drawTrip(gone=false){
  if(t.walkOut>=1)walk(t.walkOut,to.label,t.legs.length);step('point end',t.arrive,to.label);
  if(!riding&&!t.walkOnly&&!gone&&!late&&legs[0]&&(t.walkIn>=1||t.legs[0].kind==='bike'))banner.append(button('find-go',()=>openGuide(0),icon('map'),'Start trip'));
  else if(!riding&&!t.walkOnly&&!gone&&!late&&t.legs[0].kind!=='bike'&&t.legs[0].stops.length>1)banner.append(button('find-go',()=>openBoard(0),icon(t.legs[0].kind),'Start trip'));
- fill(banner,lastMrt(t),steps,...(net()||result?.wide?[credit()]:[]),...(t.bike?[bikeCredit(),el('p','note','Bike routes from ',link('Transitous and its sources','https://transitous.org/sources/'),'.')]:[]),note('Walking lines follow mapped streets where the map allows, and are straight where it doesn’t. Watch for crossings and closures. '+(net()?'Check long trips with the operator before you travel, and whether you need a ticket or seat.':t.live?'Bus times are live predictions. Later buses are timed from where they are now, so they’re rougher.':'Times can change with traffic, holidays or service changes.')));
+ fill(banner,lastMrt(t),steps,googleTrip(),...(net()||result?.wide?[credit()]:[]),...(t.bike?[bikeCredit(),el('p','note','Bike routes from ',link('Transitous and its sources','https://transitous.org/sources/'),'.')]:[]),note('Walking lines follow mapped streets where the map allows, and are straight where it doesn’t. Watch for crossings and closures. '+(net()?'Check long trips with the operator before you travel, and whether you need a ticket or seat.':t.live?'Bus times are live predictions. Later buses are timed from where they are now, so they’re rougher.':'Times can change with traffic, holidays or service changes.')));
 }
 
 // ---------- walking guide: how to find the stop, station or door ----------
@@ -1775,13 +1806,14 @@ const railMode=s=>s.mode==='MRT'||s.mode==='BART'||s.mode==='Caltrain';
 const openStop=s=>openPlace({...s,label:s.name,stop:true});
 const compass={N:'Northbound',E:'Eastbound',S:'Southbound',W:'Westbound',NE:'Northeastbound',NW:'Northwestbound',SE:'Southeastbound',SW:'Southwestbound'};
 function enterPlace(){
- const p=place,mark=p.stop&&(stopFor(p.name,p.xy,p.kind==='rail')||stopFor(p.name,p.xy,p.kind!=='rail'));map.setRoute(null);map.setPath(null);map.setPin(mark?null:p.xy);map.setFocus(mark?[focusOn(mark,p.xy)]:[]);$('top').replaceChildren(header(p.name,p.sub||(p.stop?(p.kind==='rail'?'Station':'Stop'):here()?walkMinutes(here().xy,p.xy)?walkMinutes(here().xy,p.xy)+' min walk away':distance(meters(here().xy,p.xy))+' away':null)));setSnap('half',true);map.near(p.xy);
+ fixing=null;const p=place,mark=p.stop&&(stopFor(p.name,p.xy,p.kind==='rail')||stopFor(p.name,p.xy,p.kind!=='rail'));map.setRoute(null);map.setPath(null);map.setPin(mark?null:p.xy);map.setFocus(mark?[focusOn(mark,p.xy)]:[]);$('top').replaceChildren(header(p.name,p.sub||(p.stop?(p.kind==='rail'?'Station':'Stop'):here()?walkMinutes(here().xy,p.xy)?walkMinutes(here().xy,p.xy)+' min walk away':distance(meters(here().xy,p.xy))+' away':null)));setSnap('half',true);map.near(p.xy);
  const way=el('p','way');if(here()&&meters(here().xy,p.xy)<2500){const m0=meters(here().xy,p.xy);way.textContent=m0<25?'You’re here.':walkMinutes(here().xy,p.xy)?walkMinutes(here().xy,p.xy)+' min walk from you':distance(m0)+' away';if(m0>=25){const a=here().xy;map.setPath([a,p.xy]);map.fit([a,p.xy]);askWalks(a,[p.xy]).then(()=>{if(place!==p||screen!=='place')return;const min=walkMinutes(a,p.xy);if(min){way.textContent=min+' min walk from you';if(!p.stop&&!p.sub)$('top').replaceChildren(header(p.name,min+' min walk away'));}return walkPath(city,a,p.xy);}).then(w=>{if(!w||place!==p||screen!=='place')return;map.setPath(w.points);map.fit(w.points);if(w.streets.length)way.textContent+=', along '+w.streets.slice(0,3).join(', then ');}).catch(()=>{});}}
  const target={label:p.label,sub:p.sub||'',xy:p.xy},acts=el('div','acts');
  if(cities[city].engine)acts.append(button('primary',()=>directions(target),icon('next'),'Directions'),button('second',()=>{from=target;to=null;side='to';saveAs=null;go('search');},'Start here'));
  else acts.append(link('Directions in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+p.xy.map(v=>v.toFixed(6)).join('%2C'),'primary'),button('second',()=>{to=target;from=null;how='car';go('routes');},icon('car'),'Drive, bike or walk'));
  if(p.stop&&cities[city].engine)acts.append(keepButton(p));
  for(const k of slots())acts.append(button('second',()=>savePlace(k,target),icon(k),'Save as '+slotName(k)));
+ acts.append(googlePlace(p));if(!p.stop)acts.append(button('second',()=>{fixing=p;go('pick');},icon('map'),'Move pin'));
  if(here()&&meters(here().xy,p.xy)>=40&&meters(here().xy,p.xy)<2500)acts.append(button('second',()=>guideTo(p),icon('walk'),'Walk there'));
  const list=el('div','near');$('body').replaceChildren(...(way.textContent?[way]:[]),acts,list);
  if(!cities[city].engine){list.append(note('Trip planning for Taichung isn’t built in yet. Google Maps will receive this destination.'));return;}
