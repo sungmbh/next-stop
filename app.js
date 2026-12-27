@@ -368,56 +368,8 @@ function drawHome(){
   }else if(nearError)list.append(note('Departures couldn’t load.'),button('text',loadNear,'Try again'));else list.append(skeleton());
  }
  const guide=city==='lv'&&ces.on(Date.now())?button('event tap ces',openCes,icon('ces'),el('span','row-text',el('strong','','CES® 2027 guide'),el('small','','Companies, events, shuttles')),el('span','event-go','Open')):null;
- const out=eventVerdict();
- fill(...[tabs(),nearHome()?doorCard():homeButton(),out,plannerCard(),rainLine(),alertsBlock(),resumeCard(),myStopsBlock(),aimedAt?.cal?null:eventCard(),aimedAt?.day?null:cesNext(),guide].filter(Boolean),quick,list);
-}
-// ---------- leave now? ----------
-// The first thing you see: should you set off? Green: there's time. Amber: go now. Red: this one is slipping away.
-let ask=null;
-// "Leave in" only makes sense toward somewhere you're going: a calendar event with a place. With none, the home
-// screen just lists what's leaving near you.
-const spots=new Map();
-async function findSpot(text){
- const p=readLocation(text),c=city,mid=here()?.xy||cities[c].start;if(p.online)return null;if(p.xy)return {xy:p.xy};
- const line=String(text).replace(/\s*[\r\n]+\s*/g,', ').match(/(?:^|[,;]\s*)(\d+[a-z]?\s+[a-z0-9].*)$/i)?.[1];
- if(line){const city_=await officialAddresses(c,line).catch(()=>[]),us=city_.length?city_:await usAddresses(line,c==='tp'||c==='tc',usRegion(c,here()?.xy));if(us.length===1)return {xy:us[0].xy};}
- for(const [i,q] of p.tries.entries()){const found=rankWaypoints(q,[...landmarks(q,c),...await placesIn(c,q,mid).catch(()=>[])]),street=i<p.address,hit=street?found.find(o=>sameAddress(q,o)):found[0]?.match<=.4?found[0]:null;if(hit)return {xy:hit.xy};}
- return null;
-}
-function eventSpot(where){const k=city+where;if(!spots.has(k)){spots.set(k,undefined);findSpot(where).then(p=>{spots.set(k,p);if(screen==='home')drawHome();}).catch(()=>spots.delete(k));}return spots.get(k);}
-function nextOut(){
- const now=Date.now(),e=events?gcal.upNext(events)[0]:null;
- if(e?.where&&e.at>now-10*60000){const p=eventSpot(e.where);return p?{title:e.title,at:e.at,xy:p.xy,cal:e,open:()=>goToText(e.where,{title:e.title,at:e.at})}:null;}
- if(city!=='lv'||!ces.on(now))return null;const x=(store.get('ces.day')||[]).filter(x=>x.at>now-10*60000&&x.at<now+6*36e5).sort((a,b)=>a.at-b.at)[0];
- return x?{title:x.title,at:x.at,xy:x.xy,day:x,open:()=>directions({label:x.title,sub:x.sub,xy:x.xy,event:{title:x.title,at:x.at}})}:null;
-}
-let homeAsk=null,aimedAt=null;
-async function planEvent(t){
- const at=here().xy,c=city,key=c+t.xy.join()+t.at,old=homeAsk?.key===key?homeAsk:null;
- if(old&&(old.busy||Date.now()-old.at<(net()?300000:55000)&&meters(old.from,at)<150))return;
- const job=homeAsk={key,from:at,at:Date.now(),busy:true,trips:old?.trips||null};
- try{const engine=cities[c].engine,due=t.at-5*60000,early=due>Date.now();
-  let r=!early?await engine.plan(at,t.xy,modes,null):engine.planBy?await engine.planBy(at,t.xy,modes,due):await latestPlan(x=>engine.plan(at,t.xy,modes,x),due);
-  if(!r.trips.length&&!cities[c].net&&meters(at,t.xy)>1500)r=await globe.plan(at,t.xy,modes,null).catch(()=>r);
-  if(!early)await fitTrips(c,at,r.trips);await askWalks(at,[t.xy]);job.trips=sensible([walkTrip(at,t.xy,r.now),...r.trips].filter(Boolean));}catch{job.failed=!job.trips;}
- job.busy=false;if(homeAsk===job&&screen==='home'&&city===c)drawHome();
-}
-const verdict=(tone,big,line,small,go)=>button('verdict '+tone,go,el('strong','',big),el('span','',line),el('small','',small));
-function eventVerdict(){
- rainPick=null;aimedAt=null;const at=here()?.xy;if(!cities[city].engine||!at)return null;
- const t=nextOut();if(!t||meters(at,t.xy)<300||meters(at,t.xy)>80000)return null;planEvent(t);
- const job=homeAsk?.key===city+t.xy.join()+t.at?homeAsk:null,now=Date.now(),due=t.at-5*60000,aim='For '+t.title+' at '+clock(t.at);
- if(!job?.trips){if(job?.failed)return null;aimedAt=t;return verdict('wait','Checking your way…',aim,'Finding when to leave',t.open);}
- const leave=x=>x.walkOnly?Math.max(now,due-x.walk*60000):x.leaveBy,arrive=x=>x.walkOnly?leave(x)+x.walk*60000:x.arrive,list=job.trips.filter(x=>x.walkOnly||canMake(x,now));
- const inTime=list.filter(x=>arrive(x)<=due+60000).sort((a,b)=>leave(b)-leave(a)||a.walk-b.walk),dry=inTime[0]||[...list].sort((a,b)=>arrive(a)-arrive(b))[0];if(!dry)return null;
- const x=wet()&&inTime.length?[...inTime].filter(y=>leave(dry)-leave(y)<=20*60000).sort((a,b)=>a.walk-b.walk)[0]:dry;
- if(x.walk<dry.walk)rainPick={walk:Math.round(x.walk),instead:Math.round(dry.walk)};
- const tag=x.walkOnly?null:liveTag(!!(x.legs[0].live??x.live));
- aimedAt=t;const spare=Math.floor((leave(x)-now)/60000),late=arrive(x)>t.at,l=x.walkOnly?null:x.legs[0];
- const card=verdict(late||spare<0?'stop':spare>=10?'go':'soon',spare>=1&&!late?'Leave in '+mins(spare):'Leave now',
-  l?l.name+' at '+clock(l.depart)+' · '+Math.max(1,Math.round(x.walkIn))+' min walk to '+l.from.name:Math.round(x.walk)+' min walk',
-  late?'You’d arrive about '+clock(arrive(x))+', after it starts at '+clock(t.at):aim,t.open);
- if(tag)card.append(tag);return card;
+ // Opening the app isn't going anywhere: departures first, no "leave in" until you pick a destination.
+ fill(...[tabs(),homeButton(),plannerCard(),rainLine(),alertsBlock(),resumeCard(),eventCard(),cesNext(),guide].filter(Boolean),quick,list,...[myStopsBlock()].filter(Boolean));
 }
 // ---------- get me home ----------
 // One tap home, with the last good connection of the night worked out from the Bay Area timetable.
@@ -443,14 +395,10 @@ function lastText(got){
 }
 const lastUrgent=got=>!!got&&(got.none||got.leaveBy&&got.leaveBy-Date.now()<=36e5);
 function homeButton(){
- if(!cities[city].engine)return null;const dest=saved('home'),at=here()?.xy;
- if(nearHome())return null;
+ if(!cities[city].engine||nearHome())return null;const dest=saved('home');
  if(!dest)return button('get-home',()=>openSearch('to','home'),icon('home'),el('span','row-text',el('strong','','Get me home'),el('small','','Set your home once')));
- const close=at&&meters(at,dest.xy)<80000,got=close?lastHome(dest):undefined,text=got===undefined?'':got===null&&!night?.busy?'':lastText(got),t=close?wayHome(dest):null;
- // Two pieces, so each can be translated on its own.
- const how_=!t?null:t.walkOnly?[el('span','','Walk '+mins(Math.round(t.walk)))]:[el('span','',leaveText(t)),' · ',el('span','',t.legs.map(l=>l.name).join(' + '))];
- return button('get-home big-home'+(lastUrgent(got)?' urgent':''),()=>directions(dest),icon('home'),el('span','row-text',el('strong','','Get me home'),
-  how_?el('small','how',...how_):null,t?el('small','','Home about '+clock(t.arrive)):null,t&&!t.walkOnly?liveTag(!!(t.legs[0].live??t.live)):null,el('small','',text||(t?'':'Directions from here'))));
+ // Times to leave wait until you tap: the next screen has them.
+ return button('get-home big-home',()=>directions(dest),icon('home'),el('span','row-text',el('strong','','Get me home'),el('small','','Directions from here')));
 }
 // On the way-home screen, the same warning sits above the list.
 function homeFlag(){
@@ -518,68 +466,6 @@ function alertsBlock(){
 // Close to home it answers "when do I leave for my line?". Anywhere else it answers "how do I get home?".
 const HOME_NEAR=400,LONG_WAIT=12;
 const nearHome=()=>{const dest=saved('home'),at=here()?.xy;return !!dest&&!!at&&meters(at,dest.xy)<HOME_NEAR;};
-// The best way home from here, asked again every few minutes.
-let way=null;
-function wayHome(dest){
- const at=here().xy,c=city,key=c+dest.xy.join()+[...modes].join(),old=way?.key===key?way:null;
- if(old&&(old.busy||Date.now()-old.at<(net()?240000:60000)&&meters(old.from,at)<150))return old.trip;
- const job=way={key,from:at,at:Date.now(),busy:true,trip:old?.trip||null};
- (async()=>{const engine=cities[c].engine;let r=await engine.plan(at,dest.xy,modes,null);if(!r.trips.length&&!cities[c].net&&meters(at,dest.xy)>1500)r=await globe.plan(at,dest.xy,modes,null);
-  await fitTrips(c,at,r.trips);await askWalks(at,[dest.xy]);const list=sensible([walkTrip(at,dest.xy,r.now),...r.trips].filter(Boolean)).filter(t=>t.walkOnly||canMake(t));job.trip=list.sort((a,b)=>a.arrive-b.arrive)[0]||null;})()
-  .catch(()=>{}).finally(()=>{job.busy=false;if(way===job&&city===c&&screen==='home'&&idle())drawHome();});
- return job.trip;
-}
-// The line to show by your door: a favorite if there's one close, else the closest line, inbound first.
-function doorLine(){
- const at=here()?.xy;if(!at)return null;
- const due=(rows,now=Date.now())=>{for(const {r,t} of soonest(rows)){const walk=walkCost(r);if(t-walk*1000>=now-30000)return {r,t,walk};}return null;};
- const mine=byDistance(myStops().filter(s=>s.line&&meters(at,s.xy)<1200)).sort((a,b)=>(wayOf(b)===1&&!!b.muni)-(wayOf(a)===1&&!!a.muni));
- for(const s of mine){const rows=stopRows(s),got=due(rows);if(got)return {...got,rows,mine:true};if(rows)return {r:null,s,mine:true};}
- for(const r of boarding()){const got=due([r]);if(got&&got.walk<900)return {...got,rows:[r],mine:false};}
- return null;
-}
-function doorCard(){
- const d=doorLine();if(!d)return null;
- if(!d.r)return el('div','your-line',el('small','','Your line'),el('strong','',d.s.line),el('span','','No departure you can make is listed right now.'));
- const {r,t,walk}=d,now=Date.now(),wait=Math.max(0,Math.floor((t-walk*1000-now)/60000)),after=soonest(d.rows).filter(x=>x.t>t).slice(0,2);
- const card=button('your-line',()=>openLine(r),el('small','',d.mine?'Your line':'Closest line'),el('strong','',wait<1?'Leave now':'Leave in '+mins(wait)),
-  el('span','board',lineChip(r),el('span','',towardText(r))),
-  el('span','',clock(t)+' · '+r.stop),el('small','',walkLabel(here().xy,r.xy)),
-  after.length?el('span','then-times','then '+after.map(x=>clock(x.t)).join(', ')):null,liveTag(liveAt(r,t)));
- if(wait<LONG_WAIT)return card;
- return el('div','',card,rescueBlock(r,t,wait));
-}
-// A long wait: is there another line, a walk to a station, or a ride that gets you down the line sooner?
-let rescue=null;
-function rescueBlock(r,t,wait){
- const at=here().xy,c=city,key=c+r.name+r.stop,old=rescue?.key===key?rescue:null;
- if(!old||!old.busy&&Date.now()-old.at>(meters(old.from,at)>150?60000:120000)){
-  const job=rescue={key,from:at,at:Date.now(),busy:true,got:old?.got||null};
-  // Only on a new line or stop, or when the answer is two minutes old.
-  findRescue(c,at,r,t).then(got=>{job.got=got;}).catch(()=>{job.got={none:true};}).finally(()=>{job.busy=false;if(rescue===job&&city===c&&screen==='home'&&idle())drawHome();});
- }
- const got=rescue.got;if(got?.none)return null;const head=el('h2','','Long wait: '+mins(wait)+'. Other ways');
- if(!got)return el('div','rescue',head,el('p','note','Looking for a faster way…'));
- const rides=got.target&&apps.services(local(at),at,got.target.xy).uber;
- const to_=()=>({label:got.target.name,sub:'',xy:got.target.xy});
- return el('div','rescue',head,got.ride?el('p','note',r.name+' gets there about '+clock(got.ride)+'.'):null,
-  got.trip?button('option',()=>{directions(to_());},el('span','option-head',strip(got.trip),el('strong','big',clock(got.trip.arrive))),el('span','option-sub',el('span','','Arrive at '+got.target.name),el('span','','From '+got.trip.legs[0].from.name)),el('span','leave',leaveText(got.trip),liveTag(!!(got.trip.legs[0].live??got.trip.live)))):null,
-  got.walk?button('option',()=>{directions(to_());openWay('walk');},el('span','option-head',el('span','foot',icon('walk'),'Walk '+mins(got.walk)),el('strong','big',clock(Date.now()+got.walk*60000))),el('span','option-sub',el('span','','Arrive at '+got.target.name))):null,
-  !got.trip&&!got.walk?el('p','note','No faster transit or walk found. Waiting for the '+r.name+' is still best.'):null,
-  rides?button('second wide',()=>{directions(to_());openWay('car');},icon('car'),'Taxi and ride apps'):null);
-}
-// Where the line is taking you: its first stop by a rail station, or its last stop.
-async function findRescue(c,at,r,t){
- const engine=cities[c].engine,w=await (r.ref?engine.onward?.(r)||globe.onward(r):null),stops=w?.stops||[];// A line that ends nearby isn't taking you anywhere another way could beat.
- const far=stops.filter((s,i)=>i&&meters(r.xy,s.xy)>=900),rail=s=>mapStops.some(m=>m.rail&&meters(m.xy,s.xy)<300),target=far.find(rail)||far.at(-1);if(!target)return {none:true};
- let p=await engine.plan(at,target.xy,modes,null);await fitTrips(c,at,p.trips);await askWalks(at,[target.xy]);
- const uses=x=>x.legs.some(l=>l.name===r.name||others(l).some(o=>o.name===r.name)),timed=target.at&&stops[0].at?t+(target.at-stops[0].at):null,planned=p.trips.filter(x=>!x.walkOnly&&uses(x)&&x.arrive>t).map(x=>x.arrive).sort((a,b)=>a-b)[0];
- const ride=timed??planned??null,sec=footSeconds(at,target.xy),walkArrive=typeof sec==='number'?Date.now()+sec*1000:null;
- const sooner=a=>ride===null||a<=ride-180000;
- const trip=p.trips.filter(x=>!x.walkOnly&&!uses(x)&&minutesTo(x.leaveBy)>=0&&sooner(x.arrive)).sort((a,b)=>a.arrive-b.arrive)[0]||null;
- const walk=walkArrive&&sec<=2700&&sooner(walkArrive)&&(!trip||walkArrive<=trip.arrive+300000)?Math.ceil(sec/60):0;
- return {target,trip,walk,ride};
-}
 
 // ---------- my stops ----------
 // Stops you keep or ride often, closest first. Each is one line in one direction, with its next departures.
@@ -723,13 +609,9 @@ function drawStops(){
   el('h2','','Other lines near you'),...(!here()?[note('Turn on location to see stops near you.')]:!near?[skeleton()]:others.length?[el('div','my-stops',...others.map(nearEntry))]:[note('Nothing is due to leave near you soon.')])].filter(Boolean));
 }
 // The next thing in your CES day, with the time to leave from where you are now.
-let hop=null,hopFor='';
 function cesNext(){
  if(city!=='lv'||!ces.on(Date.now()))return null;const now=Date.now(),x=(store.get('ces.day')||[]).filter(x=>x.at>now-10*60000&&x.at<now+6*36e5).sort((a,b)=>a.at-b.at)[0];if(!x)return null;
- const at=here()?.xy,key=at?[x.id,at[0].toFixed(3),at[1].toFixed(3),Math.floor(now/120000)].join():'';
- if(key&&key!==hopFor){hopFor=key;vegas.quick(at,x.xy,Math.max(now,x.at-40*60000)).then(h=>{if(hopFor!==key)return;hop={id:x.id,min:h.min};if(screen==='home')drawHome();}).catch(()=>{});}
- const leave=at&&hop?.id===x.id?x.at-(hop.min+5)*60000:0,tell=!leave?x.sub:leave>now?'Leave by '+clock(leave)+' · about '+hop.min+' min':'Leave now · about '+hop.min+' min';
- return button('event tap ces',()=>directions({label:x.title,sub:x.sub,xy:x.xy,event:{title:x.title,at:x.at}}),icon('clock'),el('span','row-text',el('strong','',clock(x.at)+' '+x.title),el('small','',tell)),el('span','event-go','Go'));
+  return button('event tap ces',()=>directions({label:x.title,sub:x.sub,xy:x.xy,event:{title:x.title,at:x.at}}),icon('clock'),el('span','row-text',el('strong','',clock(x.at)+' '+x.title),el('small','',x.sub)),el('span','event-go','Go'));
 }
 const NOT_TRACKED='scheduled, not tracked';
 const lineTime=r=>{if(r.sooner){const box=lineTime({...r,sooner:null}),early=r.sooner.filter(t=>minutesTo(t)<=90).slice(-2);if(early.length)box.append(el('small','is-early','likely to miss: '+early.map(t=>Math.max(1,minutesTo(t))+(r.untracked?.includes(t)?'*':'')).join(', ')+' min'));if(early.some(t=>r.untracked?.includes(t))&&!box.textContent.includes(NOT_TRACKED))box.append(el('small','','* '+NOT_TRACKED));return box;}if(r.untracked?.length){const box=lineTime({...r,untracked:null,marks:r.untracked,live:!!r.live&&!r.untracked.includes(r.times[0])}),shown=r.times.slice(0,3).filter((t,i)=>!i||minutesTo(t)<=90);if(shown.some(t=>r.untracked.includes(t)))box.append(el('small','',(r.untracked.includes(r.times[0])?'':'* ')+NOT_TRACKED));return box;}if(r.far){const box=lineTime({...r,far:false});box.classList.add('is-far');box.append(el('small','','too far to walk'));return box;}const [first,...later]=r.times;if(!r.every&&!first)return el('span','dep-time',el('strong','','–'),el('small','','none this week'));return r.every?el('span','dep-time',el('strong','','Every '+r.every+' min'),el('small','','until '+clock(r.until)),liveTag(false)):el('span','dep-time'+(r.live?' is-live':''),...(minutesTo(first)>90&&dayOf(first)!==dayOf(Date.now())?[el('strong','',clock(first)),el('small','',dayOf(first))]:[el('strong','',until(first))]),later.length&&minutesTo(later[0])<=90?el('small','','then '+later.filter(t=>minutesTo(t)<=90).slice(0,2).map(t=>Math.max(1,minutesTo(t))+(r.marks?.includes(t)&&!r.marks.includes(r.times[0])?'*':'')).join(', ')):null,liveTag(!!r.live));};
