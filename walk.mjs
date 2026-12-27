@@ -4,8 +4,10 @@ const E=1e5,CELL=5000,rad=Math.PI/180,M=1.11195;
 const gz=url=>fetch(url).then(r=>{if(!r.ok||!r.body)throw Error();return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();});
 const keep=(map,key,make)=>{if(!map.has(key))map.set(key,make().catch(e=>{map.delete(key);throw e;}));return map.get(key);};
 const infos=new Map(),cells=new Map();
+// A bare number is a route number or a map tag, never a street's name.
+export const realName=n=>n&&!/^\s*\d{1,3}\s*[A-Za-z]?\s*$/.test(n)?n:'';
 const info=city=>keep(infos,city,()=>gz(`/poi-way-${city}.bin?v=2`).then(d=>({...d,cells:new Set(d.cells)})));
-const cell=(city,id)=>keep(cells,city+id,()=>gz(`/poi-walk-${city}-${id}.bin?v=2`).then(d=>{let at=0,x=0,y=0;return d.l.map((n,i)=>{const p=[];for(let k=0;k<n;k++){x+=d.xy[at++];y+=d.xy[at++];p.push([x,y]);}return {k:+d.k[i],name:tidy(d.names[d.n[i]]),p};});}));
+const cell=(city,id)=>keep(cells,city+id,()=>gz(`/poi-walk-${city}-${id}.bin?v=2`).then(d=>{let at=0,x=0,y=0;return d.l.map((n,i)=>{const p=[];for(let k=0;k<n;k++){x+=d.xy[at++];y+=d.xy[at++];p.push([x,y]);}return {k:+d.k[i],name:realName(tidy(d.names[d.n[i]])),p};});}));
 const flat=(a,b)=>Math.hypot(a[0]-b[0],(a[1]-b[1])*Math.cos(a[0]*rad))*111195;
 export const metersApart=flat;
 // Kinds: 0 street, 1 footpath, 2 crosswalk, 3 stairs, 4 main road, 5 service lane.
@@ -77,8 +79,8 @@ function build(a,b,path,fine){
 }
 // Turns a walk worked out elsewhere (street name and points per piece) into the same kind of guide.
 export function wayFrom(pieces,fine){
- const path=pieces.filter(p=>p.points.length>1).map(p=>{let len=0;for(let i=1;i<p.points.length;i++)len+=flat(p.points[i-1],p.points[i]);return {k:p.stairs?3:1,name:p.name,len,p:p.points.map(([la,lo])=>[lo*E,la*E])};}).filter(p=>p.len>0);if(!path.length)return null;
- return {...build(pieces[0].points[0],pieces.at(-1).points.at(-1),path,fine),out:null,into:null,exits:[]};
+ const path=pieces.filter(p=>p.points.length>1).map(p=>{let len=0;for(let i=1;i<p.points.length;i++)len+=flat(p.points[i-1],p.points[i]);return {k:p.stairs?3:1,name:realName(p.name),len,p:p.points.map(([la,lo])=>[lo*E,la*E])};}).filter(p=>p.len>0);if(!path.length)return null;
+ return {...build(pieces[0].points[0],pieces.at(-1).points.at(-1),path,fine),out:null,into:null,exits:[],online:true};
 }
 // ends: one place, or several (such as station exits); the easiest one to reach wins.
 export async function walkPath(city,a,ends){
@@ -98,6 +100,19 @@ export async function englishStreets(city,pieces){
    if(best)votes.set(best[1],(votes.get(best[1])||0)+1);}
   const top=[...votes].sort((a,b)=>b[1]-a[1])[0];if(top&&top[1]*2>=spots.length)out.set(name,top[0]);}
  return out;
+}
+// Online routes often come without street names. Read them off this city's own map.
+export async function nameStreets(city,pieces){
+ const lost=pieces.filter(p=>!realName(p.name)&&!p.stairs&&p.points.length>1);for(const p of pieces)p.name=realName(p.name);if(!lost.length)return;
+ const d=await info(city),at=xy=>Math.floor(xy[1]*E/CELL)+'-'+Math.floor(xy[0]*E/CELL),got=new Map();
+ // Points a quarter, half and three quarters of the way along each piece.
+ const spots=p=>{const len=[0];for(let i=1;i<p.points.length;i++)len.push(len[i-1]+flat(p.points[i-1],p.points[i]));return [.25,.5,.75].map(f=>{const want=len.at(-1)*f;let i=1;while(i<len.length-1&&len[i]<want)i++;const t=(want-len[i-1])/(len[i]-len[i-1]||1);return [0,1].map(k=>p.points[i-1][k]+(p.points[i][k]-p.points[i-1][k])*t);});};
+ const list=lost.map(p=>[p,spots(p)]);
+ await Promise.all([...new Set(list.flatMap(([,s])=>s.map(at)))].filter(i=>d.cells.has(i)).slice(0,16).map(async i=>got.set(i,await cell(city,i).catch(()=>[]))));
+ for(const [piece,s] of list){const votes=new Map();for(const xy of s){const cos=Math.cos(xy[0]*rad),X=xy[1]*E,Y=xy[0]*E,r=14/M;let best=null;
+   for(const e of got.get(at(xy))||[]){if(!e.name||e.k===2)continue;const p=e.p;for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i];if(Math.min(a[1],b[1])>Y+r||Math.max(a[1],b[1])<Y-r||Math.min(a[0],b[0])>X+r/cos||Math.max(a[0],b[0])<X-r/cos)continue;const dx=(b[0]-a[0])*cos,dy=b[1]-a[1],t=Math.max(0,Math.min(1,((X-a[0])*cos*dx+(Y-a[1])*dy)/(dx*dx+dy*dy||1))),m=Math.hypot((X-a[0])*cos-dx*t,Y-a[1]-dy*t);if(m<r&&(!best||m<best[0]))best=[m,e.name];}}
+   if(best)votes.set(best[1],(votes.get(best[1])||0)+1);}
+  const top=[...votes].sort((a,b)=>b[1]-a[1])[0];if(top&&top[1]>=2)piece.name=top[0];}
 }
 // Where someone is along a walk: how far they've come, how far off it they are, and what's next.
 export function progress(w,xy){

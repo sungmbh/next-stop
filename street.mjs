@@ -1,6 +1,6 @@
 // Routes on streets the whole way: on foot, by bike or by car. They come from Transitous (OpenStreetMap roads, no traffic).
-import {ask,decode} from './globe.mjs?v=66';
-import {wayFrom,englishStreets,metersApart} from './walk.mjs?v=63';
+import {ask,decode} from './globe.mjs?v=72';
+import {wayFrom,englishStreets,nameStreets,metersApart} from './walk.mjs?v=72';
 const point=xy=>xy.map(v=>v.toFixed(5)).join(','),fine={WALK:14,BIKE:18,CAR:25};
 const freeways={中山高速公路:'National Freeway 1',福爾摩沙高速公路:'National Freeway 3'};
 // The closest spot around b that a car can reach.
@@ -23,5 +23,6 @@ export async function street(mode,a,b,city=null){
  for(let k=1;k<pieces.length-1;k++)if(!pieces[k].name&&pieces[k].meters<40){let n=k+1;while(n<pieces.length-1&&!pieces[n].name&&pieces[n].meters<40)n++;if(pieces[n].name&&pieces[n].name===pieces[k-1].name)pieces[k].name=pieces[n].name;}
  for(const p of pieces)p.name=freeways[p.name]||p.name;
  if(city)try{const names=await englishStreets(city,pieces);for(const p of pieces)p.name=names.get(p.name)||p.name;}catch{}
+ if(city&&mode==='WALK')try{await nameStreets(city,pieces);}catch{}
  const way=wayFrom(pieces,fine[mode]);return way&&{mode,way,short,points:way.points,meters:way.meters,minutes:Math.max(1,Math.round(i.duration/60))};
 }
