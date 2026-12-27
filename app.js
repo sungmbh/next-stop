@@ -2,7 +2,7 @@ import {askWalks,timeRows,footSeconds} from './foot.mjs?v=72';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=73';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=74';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
@@ -10,7 +10,7 @@ import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=72';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=73';
+import {createMap} from './map.mjs?v=74';
 import * as tp from './tp.mjs?v=64';
 import * as globe from './globe.mjs?v=72';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -21,7 +21,7 @@ import * as bikes from './bikes.mjs?v=72';
 import {mixed,worthIt} from './mix.mjs?v=72';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=73';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=74';
 import * as sf from './sf.mjs?v=66';
 import * as bay from './bay.mjs?v=72';
 import {feedAt} from './live.mjs?v=4';
@@ -338,7 +338,49 @@ function drawHome(){
   }else if(nearError)list.append(note('Departures couldn’t load.'),button('text',loadNear,'Try again'));else list.append(skeleton());
  }
  const guide=city==='lv'&&ces.on(Date.now())?button('event tap ces',openCes,icon('ces'),el('span','row-text',el('strong','','CES® 2027 guide'),el('small','','Companies, events, shuttles')),el('span','event-go','Open')):null;
- fill(...[resumeCard(),eventCard(),cesNext(),guide].filter(Boolean),quick,list);
+ fill(...[verdictCard(),resumeCard(),eventCard(),cesNext(),guide].filter(Boolean),quick,list);
+}
+// ---------- leave now? ----------
+// The first thing you see: should you set off? Green: there's time. Amber: go now. Red: this one is slipping away.
+let ask=null;
+// Away from home you're going home; at home you're going to the office.
+function goingTo(){
+ const at=here()?.xy;if(!at||!cities[city].engine)return null;
+ const open=slots().map(k=>({k,p:saved(k)})).filter(x=>x.p&&meters(at,x.p.xy)>=300&&meters(at,x.p.xy)<80000),pick=open.find(x=>x.k==='home')||open[0];
+ return pick?{...pick.p,name:slotName(pick.k)}:null;
+}
+async function planVerdict(dest){
+ const at=here().xy,c=city,key=c+dest.xy.join(),old=ask?.key===key?ask:null;
+ if(old&&(old.busy||Date.now()-old.at<(net()?300000:55000)&&meters(old.from,at)<150))return;
+ const job=ask={key,from:at,at:Date.now(),busy:true,trips:old?.trips||null};
+ try{let r=await cities[c].engine.plan(at,dest.xy,modes,null);if(!r.trips.length&&!cities[c].net&&meters(at,dest.xy)>1500)r=await globe.plan(at,dest.xy,modes,null).catch(()=>r);job.trips=sensible([walkTrip(at,dest.xy,r.now),...r.trips].filter(Boolean));}catch{job.failed=!job.trips;}
+ job.busy=false;if(ask===job&&screen==='home'&&city===c)drawHome();
+}
+const verdict=(tone,big,line,small,go)=>button('verdict '+tone,go,el('strong','',big),el('span','',line),el('small','',small));
+function tripVerdict(dest){
+ const go=()=>directions(dest),job=ask?.key===city+dest.xy.join()?ask:null,now=Date.now();
+ if(!job?.trips)return job?.failed?null:verdict('wait','Checking your way…','To '+dest.name,'Times for the next few minutes',go);
+ const arrive=t=>t.walkOnly?now+t.walk*60000:t.arrive,list=job.trips.filter(t=>t.walkOnly||t.leaveBy>now-60000).sort((a,b)=>arrive(a)-arrive(b)),t=list[0];
+ if(!t)return verdict('stop','Nothing to catch right now','To '+dest.name,'Tap to see other ways',go);
+ if(t.walkOnly)return verdict('go','Walk there now',t.walk+' min walk to '+dest.name,'There about '+clock(arrive(t)),go);
+ // The planner's walk is a straight-line guess; where the street walk is known and longer, use that.
+ const l=t.legs[0],walk=Math.max(1,Math.round(t.walkIn),here()?footMinutes(here().xy,l.from.xy):0),spare=Math.floor((t.leaveBy-now)/60000-Math.max(0,walk-Math.max(1,Math.round(t.walkIn)))),next=list.find(x=>!x.walkOnly&&x.leaveBy>=t.leaveBy+120000);
+ return verdict(spare>=3?'go':spare>=0?'soon':'stop',spare>=3?'Leave in '+mins(spare):spare>=0?'Leave now':'Run now',
+  l.name+' at '+clock(l.depart)+' · '+walk+' min walk to '+l.from.name,
+  spare<0&&next?'Or take the next one and leave at '+clock(next.leaveBy):'To '+dest.name+' · there about '+clock(t.arrive),go);
+}
+// With nowhere saved to go, the closest stop's next departure gets the same answer.
+function nearVerdict(){
+ const now=Date.now(),walkOf=r=>Number.isFinite(r.foot)?Math.ceil(r.foot/60):Math.max(1,Math.ceil(r.distance*1.24/74));
+ const r=(near?.rows||[]).map(r=>({...r,times:r.times.filter(t=>t>now-30000)})).filter(r=>r.times.length).sort((a,b)=>walkOf(a)-walkOf(b)||a.times[0]-b.times[0])[0];if(!r)return null;
+ const walk=walkOf(r),spare=Math.floor((r.times[0]-now)/60000-walk),next=r.times.find(t=>(t-now)/60000>=walk);
+ return verdict(spare>=3?'go':spare>=0?'soon':'stop',spare>=3?'Leave in '+mins(spare):spare>=0?'Leave now':'Too late for this one',
+  r.name+' at '+clock(r.times[0])+' · '+walk+' min walk to '+r.stop,
+  spare<0&&next?'Next one at '+clock(next):'Closest stop, toward '+(r.toward||'end of line'),()=>openLine(r));
+}
+function verdictCard(){
+ if(!cities[city].engine||!here())return null;
+ const dest=goingTo();if(!dest)return nearVerdict();planVerdict(dest);return tripVerdict(dest);
 }
 // The next thing in your CES day, with the time to leave from where you are now.
 let hop=null,hopFor='';
