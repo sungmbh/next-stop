@@ -4,15 +4,15 @@ import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=86';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=91';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
-import * as gcal from './calendar.mjs?v=31';
+import * as gcal from './calendar.mjs?v=91';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
 import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=86';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=86';
+import {createMap} from './map.mjs?v=91';
 import * as tp from './tp.mjs?v=82';
 import * as globe from './globe.mjs?v=86';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -24,7 +24,7 @@ import {mixed,worthIt} from './mix.mjs?v=86';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=86';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=91';
 import * as sf from './sf.mjs?v=82';
 import * as bay from './bay.mjs?v=86';
 import {feedAt,feedStop} from './live.mjs?v=4';
@@ -32,8 +32,8 @@ import * as la from './la.mjs?v=86';
 import * as vegas from './vegas.mjs?v=86';
 import * as ces from './ces.mjs?v=31';
 import * as apps from './ride-apps.mjs?v=3';
-import * as cesData from './cesdata.mjs?v=35';
-import {cesGuide,mark} from './cesguide.mjs?v=86';
+import * as cesData from './cesdata.mjs?v=91';
+import {cesGuide,mark} from './cesguide.mjs?v=91';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -308,8 +308,11 @@ async function loadCalendar(force=false){
 }
 let suggest=null;
 const connectCalendar=()=>{if(!gcal.signIn())toast('Google sign-in couldn’t start. Check that this browser allows saved data.');};
+// Renewing leaves the page for a moment, so only from a resting home screen.
+const idleHome=()=>screen==='home'&&!launch&&document.visibilityState==='visible'&&navigator.onLine&&!$('menu').open&&!pausedTrip();
 function eventCard(){
  if(!gcal.available()||!gcal.connected())return null;
+ if(!gcal.signedIn()&&gcal.canRenew()&&idleHome()){events=null;setTimeout(()=>{if(idleHome())gcal.renew();},400);return button('event tap quiet',connectCalendar,icon('calendar'),el('span','row-text',el('strong','','Checking your calendar…')));}
  if(!gcal.signedIn()){events=null;return button('event tap',connectCalendar,icon('calendar'),el('span','row-text',el('strong','','Check my next event'),el('small','','Google needs a quick sign-in again')));}
  if(calendarError&&!events)return button('event tap',()=>loadCalendar(true),icon('calendar'),el('span','row-text',el('strong','','Your calendar couldn’t load'),el('small','','Tap to try again')));
  if(!events)return button('event tap quiet',()=>loadCalendar(true),icon('calendar'),el('span','row-text',el('strong','','Checking your calendar…')));
@@ -347,51 +350,54 @@ function drawHome(){
   }else if(nearError)list.append(note('Departures couldn’t load.'),button('text',loadNear,'Try again'));else list.append(skeleton());
  }
  const guide=city==='lv'&&ces.on(Date.now())?button('event tap ces',openCes,icon('ces'),el('span','row-text',el('strong','','CES® 2027 guide'),el('small','','Companies, events, shuttles')),el('span','event-go','Open')):null;
- fill(...[verdictCard(),homeButton(),rainLine(),alertsBlock(),resumeCard(),myStopsBlock(),eventCard(),cesNext(),guide].filter(Boolean),quick,list);
+ const out=eventVerdict();
+ fill(...[out,homeButton(),rainLine(),alertsBlock(),resumeCard(),myStopsBlock(),aimedAt?.cal?null:eventCard(),aimedAt?.day?null:cesNext(),guide].filter(Boolean),quick,list);
 }
 // ---------- leave now? ----------
 // The first thing you see: should you set off? Green: there's time. Amber: go now. Red: this one is slipping away.
 let ask=null;
-// Away from home you're going home; at home you're going to the office.
-function goingTo(){
- const at=here()?.xy;if(!at||!cities[city].engine)return null;
- const open=slots().map(k=>({k,p:saved(k)})).filter(x=>x.p&&meters(at,x.p.xy)>=300&&meters(at,x.p.xy)<80000),pick=open.find(x=>x.k==='home')||open[0];
- return pick?{...pick.p,name:slotName(pick.k)}:null;
+// "Leave in" only makes sense toward somewhere you're going: a calendar event with a place. With none, the home
+// screen just lists what's leaving near you.
+const spots=new Map();
+async function findSpot(text){
+ const p=readLocation(text),c=city,mid=here()?.xy||cities[c].start;if(p.online)return null;if(p.xy)return {xy:p.xy};
+ const line=String(text).replace(/\s*[\r\n]+\s*/g,', ').match(/(?:^|[,;]\s*)(\d+[a-z]?\s+[a-z0-9].*)$/i)?.[1];
+ if(line){const us=await usAddresses(line,c==='tp'||c==='tc',usRegion(c,here()?.xy));if(us.length===1)return {xy:us[0].xy};}
+ for(const [i,q] of p.tries.entries()){const found=rankWaypoints(q,[...landmarks(q,c),...await placesIn(c,q,mid).catch(()=>[])]),street=i<p.address,hit=street?found.find(o=>sameAddress(q,o)):found[0]?.match<=.4?found[0]:null;if(hit)return {xy:hit.xy};}
+ return null;
 }
-async function planVerdict(dest){
- const at=here().xy,c=city,key=c+dest.xy.join(),old=ask?.key===key?ask:null;
+function eventSpot(where){const k=city+where;if(!spots.has(k)){spots.set(k,undefined);findSpot(where).then(p=>{spots.set(k,p);if(screen==='home')drawHome();}).catch(()=>spots.delete(k));}return spots.get(k);}
+function nextOut(){
+ const now=Date.now(),e=events?gcal.upNext(events)[0]:null;
+ if(e?.where&&e.at>now-10*60000){const p=eventSpot(e.where);return p?{title:e.title,at:e.at,xy:p.xy,cal:e,open:()=>goToText(e.where,{title:e.title,at:e.at})}:null;}
+ if(city!=='lv'||!ces.on(now))return null;const x=(store.get('ces.day')||[]).filter(x=>x.at>now-10*60000&&x.at<now+6*36e5).sort((a,b)=>a.at-b.at)[0];
+ return x?{title:x.title,at:x.at,xy:x.xy,day:x,open:()=>directions({label:x.title,sub:x.sub,xy:x.xy})}:null;
+}
+let homeAsk=null,aimedAt=null;
+async function planEvent(t){
+ const at=here().xy,c=city,key=c+t.xy.join()+t.at,old=homeAsk?.key===key?homeAsk:null;
  if(old&&(old.busy||Date.now()-old.at<(net()?300000:55000)&&meters(old.from,at)<150))return;
- const job=ask={key,from:at,at:Date.now(),busy:true,trips:old?.trips||null};
- try{let r=await cities[c].engine.plan(at,dest.xy,modes,null);if(!r.trips.length&&!cities[c].net&&meters(at,dest.xy)>1500)r=await globe.plan(at,dest.xy,modes,null).catch(()=>r);await fitTrips(c,at,r.trips);job.trips=sensible([walkTrip(at,dest.xy,r.now),...r.trips].filter(Boolean));}catch{job.failed=!job.trips;}
- job.busy=false;if(ask===job&&screen==='home'&&city===c)drawHome();
+ const job=homeAsk={key,from:at,at:Date.now(),busy:true,trips:old?.trips||null};
+ try{const engine=cities[c].engine,due=t.at-5*60000,early=due>Date.now();
+  let r=!early?await engine.plan(at,t.xy,modes,null):engine.planBy?await engine.planBy(at,t.xy,modes,due):await latestPlan(x=>engine.plan(at,t.xy,modes,x),due);
+  if(!r.trips.length&&!cities[c].net&&meters(at,t.xy)>1500)r=await globe.plan(at,t.xy,modes,null).catch(()=>r);
+  if(!early)await fitTrips(c,at,r.trips);job.trips=sensible([walkTrip(at,t.xy,r.now),...r.trips].filter(Boolean));}catch{job.failed=!job.trips;}
+ job.busy=false;if(homeAsk===job&&screen==='home'&&city===c)drawHome();
 }
 const verdict=(tone,big,line,small,go)=>button('verdict '+tone,go,el('strong','',big),el('span','',line),el('small','',small));
-function tripVerdict(dest){
- rainPick=null;const go=()=>directions(dest),job=ask?.key===city+dest.xy.join()?ask:null,now=Date.now();
- if(!job?.trips)return job?.failed?null:verdict('wait','Checking your way…','To '+dest.name,'Times for the next few minutes',go);
- const arrive=t=>t.walkOnly?now+t.walk*60000:t.arrive,list=job.trips.filter(t=>canMake(t,now)).sort((a,b)=>bestCost(a,arrive(a)-now)-bestCost(b,arrive(b)-now)),dry=list[0],t=wet()?[...list].sort((a,b)=>wetCost(a,arrive)-wetCost(b,arrive))[0]:dry;
- if(t&&t.walk<dry.walk)rainPick={walk:Math.round(t.walk),instead:Math.round(dry.walk)};
- if(!t)return verdict('stop','Nothing to catch right now','To '+dest.name,'Tap to see other ways',go);
- if(t.walkOnly)return verdict('go','Walk there now',t.walk+' min walk to '+dest.name,'There about '+clock(arrive(t)),go);
- // The street walk is already in the trip's times (fitTrips), so this card and the list it opens say the same.
- const l=t.legs[0],walk=Math.max(1,Math.round(t.walkIn)),spare=Math.floor((t.leaveBy-now)/60000),next=list.find(x=>!x.walkOnly&&x.leaveBy>=t.leaveBy+120000);
- return verdict(spare>=3?'go':spare>=0?'soon':'stop',spare>=1?'Leave in '+mins(spare):spare>=0?'Leave now':'Run now',
-  l.name+' at '+clock(l.depart)+' · '+walk+' min walk to '+l.from.name,
-  spare<0&&next?'Or take the next one and leave at '+clock(next.leaveBy):'To '+dest.name+' · there about '+clock(t.arrive),go);
-}
-// With nowhere saved to go, the closest stop's next departure gets the same answer.
-function nearVerdict(){
- const now=Date.now(),walkOf=r=>Number.isFinite(r.foot)?Math.ceil(r.foot/60):Math.max(1,Math.ceil(r.distance*1.24/74));
- // Only departures you can still walk to, briskly if need be, make the headline.
- const r=(near?.rows||[]).map(r=>({...r,times:r.times.filter(t=>(t-now)/60000>=walkOf(r)*74/BRISK)})).filter(r=>r.times.length).sort((a,b)=>walkOf(a)-walkOf(b)||a.times[0]-b.times[0])[0];if(!r)return null;
- const walk=walkOf(r),spare=Math.floor((r.times[0]-now)/60000-walk),next=r.times.find(t=>(t-now)/60000>=walk);
- return verdict(spare>=3?'go':spare>=0?'soon':'stop',spare>=3?'Leave in '+mins(spare):spare>=0?'Leave now':'Walk fast to make it',
-  r.name+' at '+clock(r.times[0])+' · '+walk+' min walk to '+r.stop,
-  spare<0&&next?'Next one at '+clock(next):'Closest stop, toward '+(r.toward||'end of line'),()=>openLine(r));
-}
-function verdictCard(){
- if(!cities[city].engine||!here())return null;
- const dest=goingTo();if(!dest)return nearVerdict();planVerdict(dest);return tripVerdict(dest);
+function eventVerdict(){
+ rainPick=null;aimedAt=null;const at=here()?.xy;if(!cities[city].engine||!at)return null;
+ const t=nextOut();if(!t||meters(at,t.xy)<300||meters(at,t.xy)>80000)return null;planEvent(t);
+ const job=homeAsk?.key===city+t.xy.join()+t.at?homeAsk:null,now=Date.now(),due=t.at-5*60000,aim='For '+t.title+' at '+clock(t.at);
+ if(!job?.trips){if(job?.failed)return null;aimedAt=t;return verdict('wait','Checking your way…',aim,'Finding when to leave',t.open);}
+ const leave=x=>x.walkOnly?Math.max(now,due-x.walk*60000):x.leaveBy,arrive=x=>x.walkOnly?leave(x)+x.walk*60000:x.arrive,list=job.trips.filter(x=>x.walkOnly||canMake(x,now));
+ const inTime=list.filter(x=>arrive(x)<=due+60000).sort((a,b)=>leave(b)-leave(a)||a.walk-b.walk),dry=inTime[0]||[...list].sort((a,b)=>arrive(a)-arrive(b))[0];if(!dry)return null;
+ const x=wet()&&inTime.length?[...inTime].filter(y=>leave(dry)-leave(y)<=20*60000).sort((a,b)=>a.walk-b.walk)[0]:dry;
+ if(x.walk<dry.walk)rainPick={walk:Math.round(x.walk),instead:Math.round(dry.walk)};
+ aimedAt=t;const spare=Math.floor((leave(x)-now)/60000),late=arrive(x)>t.at,l=x.walkOnly?null:x.legs[0];
+ return verdict(late||spare<0?'stop':spare>=10?'go':'soon',spare>=1&&!late?'Leave in '+mins(spare):'Leave now',
+  l?l.name+' at '+clock(l.depart)+' · '+Math.max(1,Math.round(x.walkIn))+' min walk to '+l.from.name:Math.round(x.walk)+' min walk',
+  late?'You’d arrive about '+clock(arrive(x))+', after it starts at '+clock(t.at):aim,t.open);
 }
 // ---------- get me home ----------
 // One tap home, with the last good connection of the night worked out from the Bay Area timetable.
@@ -448,7 +454,7 @@ const wetCost=(t,arrive)=>arrive(t)+2*t.walk*60000;
 let rainPick=null;
 function rainLine(){
  loadRain();const w=wet();if(!w)return null;
- return el('div','rain-note',el('strong','',w.from?'Rain from about '+clock(w.from):'Raining now'),el('span','',rainPick&&goingTo()?'Less walking: '+rainPick.walk+' min instead of '+rainPick.instead:'Take an umbrella'));
+ return el('div','rain-note',el('strong','',w.from?'Rain from about '+clock(w.from):'Raining now'),el('span','',rainPick?'Less walking: '+rainPick.walk+' min instead of '+rainPick.instead:'Take an umbrella'));
 }
 // ---------- service alerts ----------
 // Muni and Caltrain notices for the lines you use: your stops' lines, what's right around you, and Caltrain.
@@ -616,7 +622,7 @@ async function pasteAddress(){let text='';try{text=await navigator.clipboard.rea
 function googleBlock(m){
  if(!gcal.available())return [];
  if(!gcal.connected())return [el('h2','','Google Calendar'),note('Sign in once and your next event with an address shows on the home screen, ready to go. The app can only read events. They go from Google straight to this phone.'),button('primary wide',connectCalendar,icon('calendar'),'Connect Google Calendar')];
- return [el('h2','','Google Calendar'),note('Connected. Events in the next 12 hours that have an address show on the home screen. Google asks for a quick sign-in again after about an hour.'),el('div','acts',button('second',()=>{gcal.signOut();++calendarJob;events=null;eventsAt=0;m.close();drawHome();toast('Google Calendar disconnected');},'Disconnect'),link('Manage access at Google','https://myaccount.google.com/connections'))];
+ return [el('h2','','Google Calendar'),note('Connected. Events in the next 12 hours that have an address show on the home screen. Google’s pass lasts about an hour. The app renews it by itself and only asks you when Google requires a tap.'),el('div','acts',button('second',()=>{gcal.signOut();++calendarJob;events=null;eventsAt=0;m.close();drawHome();toast('Google Calendar disconnected');},'Disconnect'),link('Manage access at Google','https://myaccount.google.com/connections'))];
 }
 function calendarHelp(){
  const m=$('menu'),x=button('round',()=>m.close(),icon('close'));x.setAttribute('aria-label','Close');const url=location.origin+'/#go=';
@@ -1619,11 +1625,13 @@ function shuttleStop(s){
   out.push(el('div','dep',el('span','dep-main',chip,el('strong','',to)),el('span','dep-time',el('strong','',w?w.now?'Every '+w.every+' min':dayOf(w.from):'Finished'),w?el('small','',(w.now?'until '+clock(w.until):'from '+clock(w.from))):null)));}
  out.push(button('second wide',openCes,icon('ces'),'Open the CES guide'));return out;
 }
-function openCes(){cesGuide({m:$('menu'),el,button,link,note,icon,row,lineChip,store,ces,meters,here:()=>me?.city==='lv'?me.xy:null,go:(p,start=null,leave=0)=>{$('menu').close();if(city!=='lv'){cityChosen=true;setCity('lv');}directions(p);if(start||leave>Date.now()+5*60000){from=start;if(leave>Date.now()+5*60000)when=leave;enterRoutes();}},show:p=>{$('menu').close();if(city!=='lv'){cityChosen=true;setCity('lv');}openPlace(p);},
+function openCes(start){cesGuide({createMap,autoMap:start==='map',m:$('menu'),el,button,link,note,icon,row,lineChip,store,ces,meters,here:()=>me?.city==='lv'?me.xy:null,go:(p,start=null,leave=0)=>{$('menu').close();if(city!=='lv'){cityChosen=true;setCity('lv');}directions(p);if(start||leave>Date.now()+5*60000){from=start;if(leave>Date.now()+5*60000)when=leave;enterRoutes();}},show:p=>{$('menu').close();if(city!=='lv'){cityChosen=true;setCity('lv');}openPlace(p);},
  hotels:async t=>cesData.lodgings((await placesIn('lv',t,me?.city==='lv'?me.xy:cities.lv.start))||[]).map(p=>({label:p.label,sub:p.address||'',xy:p.xy})),
  locate:async t=>{const p=readLocation(t);if(p.online)return null;if(p.xy)return inside(p.xy,'lv')?{xy:p.xy}:null;for(const [i,x] of p.tries.entries()){const f=await placesIn('lv',x,cities.lv.start)||[],hit=i<p.address?f.find(o=>sameAddress(x,o)):f[0]?.match<=.4?f[0]:null;if(hit)return hit;}return null;},
  home:p=>{const v=store.get('home.lv'),h=v?.length>=4?{label:v[1],sub:'',xy:v.slice(2,4)}:null;if(p===undefined)return h;if(p&&(!h||store.get('home.lv.ces')))if(store.put('home.lv',['Hotel',p.label,...p.xy]))store.put('home.lv.ces',true);},
- calendar:{available:gcal.available,signedIn:gcal.signedIn,signIn:connectCalendar,range:gcal.loadEvents}});}
+ calendar:{available:gcal.available,signedIn:gcal.signedIn,connected:gcal.connected,signIn:connectCalendar,range:gcal.loadEvents}});}
+// Coming back from Google after connecting from the party map opens it again.
+if(signedBack==='ok'&&Date.now()-(store.get('ces.pm')||0)<18e5){store.drop('ces.pm');openCes('map');}
 // ---------- city and sources ----------
 function openMenu(){
  const m=$('menu'),shut=()=>m.close(),x=button('round',shut,icon('close'));x.setAttribute('aria-label','Close');
@@ -1665,7 +1673,7 @@ function useNewer(){
 const lookForNewer=()=>{if(document.visibilityState!=='visible')return;checkVersion();useNewer();};
 setInterval(lookForNewer,60000);addEventListener('online',lookForNewer);addEventListener('pageshow',lookForNewer);
 history.replaceState({s:'home',d:0},'');setCity(city);loadCalendar(true);if(!launch){checkVersion();bringBack();}
-if(signedBack)toast({ok:'Google Calendar connected',denied:'Calendar access wasn’t allowed, so nothing changed',expired:'That sign-in timed out. Please try again.',failed:'Google sign-in didn’t work. Please try again.'}[signedBack]);
+if(signedBack&&signedBack!=='quiet')toast({ok:'Google Calendar connected',denied:'Calendar access wasn’t allowed, so nothing changed',expired:'That sign-in timed out. Please try again.',failed:'Google sign-in didn’t work. Please try again.'}[signedBack]);
 // A home-screen shortcut: one tap to routes home, or to 22nd Street Caltrain (the public station, not anyone's address).
 function openShortcut(key){
  if(key==='22nd'&&city!=='sf'){cityChosen=true;setCity('sf');}else if(screen!=='home'){history.pushState({s:'home',d:deep()+1},'');show('home');}

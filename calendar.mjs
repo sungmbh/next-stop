@@ -1,26 +1,31 @@
 // Reads your next event from Google Calendar. It talks straight from this device to Google:
 // there's no server in between, and it can only read events on calendars you own.
 export const CLIENT_ID='525699953419-896nugh29p0rfuc45oc4cp37188nk2ku.apps.googleusercontent.com';
-const SCOPE='https://www.googleapis.com/auth/calendar.events.owned.readonly',KEY='nextstop.gcal',WAIT='nextstop.gcal.wait';
+const SCOPE='https://www.googleapis.com/auth/calendar.events.owned.readonly',KEY='nextstop.gcal',WAIT='nextstop.gcal.wait',TRIED='nextstop.gcal.tried';
 const read=k=>{try{return JSON.parse(localStorage.getItem(k));}catch{return null;}},write=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v));return true;}catch{return false;}};
 const ready=id=>/^[\w-]+\.apps\.googleusercontent\.com$/.test(id);
 export const available=(id=CLIENT_ID)=>ready(id);
 export const connected=()=>!!read(KEY);
 export const signedIn=()=>{const s=read(KEY);return !!s?.token&&s.exp>Date.now()+30000;};
-export function signIn(id=CLIENT_ID){
- const state=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');if(!ready(id)||!write(WAIT,{state,at:Date.now()}))return false;
+export function signIn(id=CLIENT_ID,silent=false){
+ const state=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');if(!ready(id)||!write(WAIT,{state,at:Date.now(),silent}))return false;
  const q=new URLSearchParams({client_id:id,redirect_uri:location.origin+'/',response_type:'token',scope:SCOPE,state}),hint=read(KEY)?.hint;if(hint)q.set('login_hint',hint);
- location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+q);return true;
+ if(silent)q.set('prompt','none');
+ location[silent?'replace':'assign']('https://accounts.google.com/o/oauth2/v2/auth?'+q);return true;
 }
+// Google's pass for a web app lasts about an hour. While this browser is still signed in to Google, a quick trip there and
+// back renews it with nothing to tap. If Google wants a tap after all, we ask, and don't try again for a while.
+export const canRenew=(now=Date.now())=>{const s=read(KEY);return !!s?.hint&&!signedIn()&&!(now-s.ask<216e5)&&!(now-(read(TRIED)||0)<6e5);};
+export const renew=()=>canRenew()&&write(TRIED,Date.now())&&signIn(CLIENT_ID,true);
 // Handles the return from Google. Only an answer to a sign-in started here is accepted.
 export function finishSignIn(hash){
  const p=new URLSearchParams(hash.replace(/^#/,''));if(!p.has('state')||!(p.has('access_token')||p.has('error')))return null;
  const wait=read(WAIT);write(WAIT,null);if(!wait||wait.state!==p.get('state')||Date.now()-wait.at>18e5)return 'expired';
- if(p.has('error'))return p.get('error')==='access_denied'?'denied':'failed';
- if(!(p.get('scope')||'').split(' ').includes(SCOPE))return 'denied';
- const life=Number(p.get('expires_in'));return write(KEY,{token:p.get('access_token'),exp:Date.now()+(life>0?life:3000)*1000,hint:read(KEY)?.hint||null})?'ok':'failed';
+ const no=p.has('error')?p.get('error')==='access_denied'?'denied':'failed':(p.get('scope')||'').split(' ').includes(SCOPE)?null:'denied';
+ if(no){if(wait.silent){write(KEY,{...read(KEY),ask:Date.now()});return 'quiet';}return no;}
+ const life=Number(p.get('expires_in'));return write(KEY,{token:p.get('access_token'),exp:Date.now()+(life>0?life:3000)*1000,hint:read(KEY)?.hint||null})?wait.silent?'quiet':'ok':'failed';
 }
-export const signOut=()=>{write(KEY,null);write(WAIT,null);};
+export const signOut=()=>{write(KEY,null);write(WAIT,null);write(TRIED,null);};
 const HOURS=12;
 export async function loadEvents(now=Date.now(),until=now+HOURS*36e5){
  const s=read(KEY);if(!signedIn())return null;
