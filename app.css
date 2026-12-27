@@ -199,3 +199,7 @@ h2{font-size:.95rem;margin:18px 0 6px;letter-spacing:-.01em}
 .mine{display:flex;align-items:stretch;gap:6px;border-top:1px solid var(--line)}
 .mine-main{display:flex;flex:1;min-width:0;align-items:center;justify-content:space-between;gap:12px;padding:10px 2px;text-align:left;min-height:60px}
 .mine-side{flex:0 0 44px;display:flex;align-items:center;justify-content:center}.mine-side svg{width:20px;height:20px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin:0 0 10px;background:#e7ece5;border-radius:14px}
+.tab{display:flex;align-items:center;justify-content:center;gap:6px;min-height:42px;border-radius:11px;font-weight:700;color:var(--muted)}.tab.on{background:#fff;color:inherit;box-shadow:0 1px 3px #1030262b}.tab svg{width:18px;height:18px}
+.fav-row{display:flex;align-items:stretch;gap:6px}.fav-row>.dep{flex:1;min-width:0}.near-line .fav-row+.fav-row{border-top:1px dashed var(--line)}
+.star svg{width:24px;height:24px;color:var(--muted)}.star.on svg,.star-on svg{fill:#f0b400;color:#b98a00}
