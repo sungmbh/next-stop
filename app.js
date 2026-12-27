@@ -297,7 +297,7 @@ const nextOne=l=>{const n=upcoming(l)[0];return n?'That one has left. Next: '+(n
 const note=t=>el('p','note',t);
 const liveTag=(live=true)=>el('span',live?'live':'sched',live?'Live':'Timetable');
 // Whether one particular departure in a row is a live prediction.
-const liveAt=(r,t)=>r.liveTimes?r.liveTimes.includes(t):!!r.live&&!r.untracked?.includes(t);
+const liveAt=(r,t)=>r.liveTimes?r.liveTimes.includes(t):t===r.times[0]&&!!r.live&&!r.untracked?.includes(t);
 // The fork and knife is for places to eat and drink. Every other listing gets a pin.
 const eats=/restaurant|food|caf|coffee|bar\b|pub\b|baker|bistro|diner|dessert|ice cream|tea|beverage|brewery|pizz|noodle|sushi|steak|deli\b|juice/i;
 const glyph=p=>p.kind==='venue'&&!eats.test(p.type||'')?'pin':p.kind;
@@ -412,7 +412,7 @@ function eventVerdict(){
  const inTime=list.filter(x=>arrive(x)<=due+60000).sort((a,b)=>leave(b)-leave(a)||a.walk-b.walk),dry=inTime[0]||[...list].sort((a,b)=>arrive(a)-arrive(b))[0];if(!dry)return null;
  const x=wet()&&inTime.length?[...inTime].filter(y=>leave(dry)-leave(y)<=20*60000).sort((a,b)=>a.walk-b.walk)[0]:dry;
  if(x.walk<dry.walk)rainPick={walk:Math.round(x.walk),instead:Math.round(dry.walk)};
- const tag=x.walkOnly?null:liveTag(!!x.legs[0].live);
+ const tag=x.walkOnly?null:liveTag(!!(x.legs[0].live??x.live));
  aimedAt=t;const spare=Math.floor((leave(x)-now)/60000),late=arrive(x)>t.at,l=x.walkOnly?null:x.legs[0];
  const card=verdict(late||spare<0?'stop':spare>=10?'go':'soon',spare>=1&&!late?'Leave in '+mins(spare):'Leave now',
   l?l.name+' at '+clock(l.depart)+' · '+Math.max(1,Math.round(x.walkIn))+' min walk to '+l.from.name:Math.round(x.walk)+' min walk',
@@ -518,7 +518,7 @@ function alertsBlock(){
 // Close to home it answers "when do I leave for my line?". Anywhere else it answers "how do I get home?".
 const HOME_NEAR=400,LONG_WAIT=12;
 const nearHome=()=>{const dest=saved('home'),at=here()?.xy;return !!dest&&!!at&&meters(at,dest.xy)<HOME_NEAR;};
-// The best way home from here, asked again once a minute.
+// The best way home from here, asked again every few minutes.
 let way=null;
 function wayHome(dest){
  const at=here().xy,c=city,key=c+dest.xy.join()+[...modes].join(),old=way?.key===key?way:null;
@@ -544,7 +544,7 @@ function doorCard(){
  const {r,t,walk}=d,now=Date.now(),wait=Math.max(0,Math.floor((t-walk*1000-now)/60000)),after=soonest(d.rows).filter(x=>x.t>t).slice(0,2);
  const card=button('your-line',()=>openLine(r),el('small','',d.mine?'Your line':'Closest line'),el('strong','',wait<1?'Leave now':'Leave in '+mins(wait)),
   el('span','board',lineChip(r),el('span','',towardText(r))),
-  el('span','',clock(t)+' from '+r.stop+walkNote(r.xy)),
+  el('span','',clock(t)+' · '+r.stop),el('small','',walkLabel(here().xy,r.xy)),
   after.length?el('span','then-times','then '+after.map(x=>clock(x.t)).join(', ')):null,liveTag(liveAt(r,t)));
  if(wait<LONG_WAIT)return card;
  return el('div','',card,rescueBlock(r,t,wait));
@@ -552,9 +552,10 @@ function doorCard(){
 // A long wait: is there another line, a walk to a station, or a ride that gets you down the line sooner?
 let rescue=null;
 function rescueBlock(r,t,wait){
- const at=here().xy,c=city,key=c+r.name+r.stop+Math.round(t/60000),old=rescue?.key===key?rescue:null;
- if(!old||!old.busy&&(Date.now()-old.at>90000||meters(old.from,at)>150)){
+ const at=here().xy,c=city,key=c+r.name+r.stop,old=rescue?.key===key?rescue:null;
+ if(!old||!old.busy&&Date.now()-old.at>(meters(old.from,at)>150?60000:120000)){
   const job=rescue={key,from:at,at:Date.now(),busy:true,got:old?.got||null};
+  // Only on a new line or stop, or when the answer is two minutes old.
   findRescue(c,at,r,t).then(got=>{job.got=got;}).catch(()=>{job.got={none:true};}).finally(()=>{job.busy=false;if(rescue===job&&city===c&&screen==='home'&&idle())drawHome();});
  }
  const got=rescue.got;if(got?.none)return null;const head=el('h2','','Long wait: '+mins(wait)+'. Other ways');
@@ -572,7 +573,7 @@ async function findRescue(c,at,r,t){
  const engine=cities[c].engine,w=await (r.ref?engine.onward?.(r)||globe.onward(r):null),stops=w?.stops||[];// A line that ends nearby isn't taking you anywhere another way could beat.
  const far=stops.filter((s,i)=>i&&meters(r.xy,s.xy)>=900),rail=s=>mapStops.some(m=>m.rail&&meters(m.xy,s.xy)<300),target=far.find(rail)||far.at(-1);if(!target)return {none:true};
  let p=await engine.plan(at,target.xy,modes,null);await fitTrips(c,at,p.trips);await askWalks(at,[target.xy]);
- const uses=x=>x.legs.some(l=>l.name===r.name||others(l).some(o=>o.name===r.name)),timed=target.at&&stops[0].at?t+(target.at-stops[0].at):null,planned=p.trips.filter(x=>!x.walkOnly&&uses(x)).map(x=>x.arrive).sort((a,b)=>a-b)[0];
+ const uses=x=>x.legs.some(l=>l.name===r.name||others(l).some(o=>o.name===r.name)),timed=target.at&&stops[0].at?t+(target.at-stops[0].at):null,planned=p.trips.filter(x=>!x.walkOnly&&uses(x)&&x.arrive>t).map(x=>x.arrive).sort((a,b)=>a-b)[0];
  const ride=timed??planned??null,sec=footSeconds(at,target.xy),walkArrive=typeof sec==='number'?Date.now()+sec*1000:null;
  const sooner=a=>ride===null||a<=ride-180000;
  const trip=p.trips.filter(x=>!x.walkOnly&&!uses(x)&&minutesTo(x.leaveBy)>=0&&sooner(x.arrive)).sort((a,b)=>a.arrive-b.arrive)[0]||null;

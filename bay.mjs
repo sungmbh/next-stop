@@ -14,7 +14,7 @@ export async function retime(rows){
  for(const r of rows){const names=new Map();let provider=null;for(const id of r.trips||[]){const n=feedTrip(id);if(!n)continue;provider=n[0];names.set(n[1],id);}
   if(provider)for(const x of [r,...r.alts||[]]){const stop=feedStop(x.at);if(stop)asks.push({x,names,provider,stop,trips:[...names.keys()]});}}
  const got=await sf.departures(asks).catch(()=>[]);
- asks.forEach(({x,names},i)=>{const t=got[i];if(!t)return;x.times=[...new Set(t.map(d=>d.at))].slice(0,12);x.live=t[0].live;if(x.ref)x.ref={...x.ref,trip:names.get(t[0].trip),at:t[0].at};});
+ asks.forEach(({x,names},i)=>{const t=got[i];if(!t)return;x.times=[...new Set(t.map(d=>d.at))].slice(0,12);x.live=t[0].live;x.liveTimes=t.filter(d=>d.live).map(d=>d.at);if(x.ref)x.ref={...x.ref,trip:names.get(t[0].trip),at:t[0].at};});
  return rows;
 }
 // Two questions, so that frequent city buses don't push trains and ferries off the list.
