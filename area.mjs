@@ -31,7 +31,8 @@ export async function inCity(text){
  const w=text.replace(/[,，、]+/g,' ').trim().split(/\s+/);if(w.length<2||w.length>12)return null;const tries=[];
  for(let n=Math.min(3,w.length-1);n;n--)tries.push([w.slice(-n),w.slice(0,-n)],[w.slice(0,n),w.slice(n)]);
  const found=await Promise.all(tries.map(async([c,rest])=>{const name=c.join(' '),t=name.length>1?(await findCities(name)).find(t=>t.exact):null;return t&&{town:t,rest:rest.join(' '),words:c.length};}));
- return found.filter(f=>f&&f.rest.length>1&&f.town.people>=15).sort((a,b)=>b.words-a.words||b.town.people-a.town.people)[0]||null;
+ // "University of San Francisco" is one name, not "University of" in a town.
+ return found.filter(f=>f&&f.rest.length>1&&f.town.people>=15&&!/(^| )(of|the|at|de|and|&)$/i.test(f.rest)).sort((a,b)=>b.words-a.words||b.town.people-a.town.people)[0]||null;
 }
 // What was found in the city someone named. The whole text can be the name ("Taipei 101") or have the city added to it.
 // "others" are matches from the map service. They only confirm a place that has exactly the name.

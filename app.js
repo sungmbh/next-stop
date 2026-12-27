@@ -9,7 +9,7 @@ import {languages,lang,setLanguage,tr} from './i18n.mjs?v=95';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=93';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
-import {findNames,townAt,baseName} from './names.mjs?v=1';
+import {findNames,townAt,baseName} from './names.mjs?v=2';
 import {far,setWhere} from './units.mjs?v=1';
 import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
@@ -771,17 +771,24 @@ let looking=null; // the part of a large area you chose to search in
 function openSearch(which,key=null){side=which;saveAs=key;go('search');}
 // Every US office or branch of the name you typed, in any city. Add a city to see only the ones there.
 function everywhere(q,mid,list,pick,away){
- const box=el('div','names'),local=x=>[...list.querySelectorAll('.row')].filter(r=>!box.contains(r)).some(r=>nameKey(r.querySelector('strong')?.textContent).startsWith(nameKey(x)));
- let top=null,found=null;const place=()=>{if(!box.childElementCount)return;for(const x of list.querySelectorAll('.none'))x.remove();top??=box.dataset.top==='1'||!local(q);
+ const box=el('div','names'),near=()=>{const start=nameKey(q).split(' ')[0].slice(0,3);return [...list.querySelectorAll('.row')].some(r=>!box.contains(r)&&r.place&&mid&&meters(r.place.xy,mid)<60000&&nameKey(r.place.label).split(' ').some(w=>w.startsWith(start)));};
+ let top=null,found=null;const place=()=>{if(!box.childElementCount)return;for(const x of list.querySelectorAll('.none'))x.remove();// On top when you named a town, the list itself has one near you, or nothing else near you fits.
+  top=box.dataset.top==='1'||!!mid&&found.have.some(xy=>meters(xy,mid)<60000)||!near();
   // The same business from the other search: one row per spot, and the number at the top always matches the rows.
-  for(const row of list.querySelectorAll('.row')){const p=row.place;if(!p||box.contains(row)||baseName(p.label)!==found.base)continue;if(!found.have.some(xy=>meters(xy,p.xy)<700)){if(found.town&&meters(p.xy,found.town)>40000){row.remove();top=true;continue;}found.have.push(p.xy);found.extra++;found.head.after(row);found.title();}else row.remove();top=true;}if(top)list.prepend(box);else{const end=list.querySelector(':scope>.missing');end?end.before(box):list.append(box);}};
+  for(const row of list.querySelectorAll('.row')){const p=row.place;if(!p||box.contains(row)||baseName(p.label)!==found.base)continue;if(!found.have.some(xy=>meters(xy,p.xy)<700)){if(found.town&&meters(p.xy,found.town)>40000){row.remove();continue;}found.have.push(p.xy);found.extra++;found.head.after(row);found.title();}else row.remove();}if(top)list.prepend(box);else{const end=list.querySelector(':scope>.missing');end?end.before(box):list.append(box);}};
  if(!/[a-z]{2}/i.test(q))return {place};
  (async()=>{
   const dc=q.match(/^(.{3,}?)[\s,]+(?:in\s+)?(?:washington(?:[\s,]+d\.?\s?c\.?)?|d\.?c\.?)$/i),named=dc?{town:{label:'Washington, D.C.',xy:[38.9,-77.04]},rest:dc[1]}:await area.inCity(q).catch(()=>null);
   if(named)named.rest=named.rest.replace(/\s+(in|near)$/i,'');
-  const [all,there]=await Promise.all([findNames(q,{at:mid}),named?findNames(named.rest,{town:named.town.xy}):null]);
+  // "Lombard and Hyde" is a street corner, not "Hyde" in a town called Lombard.
+  const corner=String.raw`\s*(?:&|@|/|\band\b|\bat\b|\bx\b)\s*`,town=named?.town.label.split(',')[0].replace(/[^\p{L}\p{N} ]/gu,'');
+  if(town&&new RegExp('^'+town+corner+'\\S|\\S'+corner+town+'$','iu').test(q.trim()))return;
+  // "In and Out" is also written "In-N-Out": look both ways and take the one with more places.
+  const both=async()=>{const a=await findNames(q,{at:mid}),alt=q.replace(/\s+(and|&)\s+/i,' n ');if(alt===q)return a;const b=await findNames(alt,{at:mid});return b.list.length>a.list.length?b:a;};
+  const [all,there]=await Promise.all([both(),named?findNames(named.rest,{town:named.town.xy}):null]);
   // "Cooley San Diego" means Cooley there. "Boston Consulting Group" is one name.
-  const atEnd=!!named&&nameKey(q).startsWith(nameKey(named.rest)),inTown=!!there?.list.length&&(atEnd||!all.list.length);let r=inTown?there:all,where=inTown?'in and around '+named.town.label:'in the US',note0='';
+  // The whole name wins. A word that is also a town ("Wells Fargo", "First Republic") only splits it off when the whole name finds little.
+  const atEnd=!!named&&nameKey(q).startsWith(nameKey(named.rest)),inTown=!!there?.list.length&&(!all.list.length||atEnd&&all.main<5&&there.main>all.main);let r=inTown?there:all,where=inTown?'in and around '+named.town.label:'in the US',note0='';
   if(!inTown&&!all.list.length&&named&&atEnd){r=await findNames(named.rest,{at:mid});if(r.list.length)note0='None listed near '+named.town.label+'. ';}
   if(!r.list.length||!box.isConnected&&!list.isConnected)return;
   const n=r.main,all_=r.list.slice(0,n),seen=new Map();for(const p of r.list.slice(0,n)){const k=p.label.toLowerCase(),o=seen.get(k)||{label:p.label,n:0};o.n++;seen.set(k,o);}
