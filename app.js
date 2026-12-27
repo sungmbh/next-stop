@@ -1189,9 +1189,9 @@ function connection(j,ready,there=false,brisk=ready){
  const l=trip?.legs[j];if(!l||l.every||l.kind==='bike')return null;const key=signature(trip)+'|'+j;
  let conn=conns.get(key);if(!conn){conns.set(key,conn={key,times:null,fetched:0,busy:false,failed:false});}loadConn(j,l,conn);
  const now=Date.now(),stale=conn.got&&now-conn.got>100000,planned=(conn.times||[]).filter(t=>t.name===l.name&&Math.abs(t.at-l.depart)<600000).sort((a,b)=>Math.abs(a.at-l.depart)-Math.abs(b.at-l.depart))[0];
- // Lead with the first departure you can really catch, so you aren't told to wait for a later one. The planned time
- // stands only when nothing earlier is listed, or when it's already in trouble.
- const want=planned?.at??l.depart,first=(conn.times||[]).find(t=>t.at>=Math.max(ready,now)+180000&&(!planned||t.at<want-60000)),pick=first&&want>=Math.max(ready,now)?first:planned,name=pick?.name||l.name;
+ // Lead with the earliest departure you can physically make (a brisk walk counts, and it's marked tight), so you
+ // aren't told to wait for a later one. The planned time stands when nothing earlier is listed, or when it's in trouble.
+ const want=planned?.at??l.depart,floor=there?now-30000:Math.max(brisk,now),first=(conn.times||[]).find(t=>t.at>=floor),pick=first&&want>=floor&&(!planned||first.at<want-60000)?first:planned,name=pick?.name||l.name;
  const at=pick?.at??l.depart,spare=Math.floor((at-ready)/60000),gone=at<now-(there?90000:30000),level=gone||Math.floor((at-brisk)/60000)<0&&!there?'miss':spare<3&&!there?'tight':'ok';
  const next=(conn.times||[]).find(t=>t.at>=Math.max(ready,now)&&t.at>at+60000),what=l.name+' '+clock(at);
  const title=gone?'You missed the '+what:level==='miss'?'You’re likely to miss the '+what:level==='tight'?'Tight connection: '+what:'You should make the '+what;
@@ -1615,10 +1615,17 @@ $('locate').onclick=()=>{
  if(follow==='waiting')followTimer=setTimeout(()=>{pauseFollow();toast(here()?'GPS is weak here, so the map isn’t following you.':geoMessage());},15000);
 };
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){hiddenAt=Date.now();keepTrip();pauseFollow();if(!watching())stopWatch();else{watchTick();postStatus();}return;}pannedAt=0;clearStatus();store.drop('trip');const reset=reopen();if(store.get('geo'))locate();checkVersion();loadCalendar();if($('menu').open)sheetNow?.();if(screen==='home'&&!reset||screen==='near')loadNear();if(screen==='routes'||screen==='trip'&&!trip.rode&&!trip.bike)runPlan();});
-// A phone can keep an app open for days, so check for a new version whenever it's opened and load it from the home screen.
+// A fix has to reach a session that's already open, even mid-trip: look every minute and on return, and load it as soon as
+// nothing would be lost. A trip under way is kept and picked up again after the reload.
 let newer=false,checked=0;
-async function checkVersion(){if(Date.now()-checked<60000)return;checked=Date.now();try{const mine=new URL(import.meta.url).searchParams.get('v'),v=(await (await fetch('/',{cache:'no-store'})).text()).match(/app\.js\?v=(\d+)/)?.[1];if(!v||!mine||+v<=+mine||sessionStorage.getItem('nextstop.updated')===v)return;newer=v;useNewer();}catch{}}
-function useNewer(){if(!newer||bringing||pausedTrip()||screen!=='home'||$('menu').open)return;sessionStorage.setItem('nextstop.updated',newer);location.reload();}
+async function checkVersion(){if(Date.now()-checked<50000)return;checked=Date.now();try{const mine=new URL(import.meta.url).searchParams.get('v'),v=(await (await fetch('/',{cache:'no-store'})).text()).match(/app\.js\?v=(\d+)/)?.[1];if(!v||!mine||+v<=+mine||sessionStorage.getItem('nextstop.updated')===v)return;newer=v;useNewer();}catch{}}
+function useNewer(){
+ if(!newer||bringing||mini.pip||document.querySelector('dialog[open]')||document.activeElement?.matches?.('input,textarea'))return;
+ const p=standing(),going=!!p&&underWay(p);if(!going&&(screen!=='home'||pausedTrip()))return;
+ if(going)keepTrip();sessionStorage.setItem('nextstop.updated',newer);location.reload();
+}
+const lookForNewer=()=>{if(document.visibilityState!=='visible')return;checkVersion();useNewer();};
+setInterval(lookForNewer,60000);addEventListener('online',lookForNewer);addEventListener('pageshow',lookForNewer);
 history.replaceState({s:'home',d:0},'');setCity(city);loadCalendar(true);if(!launch){checkVersion();bringBack();}
 if(signedBack)toast({ok:'Google Calendar connected',denied:'Calendar access wasn’t allowed, so nothing changed',expired:'That sign-in timed out. Please try again.',failed:'Google sign-in didn’t work. Please try again.'}[signedBack]);
 // A home-screen shortcut: one tap to routes home, or to 22nd Street Caltrain (the public station, not anyone's address).
