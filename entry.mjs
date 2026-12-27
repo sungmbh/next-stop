@@ -6,15 +6,27 @@ function get(city){if(!cache.has(city))cache.set(city,fetch(`/poi-${city}.bin?v=
 const match=(x,q)=>x===q?0:x.startsWith(q)?1:x.includes(q)?2:q.split(' ').every(k=>x.split(' ').some(v=>v.startsWith(k)))?3:Infinity;
 const meters=(a,b,c,d)=>Math.hypot((a-c)*111195,(b-d)*111195*Math.cos(a*Math.PI/180));
 function junctionAt(items,lat,lon){let best=null,min=155;for(const {row:[a,b,roads]} of items){const m=meters(lat,lon,a,b);if(m<min){min=m;best=roads.slice(0,2).join(' & ');}}return best;}
+// The corner data names Taipei streets in English only, so "中山北路民生東路口" is put into those names first.
+const ROADS=Object.fromEntries('中山:zhongshan 忠孝:zhongxiao 仁愛:renai 信義:xinyi 和平:heping 南京:nanjing 民生:minsheng 民權:minquan 民族:minzu 市民:civic 八德:bade 長安:changan 長春:changchun 敦化:dunhua 復興:fuxing 建國:jianguo 新生:xinsheng 松江:songjiang 吉林:jilin 林森:linsen 重慶:chongqing 承德:chengde 羅斯福:roosevelt 辛亥:xinhai 基隆:keelung 光復:guangfu 延吉:yanji 松仁:songren 松高:songgao 松壽:songshou 市府:shifu 成功:chenggong 中正:zhongzheng 中華:zhonghua 愛國:aiguo 金山:jinshan 杭州:hangzhou 紹興:shaoxing 濟南:jinan 青島:qingdao 徐州:xuzhou 南昌:nanchang 寧波:ningbo 環河:huanhe'.split(' ').map(x=>x.split(':')));
+const HEADING={東:' east',西:' west',南:' south',北:' north'};
+function hanCorner(raw){
+ let rest=raw.replace(/臺/g,'台').replace(/(交叉)?(路口|口)(附近)?\s*$/,'');const out=[];
+ const road=new RegExp('^(?:和|與|跟|及|、|\\s|/|&)*('+Object.keys(ROADS).join('|')+')([東西南北])?(路|街|大道)?(?:[一二三四五六七1-7]段)?');
+ for(let m;(m=rest.match(road));rest=rest.slice(m[0].length))out.push(ROADS[m[1]]+(HEADING[m[2]]||'')+(m[3]&&m[2]?' road':''));
+ return out.length===2&&!rest.trim()&&/[路口和與跟及、&/]/.test(raw)?out:null;
+}
 export async function places(city,raw,addressSearch){
  const key=norm(raw);if(key.length<2)return [];
  const [data,addr]=await Promise.all([get(city),addressSearch?addressSearch(city,raw).catch(()=>[]):[]]);
  const found=data.places.flatMap(({row,keys})=>{const [label,address,lat,lon,kind,,ref]=row,score=Math.min(...keys.map(v=>match(v,key)));return score<Infinity?[{label,address,lat,lon,kind,ref,score}]:[]});
  // "Geary x Divisadero", "corner of Fillmore and Union": both are one street corner.
- const q=raw.toLowerCase().replace(/\bintersection( of)?\b|\bcross streets?\b|^\s*(the )?corner of\b/g,'').split(/\s+and\s+|\s*&\s*|\s*\/\s*|\s+at\s+|\s+x\s+|\s*@\s*/).map(norm).filter(Boolean);
+ const han=city==='tp'?hanCorner(raw):null,q=han||raw.toLowerCase().replace(/\bintersection( of)?\b|\bcross streets?\b|^\s*(the )?corner of\b/g,'').split(/\s+and\s+|\s*&\s*|\s*\/\s*|\s+at\s+|\s+x\s+|\s*@\s*/).map(norm).filter(Boolean);
  // Both streets named in full, with or without "St" or "Ave": that corner is the answer.
  const bare=v=>v.replace(/ (street|road|avenue|boulevard|drive)$/,''),side=(k,v)=>bare(k)===bare(v)?0:match(k,v);
- if(q.length===2&&q.every(v=>v.length>=2)){for(const {row:[lat,lon,names],keys} of data.junctions){for(let i=0;i<keys.length;i++)for(let j=i+1;j<keys.length;j++){const s=Math.min(side(keys[i],q[0])+side(keys[j],q[1]),side(keys[j],q[0])+side(keys[i],q[1]));if(Number.isFinite(s))found.push({label:names[i]+' & '+names[j],lat,lon,score:s-.3,kind:'intersection'});}}}
+ const corners=q=>{for(const {row:[lat,lon,names],keys} of data.junctions){for(let i=0;i<keys.length;i++)for(let j=i+1;j<keys.length;j++){const s=Math.min(side(keys[i],q[0])+side(keys[j],q[1]),side(keys[j],q[0])+side(keys[i],q[1]));if(Number.isFinite(s))found.push({label:names[i]+' & '+names[j],lat,lon,score:han?Math.min(s,0)-.3:s-.3,kind:'intersection'});}}};
+ if(q.length===2&&q.every(v=>v.length>=2)){const before=found.length;corners(q);
+  // "4th and King Caltrain": the stop's name after the corner shouldn't hide the corner.
+  const tail=/ (caltrain|bart|muni|mrt|station|bus stop)$/;if(found.length===before&&tail.test(q[1]))corners([q[0],q[1].replace(tail,'')]);}
  for(const x of addr)found.push({...x,address:x.label,score:x.score-.15,kind:'address'});
  found.sort((a,b)=>a.score-b.score||Number(!b.address)-Number(!a.address)||a.label.length-b.label.length||a.label.localeCompare(b.label));
  const seen=[];for(const x of found){if(seen.some(y=>norm(y.label)===norm(x.label)&&meters(y.lat,y.lon,x.lat,x.lon)<110))continue;x.cross=x.kind==='intersection'?null:junctionAt(data.junctions,x.lat,x.lon);seen.push(x);if(seen.length>=6)break;}return seen;
