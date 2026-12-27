@@ -25,15 +25,16 @@ export function finishSignIn(hash){
  if(no){if(wait.silent){write(KEY,{...read(KEY),ask:Date.now()});return 'quiet';}return no;}
  const life=Number(p.get('expires_in'));return write(KEY,{token:p.get('access_token'),exp:Date.now()+(life>0?life:3000)*1000,hint:read(KEY)?.hint||null})?wait.silent?'quiet':'ok':'failed';
 }
+export const account=()=>read(KEY)?.hint||'';
 export const signOut=()=>{write(KEY,null);write(WAIT,null);write(TRIED,null);};
 const HOURS=12;
 export async function loadEvents(now=Date.now(),until=now+HOURS*36e5){
  const s=read(KEY);if(!signedIn())return null;
- const q=new URLSearchParams({timeMin:new Date(now).toISOString(),timeMax:new Date(until).toISOString(),singleEvents:'true',orderBy:'startTime',maxResults:'100',fields:'summary,items(id,status,summary,location,start,end,attendees(self,responseStatus))'});
+ const q=new URLSearchParams({timeMin:new Date(now).toISOString(),timeMax:new Date(until).toISOString(),singleEvents:'true',orderBy:'startTime',maxResults:'250',fields:'summary,items(id,status,summary,location,description,organizer(email),start,end,attendees(email,self,resource,responseStatus))'});
  const r=await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events?'+q,{headers:{Authorization:'Bearer '+s.token},cache:'no-store',referrerPolicy:'no-referrer'});
  if(r.status===401){write(KEY,{hint:s.hint});return null;}if(!r.ok)throw Error('Calendar '+r.status);
  const d=await r.json();if(/^\S+@\S+$/.test(d.summary||'')&&d.summary!==s.hint&&connected())write(KEY,{...s,hint:d.summary});
- return (d.items||[]).filter(e=>e.status!=='cancelled'&&e.start?.dateTime&&!(e.attendees||[]).some(a=>a.self&&a.responseStatus==='declined')).map(e=>({title:(e.summary||'Calendar event').slice(0,80),where:(e.location||'').trim(),at:Date.parse(e.start.dateTime),end:Date.parse(e.end?.dateTime||e.start.dateTime)}));
+ return (d.items||[]).filter(e=>e.status!=='cancelled'&&e.start?.dateTime&&!(e.attendees||[]).some(a=>a.self&&a.responseStatus==='declined')).map(e=>({title:(e.summary||'Calendar event').slice(0,80),where:(e.location||'').trim(),at:Date.parse(e.start.dateTime),end:Date.parse(e.end?.dateTime||e.start.dateTime),people:(e.attendees||[]).filter(a=>!a.self&&!a.resource&&a.email).map(a=>a.email),host:e.organizer?.email||'',link:(e.description||'').match(/https:\/\/(?:www\.)?(?:luma\.com|lu\.ma|eventbrite\.com|partiful\.com)\/[\w\-\/.]+/i)?.[0]||''}));
 }
 // Starting within the hour comes first, then one that's on now, then the next one later on.
 export function nextEvent(events,now=Date.now()){

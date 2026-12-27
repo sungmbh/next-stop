@@ -1,5 +1,5 @@
 import {tidy} from './places.mjs?v=63';
-import {tr} from './i18n.mjs?v=91';
+import {tr} from './i18n.mjs?v=92';
 // Full-screen street map drawn on a canvas. It knows about stops, pins and routes, not about screens.
 const deg=Math.PI/180,E=100000;
 const files={sf:'poi-map-sf.bin',tp:'tpe-map.bin',tc:'tc-map.bin',lv:'poi-map-lv.bin',la:'poi-map-la.bin'},smallest={w:.00002,la:.0012,sf:.002};
@@ -111,8 +111,8 @@ export function createMap(canvas,{onTap,onMove,onMark}){
  // Numbered pins with a time. Ones that would sit on top of each other share a pin until you zoom in.
  function drawMarks(c){pins=[];for(const m of marks){const [x,y]=toScreen(...m.xy),near=pins.find(p=>Math.hypot(p.x-x,p.y-y)<30);near?near.items.push(m):pins.push({x,y,items:[m]});}
   const taken=pins.map(p=>[p.x-14,p.y-14,p.x+14,p.y+14]);pins.sort((a,b)=>a.items.some(m=>m.on||m.pick||m.meet)-b.items.some(m=>m.on||m.pick||m.meet));
-  for(const p of pins){const on=p.items.some(m=>m.on),meet=p.items.some(m=>m.meet),pick=p.items.some(m=>m.pick),n=p.items.map(m=>m.n),text=n.length>2?n[0]+'+'+(n.length-1):n.join(' ');c.font='800 13px system-ui';const w=Math.max(26,c.measureText(text).width+14);p.r=w/2;
-   c.beginPath();meet?c.roundRect(p.x-w/2-1,p.y-14,w+2,28,4):c.roundRect(p.x-w/2,p.y-13,w,26,13);c.fillStyle=on?'#d4472a':meet?'#a34a00':pick?'#0b6b4f':'#3a35c9';c.fill();c.strokeStyle='#fff';c.lineWidth=2.5;c.stroke();c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';c.fillText(text,p.x,p.y+.5);}
+  for(const p of pins){const on=p.items.some(m=>m.on),meet=p.items.some(m=>m.meet),pick=p.items.some(m=>m.pick),n=p.items.map(m=>m.n),text=n.length>2?n[0]+' +'+(n.length-1):n.join(' ');c.font='800 13px system-ui';const w=Math.max(26,c.measureText(text).width+14);p.r=w/2;
+   c.beginPath();meet?c.roundRect(p.x-w/2-1,p.y-14,w+2,28,4):c.roundRect(p.x-w/2,p.y-13,w,26,13);c.fillStyle=on?'#d4472a':meet?'#f2b600':p.items[0].color||'#3a35c9';c.fill();c.strokeStyle=pick?'#0b2e25':'#fff';c.lineWidth=pick?3.5:2.5;c.stroke();c.fillStyle=meet&&!on?'#221a00':'#fff';c.textAlign='center';c.textBaseline='middle';c.fillText(text,p.x,p.y+.5);}
   for(const p of [...pins].reverse()){const t=[...new Set(p.items.map(m=>m.time))];tag(c,taken,t.length>2?t[0]+' +'+(t.length-1):t.join(', '),p.x+p.r-13,p.y,p.items.some(m=>m.on||m.pick||m.meet),p.items[0].where);}}
  function drawPath(c){if(path){c.beginPath();path.forEach((p,i)=>{const [x,y]=toScreen(...p);i?c.lineTo(x,y):c.moveTo(x,y);});c.strokeStyle='#fff';c.lineWidth=9;c.stroke();c.setLineDash([1,10]);c.strokeStyle='#2f7bf6';c.lineWidth=6;c.stroke();c.setLineDash([]);}}
  // Walking guide: a solid line with the part already walked in grey, turns marked, and station exits numbered.
@@ -141,6 +141,6 @@ export function createMap(canvas,{onTap,onMove,onMark}){
   redraw:draw,center:()=>center.slice(),scale:()=>scale,moveTo,near:xy=>moveTo(xy,Math.max(scale,.33)),zoom:f=>moveTo(center,scale*f),
   onRoute:xy=>!!reach&&xy[0]>=reach[1]-.02&&xy[0]<=reach[3]+.02&&xy[1]>=reach[0]-.02&&xy[1]<=reach[2]+.02,
   covers:xy=>!data||(xy[0]>=data.bounds[1]&&xy[0]<=data.bounds[3]&&xy[1]>=data.bounds[0]&&xy[1]<=data.bounds[2]),
-  fit(points,max=.8){const la=points.map(p=>p[0]),lo=points.map(p=>p[1]),a=[Math.min(...la),Math.max(...la)],b=[Math.min(...lo),Math.max(...lo)],mid=[(a[0]+a[1])/2,(b[0]+b[1])/2],edge=guide?116:60,w=Math.max(80,canvas.clientWidth-pad.left-pad.right-edge),h=Math.max(60,canvas.clientHeight-pad.top-pad.bottom-(guide?84:60));moveTo(mid,Math.min(max,w/Math.max(1,(b[1]-b[0])*E*Math.cos(mid[0]*deg)),h/Math.max(1,(a[1]-a[0])*E)));}
+  fit(points,max=.8,animate=true){const la=points.map(p=>p[0]),lo=points.map(p=>p[1]),a=[Math.min(...la),Math.max(...la)],b=[Math.min(...lo),Math.max(...lo)],mid=[(a[0]+a[1])/2,(b[0]+b[1])/2],edge=guide?116:60,w=Math.max(80,canvas.clientWidth-pad.left-pad.right-edge),h=Math.max(60,canvas.clientHeight-pad.top-pad.bottom-(guide?84:60));moveTo(mid,Math.min(max,w/Math.max(1,(b[1]-b[0])*E*Math.cos(mid[0]*deg)),h/Math.max(1,(a[1]-a[0])*E)),animate);},screen:xy=>toScreen(...xy),draw(){soon();}
  };
 }
