@@ -156,3 +156,7 @@ h2{font-size:.95rem;margin:18px 0 6px;letter-spacing:-.01em}
 /* Line badges open the following departures. The tap area is a little larger than the badge. */
 .line.can{position:relative;cursor:pointer}
 .line.can::after{content:"";position:absolute;inset:-10px -8px}
+.turn .conn-strip{grid-column:1/-1;flex-basis:100%;display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;width:100%;border:0;border-radius:10px;padding:8px 10px;font:inherit;font-size:.9rem;text-align:left;background:#fff;color:var(--ink)}.conn-strip.tight{background:#ffe7a8;color:#3d2c00}.conn-strip.miss{background:#ffd9cc;color:#7a1f00}
+.turn:has(.conn-strip){flex-wrap:wrap}
+.conn{border-width:2px}.conn.ok{border-color:var(--live)}.conn.tight{border-color:#c98a00;background:#fff6dc}.conn.miss{border-color:#b3401f;background:#fdeae3}.conn-label{color:var(--muted)}.conn-title{font-size:1.1rem}.conn.miss .conn-title{color:#8a2a0c}.conn-when{display:flex;align-items:baseline;gap:10px}.conn-when>strong{font-size:1.5rem}
+.conn-alert{width:min(88vw,360px);border:0;border-radius:20px;padding:22px;background:#b3401f;color:#fff;box-shadow:0 10px 40px #0006}.conn-alert.tight{background:#ffd666;color:#2e2100}.conn-alert::backdrop{background:#0009}.conn-alert strong{display:block;font-size:1.45rem;line-height:1.25}.conn-alert p{margin:10px 0 0;font-size:1.05rem}.conn-alert button{margin-top:18px;background:#fff;color:#122b24}

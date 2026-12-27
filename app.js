@@ -2,7 +2,7 @@ import {askWalks,timeRows,footSeconds} from './foot.mjs?v=5';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=67';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=68';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
@@ -10,7 +10,7 @@ import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=63';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=67';
+import {createMap} from './map.mjs?v=68';
 import * as tp from './tp.mjs?v=64';
 import * as globe from './globe.mjs?v=66';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -21,7 +21,7 @@ import * as bikes from './bikes.mjs?v=63';
 import {mixed,worthIt} from './mix.mjs?v=66';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=67';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=68';
 import * as sf from './sf.mjs?v=66';
 import * as bay from './bay.mjs?v=11';
 import {feedAt} from './live.mjs?v=4';
@@ -982,6 +982,52 @@ function openRide(i,replace=false){
  const l=trip.legs[i],s=l.to,last=i===trip.legs.length-1;if(guide)closeGuide();
  guide={n:-1,mode:'bike',rate:l.meters/l.minutes,seg:{points:[l.from.xy,s.xy]},way:l.street||null,on:null,off:null,end:s.xy,start:l.from.xy,name:s.name,kind:'place',fromHere:false,sign:bikes.current(s.id)?.sign||'',follow:false,station:s.id,need:'docks',part:i,then:['Bike returned: '+(last?'walk the last part':'walk to the station'),'walk',()=>openGuide(i+1,true)]};go('guide',replace);
 }
+// ---------- the next connection, while you're on the way ----------
+// Its departures are asked for again every half minute, and set against the time you'll be there.
+let conn={key:'',times:null,fetched:0,busy:false,failed:false};
+// Connections already warned about: each one interrupts only once.
+const warned=new Set();
+function warn(x){
+ const d=el('dialog','conn-alert '+x.level,el('strong','',x.title),el('p','',x.margin||''),x.fallback?el('p','conn-next',x.fallback):null,button('primary wide',()=>d.close(),'OK'));
+ d.setAttribute('role','alertdialog');d.onclose=()=>d.remove();document.body.append(d);d.showModal();
+ navigator.vibrate?.([500,200,500,200,500]);if(voiceOn())say(x.title+'.',true);
+}
+const legAfter=n=>{for(let j=n;j<(trip?.legs.length||0);j++)if(trip.legs[j].kind!=='bike')return j;return -1;};
+async function loadConn(j,l,key){
+ const engine=cities[city].engine;if(conn.busy||Date.now()-conn.fetched<30000||!engine?.later)return;const c=conn;c.busy=true;
+ try{const r=await engine.later(l,Math.max(Date.now()-1800000,Math.min(Date.now(),l.depart)-60000));
+  c.times=[...r.times.map(t=>({...t,name:l.name})),...(r.others||[]).flatMap(o=>o.times.map(t=>({...t,name:o.name})))].sort((a,b)=>a.at-b.at);c.failed=false;c.got=Date.now();}
+ catch{c.failed=true;}
+ c.fetched=Date.now();c.busy=false;if(conn!==c||c.key!==key)return;if(screen==='ride'&&ride){ride.state='';drawRide();}if(screen==='guide'&&guide)drawGuide();
+}
+// ready: when you'll be at the stop.
+function connection(j,ready,there=false){
+ const l=trip?.legs[j];if(!l||l.every||l.kind==='bike')return null;const key=signature(trip)+'|'+j;
+ if(conn.key!==key)conn={key,times:null,fetched:0,busy:false,failed:false};loadConn(j,l,key);
+ const now=Date.now(),stale=conn.got&&now-conn.got>100000,planned=(conn.times||[]).filter(t=>t.name===l.name&&Math.abs(t.at-l.depart)<600000).sort((a,b)=>Math.abs(a.at-l.depart)-Math.abs(b.at-l.depart))[0];
+ const at=planned?.at??l.depart,spare=Math.floor((at-ready)/60000),gone=at<now-30000,level=gone||spare<0&&!there?'miss':spare<3&&!there?'tight':'ok';
+ const next=(conn.times||[]).find(t=>t.at>=Math.max(ready,now)&&t.at>at+60000),what=l.name+' '+clock(at);
+ const title=gone?'You missed the '+what:level==='miss'?'You’re likely to miss the '+what:level==='tight'?'Tight connection: '+what:'You should make the '+what;
+ const short=gone?'Missed: '+what:level==='miss'?'At risk: '+what:level==='tight'?'Tight: '+what:'Then '+what;
+ const margin=gone?'':there?'':spare<0?'It leaves '+mins(-spare)+' before you get there':spare<1?'Under a minute to spare':mins(spare)+' to spare';
+ const fallback=next?(level==='miss'?'Next you can catch: ':'If you miss it: ')+(next.name===l.name?'':next.name+' ')+clock(next.at)+', in '+mins(Math.max(1,minutesTo(next.at))):conn.times?'No later departure found.':'';
+ const source=conn.times===null?(conn.failed?'Live times couldn’t load. This is the planned time.':'Checking live times…'):stale?'Couldn’t update lately. This time may be off.':!planned?'Not in the latest departures. This is the planned time.':planned.live?'':'Timetable time, no live prediction.';
+ const early=level!=='miss'&&(conn.times||[]).find(t=>t.at>=Math.max(ready+120000,now)&&t.at<at-60000),sooner=early?'You can also make an earlier one: '+(early.name===l.name?'':early.name+' ')+clock(early.at):'';
+ const out={j,l,level,at,title,short,margin,fallback,sooner,source,live:!!planned?.live,ready,state:[level,clock(at),minutesTo(at),clock(ready),margin,fallback,sooner,source].join('|')};
+ // The moment it turns tight or missed, once for each connection.
+ const id=j+'|'+l.name+'|'+l.from.name;if(conn.times&&level!=='ok'&&!warned.has(id)){warned.add(id);warn(out);}
+ return out;
+}
+const connStrip=x=>{const b=button('conn-strip '+x.level,()=>openTimes(trip,x.j),el('strong','',x.short),el('span','',x.margin||x.fallback));return b;};
+function connCard(x){
+ return el('div','catch conn '+x.level,el('small','conn-label','Your next connection'),el('strong','conn-title',x.title),
+  el('span','board',lineChip(x.l),el('span','','from '+x.l.from.name+' toward '+(x.l.toward||'end of line'))),
+  el('div','conn-when',el('strong','',clock(x.at)),x.at>Date.now()-30000?el('span','',until(x.at)):null,x.live?liveTag():null),
+  x.margin?el('small','',x.margin):null,el('small','','You’ll be there about '+clock(x.ready)),
+  x.sooner?el('strong','conn-next',x.sooner):null,x.fallback?el('strong','conn-next',x.fallback):null,x.source?el('small','',x.source):null,
+  el('span','finds',button('second find',()=>openTimes(trip,x.j),icon('clock'),'Next departures'),x.level==='miss'?button('second find',()=>{from=null;const d=to;trip=null;directions(d);},icon('swap'),'New route from here'):null));
+}
+
 // ---------- on board: the stops go by as you ride ----------
 const railish=l=>l.kind==='rail';
 // The path a leg really drives, kept so it's worked out once.
@@ -1050,17 +1096,19 @@ function mapRide(first){
 function drawRide(){
  const r=ride,l=r.leg,b=r.at,stops=l.stops,end=l.to.name,after=afterRide(),m=Math.max(1,Math.round((r.eta-Date.now())/60000)),soon=r.on&&b.left<=1;
  const big=!r.on?'Take '+l.name:r.missed?'You may have passed your stop':b.left===0?'Get off here':b.left===1?'Get off at the next stop':'Get off in '+b.left+' stops',small=!r.on?'toward '+(l.toward||'end of line'):end;
+ const walkTo=j=>(trip.between?.[j]??trip.transferWalk??0)*60000,cj=!r.on&&r.n>0?r.n:legAfter(r.n+1),away=here()?meters(here().xy,l.from.xy):0,there=cj===r.n&&away<=150,link_=cj<0?null:connection(cj,cj===r.n?Date.now()+(there?0:away*1.24/74*60000):(r.on?r.eta:Math.max(Date.now(),l.arrive))+walkTo(cj),there);
  const bar=el('div','turn aboard'+(soon?' soon':''),button('round',back,icon('back')),el('span','turn-ico',icon(b.left===0&&r.on?'flag':l.kind)),el('div','turn-text',el('strong','',big),el('small','',small)),r.on&&b.left>0&&!r.missed?el('div','turn-eta',el('strong','',String(m)),el('small','','min')):null);bar.firstChild.setAttribute('aria-label','Back');bar.setAttribute('role','status');
  if(canSpeak()){const on=voiceOn(),v=button('round voice',()=>{store.put('voice',!on);if(on)hush();else say(big+', '+end+'.',true);toast(on?'Voice off':'Voice on');drawRide();},icon(on?'sound':'mute'));v.setAttribute('aria-label','Spoken directions');v.setAttribute('aria-pressed',String(on));bar.append(v);}
- const key=big+small+m+voiceOn();if(r.bar!==key||!$('top').querySelector('.turn')){r.bar=key;$('top').replaceChildren(bar);if(bar.offsetHeight!==r.tall){r.tall=bar.offsetHeight;setSnap(snap,true);}}
- const state=[r.on,b.left<=1,b.left>0&&clock(r.eta),r.gps,r.missed,r.stray>3,after.text,r.on?'':minutesTo(l.depart)].join('|');
+ if(link_)bar.append(connStrip(link_));
+ const key=big+small+m+voiceOn()+(link_?.state||'');if(r.bar!==key||!$('top').querySelector('.turn')){r.bar=key;$('top').replaceChildren(bar);if(bar.offsetHeight!==r.tall){r.tall=bar.offsetHeight;setSnap(snap,true);}}
+ const state=[r.on,b.left<=1,b.left>0&&clock(r.eta),r.gps,r.missed,r.stray>3,after.text,r.on?'':minutesTo(l.depart),link_?.state||''].join('|');
  if(!r.ui||r.state!==state){
   r.state=state;const list=r.ui?.list||el('ol','stops riding');
   if(!r.ui){const lis=stops.map((s,i)=>{const x=button('ride-stop',()=>{r.on||startRide();r.done=r.track.at[i];r.base={done:r.done,at:Date.now()};r.hand=Date.now();r.told.clear();r.told.add('on');moveRide();toast('Moved to '+s.name);},el('span','',s.name),i===stops.length-1?el('small','','Get off here'):null);x.setAttribute('aria-label',s.name+'. Tap if you’re here now');const li=el('li','',x);list.append(li);return li;}),dot=el('i','ride-dot');list.append(dot);r.ui={list,lis,dot};}
   const late=!r.on&&l.depart&&minutesTo(l.depart)<-1&&!l.every;
   const head=el('div','catch',el('span','board',lineChip(l),el('span','','toward '+(l.toward||'end of line'))),r.on?(b.left?el('strong','','There about '+clock(r.eta)):null):el('strong','',l.every?often(l):late?nextOne(l):minutesTo(l.depart)<1?'Leaving now':'Leaves in '+mins(minutesTo(l.depart))+' ('+clock(l.depart)+')'));
   if(!r.on){const any=anyOf(l);if(any)head.append(any);}
-  fill(head,!r.on?button('primary wide',()=>{(trip.auto||=new Set()).add(r.n);startRide();moveRide(true);},icon(l.kind),'I’m on board'):null,
+  fill(link_?connCard(link_):null,head,!r.on?button('primary wide',()=>{(trip.auto||=new Set()).add(r.n);startRide();moveRide(true);},icon(l.kind),'I’m on board'):null,
    r.missed?button('primary wide',()=>{from=null;trip=null;const d=to;directions(d);},icon('swap'),'New route from here'):null,
    r.on?button((soon?'primary':'second')+' wide',after.go,icon(after.icon),after.text):null,
    r.stray>3&&!r.missed?el('p','note tardy-note','You’re away from this line’s usual route. Check that you’re on '+l.name+'.'):null,
@@ -1120,11 +1168,12 @@ function drawGuide(){
  else if(!w){ico='ahead';big=g.tried?'Head toward the '+(g.kind==='place'?'red pin':'marked '+what):'Working out the walk…';small=g.tried?'Street details are missing here, so there are no turn-by-turn steps.':'';}
  else if(p){const next=w.steps[k+1],d=(w.steps[k]?.to??w.cum.at(-1))-p.done;ico=next?next.icon:'flag';big=next?next.text:(exit?goal:g.name)+(side?side:' ahead');small='In '+metric(next?d:p.left);if(d<12&&next)small='Now';}
  else{const s=w.steps[0];ico=s?.icon||'ahead';big=(g.off&&w.out?.number?'Leave by Exit '+w.out.number+', then '+(s?s.text[0].toLowerCase()+s.text.slice(1):'walk'):s?.text)||'Walk to '+goal;small=s?'For '+metric(s.meters):'';}
+ const link_=g.n>0&&g.on&&!g.station&&trip?connection(g.n,Date.now()+(here_?0:left/(g.rate||74))*60000,!!here_):null;
  const bar=el('div','turn',button('round',back,icon('back')),el('span','turn-ico',icon(ico)),el('div','turn-text',el('strong','',big),small?el('small','',small):null));bar.firstChild.setAttribute('aria-label','Back');bar.setAttribute('role','status');
- if(canSpeak()){const on=voiceOn(),b=button('round voice',()=>{store.put('voice',!on);if(on)hush();else say(big+(small&&/^(In|For) /.test(small)?', '+small[0].toLowerCase()+small.slice(1):'')+'.',true);toast(on?'Voice off':'Voice on');drawGuide();},icon(on?'sound':'mute'));b.setAttribute('aria-label','Spoken directions');b.setAttribute('aria-pressed',String(on));bar.append(b);}$('top').replaceChildren(bar);if(bar.offsetHeight!==g.tall){g.tall=bar.offsetHeight;setSnap(snap,true);if(!g.follow)fitGuide();}
+ if(canSpeak()){const on=voiceOn(),b=button('round voice',()=>{store.put('voice',!on);if(on)hush();else say(big+(small&&/^(In|For) /.test(small)?', '+small[0].toLowerCase()+small.slice(1):'')+'.',true);toast(on?'Voice off':'Voice on');drawGuide();},icon(on?'sound':'mute'));b.setAttribute('aria-label','Spoken directions');b.setAttribute('aria-pressed',String(on));bar.append(b);}if(link_)bar.append(connStrip(link_));$('top').replaceChildren(bar);if(bar.offsetHeight!==g.tall){g.tall=bar.offsetHeight;setSnap(snap,true);if(!g.follow)fitGuide();}
  const minutes=Math.max(1,Math.ceil(left/(g.rate||74))),target=el('div','target');
  target.append(...[el('span','target-ico',icon(g.kind==='rail'?'rail':g.kind==='bus'?'bus':g.station?'bike':'pin')),el('div','row-text',el('strong','',g.name),g.sign?el('span','sign',g.sign):null,el('small','',here_?'You’ve arrived':mins(minutes)+' '+({bike:'ride',car:'drive'}[g.mode]||'walk')+' · '+metric(left))),exit?.number?el('span','exit-big',el('small','','Exit'),exit.number):null].filter(Boolean));
- const out=[target];
+ const out=link_?[connCard(link_),target]:[target];
  if(g.station){const s=bikes.current(g.station),n=g.need==='docks'?s?.docks:s?.bikes;if(s)out.push(el('div','catch',el('span','rack'+(n<3?' low':''),rack(g.station,g.need)+' now'),n?null:el('small','tardy','Go back to pick another station.')));}
  if(g.then)out.push(button((here_?'primary':'second')+' wide',g.then[2],icon(g.then[1]),g.then[0]));
  if(g.legs>g.leg+1)out.push(button((here_?'primary':'second')+' wide',()=>openLeg(g.leg+1,true),icon(g.leg?'walk':'bike'),g.leg?'Bike returned: walk the last part':'Got a bike: start riding'));
