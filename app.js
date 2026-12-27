@@ -1,4 +1,4 @@
-import {askWalks,timeRows,footSeconds} from './foot.mjs?v=82';
+import {askWalks,timeRows,footSeconds} from './foot.mjs?v=86';
 import * as wake from './wake.mjs?v=81';
 import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
@@ -10,30 +10,30 @@ import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
 import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
-import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=72';
+import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=86';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
 import {createMap} from './map.mjs?v=83';
 import * as tp from './tp.mjs?v=82';
-import * as globe from './globe.mjs?v=82';
+import * as globe from './globe.mjs?v=86';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
-import * as tc from './tc.mjs?v=82';
+import * as tc from './tc.mjs?v=86';
 import {usAddresses,startsWithNumber} from './usaddr.mjs?v=2';
-import {street} from './street.mjs?v=82';
-import * as bikes from './bikes.mjs?v=72';
-import {mixed,worthIt} from './mix.mjs?v=82';
+import {street} from './street.mjs?v=86';
+import * as bikes from './bikes.mjs?v=86';
+import {mixed,worthIt} from './mix.mjs?v=86';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible} from './trips.mjs?v=63';
 import {canSpeak,say,hush,cue} from './voice.mjs?v=83';
 import * as sf from './sf.mjs?v=82';
-import * as bay from './bay.mjs?v=82';
+import * as bay from './bay.mjs?v=86';
 import {feedAt,feedStop} from './live.mjs?v=4';
-import * as la from './la.mjs?v=82';
-import * as vegas from './vegas.mjs?v=82';
+import * as la from './la.mjs?v=86';
+import * as vegas from './vegas.mjs?v=86';
 import * as ces from './ces.mjs?v=31';
 import * as apps from './ride-apps.mjs?v=3';
 import * as cesData from './cesdata.mjs?v=35';
-import {cesGuide,mark} from './cesguide.mjs?v=82';
+import {cesGuide,mark} from './cesguide.mjs?v=86';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -821,21 +821,23 @@ function shape(t){const end=to.xy,a=result.a;if(t.walkOnly)return [{walk:true,po
  const w=(i,points,x)=>{const k=t.walks?.[i];return {walk:true,points:k?.points||points,...(k?.way?{way:k.way,streets:k.way.streets}:{}),taxi:!!k?.taxi,...x};};
  const s=[w(0,[a,t.legs[0].from.xy],{on:t.legs[0]})];t.legs.forEach((l,i)=>{if(i)s.push(w(i,[t.legs[i-1].to.xy,l.from.xy],{off:t.legs[i-1],on:l}));s.push({color:l.color,points:l.line||l.stops.map(x=>x.xy),leg:l.way?l:null,dots:l.stops.map(x=>x.xy),ends:[l.from.name,l.to.name]});});s.push(w(t.legs.length,[t.legs.at(-1).to.xy,end],{off:t.legs.at(-1)}));return s;}
 const underground=l=>l?.kind==='rail'&&(city==='tp'||/station/i.test((l.from?.name||'')+(l.to?.name||''))||/^BART/.test(l.name))&&!/^Caltrain/.test(l.name);
-// Where walking to a platform really ends, for stations whose timetable pin sits by the wrong side of a fence.
-// Broadway, Burlingame: the platform between the tracks is reached only from the Broadway sidewalk (OpenStreetMap).
-const platforms=[{pin:[37.5876,-122.3627],door:[37.58746,-122.36253]}];
-const platformAt=xy=>platforms.find(q=>meters(q.pin,xy)<60)?.door;
+// Walks to and from a station go to a way in onto its platform, not to the timetable's pin, which can sit behind a
+// fence. The ways in come from OpenStreetMap for every station that has them mapped (tools/ingest-platforms.mjs).
+let waysIn=null;
+const platformAt=async xy=>{waysIn||=fetch('/platforms-sf.json?v=1').then(r=>r.ok?r.json():Promise.reject()).catch(()=>{waysIn=null;return [];});return (await waysIn).find(([a,o])=>meters([a,o],xy)<8)?.[2];};
 // Walks to and from stations use the street exit that makes the shortest walk.
 async function realWalk(c,x){
- if(c==='sf'){const [p,q]=[x.points[0],x.points.at(-1)],from=x.off?.kind==='rail'&&platformAt(p),end=x.on?.kind==='rail'&&platformAt(q);
-  if(from||end){const w=await walkPath(c,from||p,end||q);if(w&&end){const t=w.steps.at(-1);if(t&&w.steps.length>1&&/^Turn (left|right)$/.test(t.text))t.text+=' to the platform';}return w&&{...w,side:'',out:null,into:null,exits:[]};}}
- if(cities[c].net){if(x.taxi)return null;const [a,b]=[x.points[0],x.points.at(-1)];if(meters(a,b)<20||!inside(a,'tp')||!inside(b,'tp'))return null;const w=await walkPath('tp',a,b);return w&&{...w,out:null,into:null,exits:[]};}
+ const ride={start:!!x.off,end:!!x.on};
+ if(c==='sf'){const [p,q]=[x.points[0],x.points.at(-1)],from=x.off?.kind==='rail'&&await platformAt(p),end=x.on?.kind==='rail'&&await platformAt(q);
+  if(from||end){let a=p;if(from){const w=await walkPath(c,end?end[0]:q,from);a=from[w?w.which:0];}
+   const w=await walkPath(c,a,end||q,ride);if(w){while(end&&w.steps.length>1&&w.steps.at(-1).meters<8)w.steps.pop();const t=end&&w.steps.at(-1);if(t&&w.steps.length>1&&/^Turn (left|right)$/.test(t.text))t.text+=' to the platform';return {...w,side:'',out:null,into:null,exits:[]};}}}
+ if(cities[c].net){if(x.taxi)return null;const [a,b]=[x.points[0],x.points.at(-1)];if(meters(a,b)<20||!inside(a,'tp')||!inside(b,'tp'))return null;const w=await walkPath('tp',a,b,ride);return w&&{...w,out:null,into:null,exits:[]};}
  const [a,b]=[x.points[0],x.points.at(-1)],stations=mapStops.filter(s=>s.rail).map(s=>s.xy);if(underground(x.on)&&underground(x.off))return null;
  const near=async xy=>{const e=await exitsOf(c,xy,stations),n=e.filter(q=>q.number);return n.length>=2?n:e;};
  let start=a,out=null,into=null,ends=[b];
  if(underground(x.off)){const e=await near(a);if(e.length){const w=await walkPath(c,b,e.map(q=>q.xy));out=w?e[w.which]:null;if(out)start=out.xy;}}
  let e=[];if(underground(x.on)){e=await near(b);if(e.length)ends=e.map(q=>q.xy);}
- const w=await walkPath(c,start,ends);if(!w)return null;if(e.length)into=e[w.which];return {...w,out,into,exits:e.length?e:out?[out]:[]};
+ const w=await walkPath(c,start,ends,{start:ride.start&&!out,end:ride.end&&!e.length});if(!w)return null;if(e.length)into=e[w.which];return {...w,out,into,exits:e.length?e:out?[out]:[]};
 }
 let previewed='';
 // Straight walking lines are swapped for street-following ones as soon as they're worked out.
