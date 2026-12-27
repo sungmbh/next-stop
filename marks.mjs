@@ -9,6 +9,11 @@ export function loadMarks(city){
  if(!cache.has(city))cache.set(city,fetch(`/poi-marks-${city}.bin?v=1`).then(r=>{if(!r.ok||!r.body)throw Error();return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(openMarks).catch(()=>{cache.delete(city);return [];}));
  return cache.get(city);
 }
+// World-famous places, so their full name finds them from anywhere.
+let far=null;
+export function loadFar(){
+ return far||=fetch('/poi-far.bin?v=1').then(r=>{if(!r.ok||!r.body)throw Error();return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(openMarks).catch(()=>{far=null;return [];});
+}
 // One wrong, missing, extra or swapped letter between what was typed and the whole name.
 function slip(a,b){
  if(Math.abs(a.length-b.length)>1)return false;let i=0;while(i<a.length&&a[i]===b[i])i++;const x=a.slice(i),y=b.slice(i);

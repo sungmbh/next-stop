@@ -1,7 +1,8 @@
 // Restaurants, cafés, shops and other named venues, searched on the device.
 import {places,crossStreet} from './entry.mjs?v=116';
 import {trad,otherSpelling} from './waypoints.mjs?v=119';
-import {loadMarks,matchMarks,judge} from './marks.mjs?v=114';
+import {loadMarks,loadFar,matchMarks,judge,fold as plain} from './marks.mjs?v=122';
+import {townAt} from './names.mjs?v=117';
 const cache=new Map();
 const fold=s=>trad(s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/臺/g,'台')).replace(/['’.]/g,'');
 const norm=s=>fold(String(s)).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -73,7 +74,7 @@ export async function findPlaces(city,raw,near,addressSearch){
  const other=otherSpelling(q);if(other!==q)for(const p of all||[])out.push(...searchPart(p,other,other.split(' '),[],near,cost,false));
  if(!/^\d/.test(q)&&!out.some(p=>p.match<=2))for(const p of all||[])out.push(...searchPart(p,q,parts,kinds,near,cost,true));
  // "cheese board berkeley": the last word is often an area, so try once more without it.
- if(!out.length&&parts.length>1&&!/^\d/.test(q))return (await findPlaces(city,parts.slice(0,-1).join(' '),near,addressSearch)).map(p=>({...p,match:Math.max(p.match,2)}));
+ if(!out.length&&parts.length>1&&!/^\d/.test(q)){const shorter=(await findPlaces(city,parts.slice(0,-1).join(' '),near,addressSearch)).map(p=>({...p,match:Math.max(p.match,2)}));await famousFar(shorter,raw,near);return shorter;}
  for(const p of out)if(p.kind==='venue'&&judge(marked,p.label,p.xy,p.type,apart)==='unchecked')p.cost+=1;
  // A far, little-known place matched only by part of its name ranks below results that start with what was typed.
  if(out.some(p=>!p.weak&&(norm(p.label)+' ').startsWith(q+' ')))for(const p of out)if(p.weak)p.cost+=1.5;
@@ -81,7 +82,16 @@ export async function findPlaces(city,raw,near,addressSearch){
  for(const p of out){if(p.kind==='venue'){const verdict=judge(marked,p.label,p.xy,p.type,apart);if(verdict==='wrong'||famous.some(m=>m.names.includes(norm(p.label))&&apart(m.xy,p.xy)<2500))continue;}if(!p.mark&&famous.some(m=>norm(m.label)===norm(p.label)&&apart(m.xy,p.xy)<600))continue;if(only&&p.kind==='venue'&&(norm(p.label)===only||norm(p.label)===q||p.english&&norm(p.english)===only)&&landmarkType.test(p.type))continue;if(p.kind==='venue'&&marks.some(m=>(norm(p.label)===q||norm(p.label)===m.name)&&(marks.length===1||p.type==='Airport'||apart(m.xy,p.xy)<600))||p.kind==='venue'&&near1k.some(m=>norm(p.label)===m.name&&apart(m.xy,p.xy)<1200))continue;if(kept.some(k=>apart(k.xy,p.xy)<120&&(norm(k.label)===norm(p.label)||p.english&&norm(k.label)===norm(p.english)||k.english&&norm(k.english)===norm(p.label))))continue;kept.push(p);if(kept.length===20)break;}
  for(const p of kept){const by=p.kind==='venue'||p.mark?await crossStreet(city,p.xy).catch(()=>null):p.cross;
   p.sub=p.mark?[p.type,by&&'near '+by].filter(Boolean).join(' · '):p.kind==='venue'?[p.english,p.type,p.address,by&&'near '+by].filter(Boolean).join(' · '):p.type==='intersection'?'Intersection':[p.address!==p.label&&p.address,by&&'near '+by].filter(Boolean).join(' · ')||(p.type==='address'?'Address':'');p.away=apart(p.xy,near);}
+ await famousFar(kept,raw,near);
  return kept;
+}
+// "Space Needle" typed in San Francisco means the one in Seattle, unless a place near you has that very name.
+async function famousFar(kept,raw,near){
+ const q=plain(raw).replace(/^the /,'');if(q.length<6||/^\d+ /.test(q))return;
+ const m=(await loadFar()).find(m=>m.names.some(n=>n.replace(/^the /,'')===q));if(!m||apart(m.xy,near)<50000||kept.some(p=>apart(p.xy,m.xy)<3000&&plain(p.label).includes(q)))return;
+ let at=0;kept.forEach((p,i)=>{if(plain(p.label).replace(/^the /,'')===q&&apart(p.xy,near)<30000)at=i+1;});
+ const town=await townAt(m.xy).catch(()=>'');
+ kept.splice(at,0,{label:m.label,xy:m.xy,kind:'pin',type:m.type,sub:[m.type,town&&'near '+town].filter(Boolean).join(' · '),address:'',match:0,known:true,mark:true,world:true,lead:!at,cost:-1,away:apart(m.xy,near)});
 }
 // The same search in any set of files, for places outside the five cities.
 export function searchPlaces(all,raw,near){

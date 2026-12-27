@@ -36,6 +36,7 @@ The code is under the [MIT License](LICENSE). The bundled data files (`*.bin`) a
 | BART station entrances outside San Francisco (`poi-way-sf.bin`) | [511.org](https://www.511.org/), via the copy kept by [Transitous](https://transitous.org/) |
 | Street maps, walking paths, station exits, some places | © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright); [OpenMapTiles](https://www.openmaptiles.org/), [OpenFreeMap](https://openfreemap.org/) |
 | Places | [Overture Maps Foundation](https://docs.overturemaps.org/attribution/), with about 280 pins removed that carried the name of an airport, station or landmark in the wrong spot. The worldwide list (`poi-w*.bin`, about 72 million places) had about 2,400 such pins removed and about 140,000 mapped parks, schools, stadiums and similar places added from OpenStreetMap, ODbL |
+| World-famous places (`poi-far.bin`) | [Wikidata](https://www.wikidata.org/), CC0. Built with `tools/build-famous-places.py` |
 | City names | [GeoNames](https://www.geonames.org/), CC BY 4.0 |
 | Muni and BART timetables (`sf-muni.bin`, `sf-ba.bin`) and the paths of their lines (`poi-paths-sf.bin`) | [511.org](https://www.511.org/), BART via the copy kept by [Transitous](https://transitous.org/) |
 | Caltrain timetable (`sf-ct.bin`) | [Caltrain GTFS](https://data.trilliumtransit.com/gtfs/caltrain-ca-us/caltrain-ca-us.zip), December 24, 2026 |
