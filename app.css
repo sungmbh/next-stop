@@ -172,3 +172,5 @@ h2{font-size:.95rem;margin:18px 0 6px;letter-spacing:-.01em}
 .wake-alarm[open]{display:flex}.wake-alarm p{margin:0;font-size:1.5rem;font-weight:750}.wake-alarm strong{font-size:2.6rem;line-height:1.15}.wake-alarm span{font-size:1.4rem}.wake-alarm button{display:flex;align-items:center;justify-content:center;margin-top:24px;min-height:72px;width:min(100%,360px);border:0;border-radius:20px;background:#fff;color:#111;font:inherit;font-size:1.4rem;font-weight:800}
 @keyframes wake{50%{background:#0a5c46}}
 @media (prefers-reduced-motion:reduce){.wake-alarm{animation:none}}
+.last-mrt{display:block;margin:6px 0 0;padding:6px 10px;border-radius:10px;background:#fff2d6;color:#6b4200;font-weight:750;text-align:left}.last-mrt.urgent{background:#fde4dc;color:#8a1f0a}
+.turn-text .exit-tag{margin-top:4px}

@@ -1,7 +1,10 @@
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {addAirportRail} from './airport-mrt.mjs?v=1';
+import {lastTrain} from './tplast.mjs?v=82';
 // Taipei transit engine: data loading, stop search, routing and departures. No screen code here.
-let dataset=null,load=null;
+let dataset=null,load=null,lastTimes=null;
+// Without the file there's simply no last-train warning.
+const loadLast=()=>lastTimes?Promise.resolve():fetch('/mrt-last.json?v=1').then(r=>r.ok?r.json():null).then(d=>{lastTimes=d;}).catch(()=>{});
 const rad=x=>x*Math.PI/180;
 const distance=(a,b)=>{const q=Math.sin(rad(b[0]-a[0])/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(rad(b[1]-a[1])/2)**2;return Math.round(12742000*Math.asin(Math.sqrt(Math.min(1,q))));};
 const walkMinutes=m=>m<32?0:Math.max(1,Math.ceil(m*1.24/74));
@@ -248,7 +251,7 @@ function legView(g,leg,start,ride,now,live){
  if(path){const seq=path.map(String),to=seq.lastIndexOf(String(leg.to)),from=seq.lastIndexOf(String(leg.from),to);if(from>=0&&to>from){ids=seq.slice(from,to+1);way={rail:leg.mode==='rail',line:data.paths.indexOf(found),from,to};}}
  const stops=ids.map(id=>({name:at(id)[0],xy:at(id).slice(1,3)}));
  const depart=Number.isFinite(start)?now.getTime()+start*60000:null;
- return {...look(leg),toward:leg.mode==='rail'?at(leg.end)[0]:leg.toward,from:stops[0],to:stops.at(-1),stops,way,count:leg.stopsRidden,depart,arrive:depart===null?null:depart+ride*60000,live:live&&leg.mode==='bus'};
+ return {...look(leg),toward:leg.mode==='rail'?at(leg.end)[0]:leg.toward,from:stops[0],to:stops.at(-1),stops,way,count:leg.stopsRidden,depart,arrive:depart===null?null:depart+ride*60000,live:live&&leg.mode==='bus',...(leg.mode==='rail'?{lastAt:lastTrain(g.rail.paths,lastTimes,String(leg.from),String(leg.to),now.getTime())}:{})};
 }
 function view(g,x,now,feed=null){
  const legs=x.mode==='mixed'?[x.first,x.second]:x.mode==='rail'?x.legs:[{...x,mode:'bus'}];
@@ -260,7 +263,7 @@ function view(g,x,now,feed=null){
   arrive:timed?now.getTime()+x.total*60000:null,leaveBy:Number.isFinite(start)?now.getTime()+(start-(legs[0].mode==='rail'?x.walkIn+1.5:(x.need??x.walkIn)+(x.need===0?0:.5)))*60000:null,tooSoon:!!x.tooSoon,live:views.some(l=>l.live)&&timed};
 }
 export async function plan(from,to,modes,when=null){
- const [g,live]=await Promise.all([graph(),modes.has('bus')&&!when?busLive().catch(()=>null):null]),now=when?new Date(when):new Date();
+ const [g,live]=await Promise.all([graph(),modes.has('bus')&&!when?busLive().catch(()=>null):null,loadLast()]),now=when?new Date(when):new Date();
  const bus=modes.has('bus')?busOptions(g.bus,from,to,live):[],rail=modes.has('metro')?railOptions(g.rail,from,to,now):[],mixed=modes.has('bus')&&modes.has('metro')?mixedOptions(g,from,to,now,live):[],two=modes.has('bus')?transferOptions(g.bus,from,to,live):[];
  // Nothing within an easy walk: accept a longer walk to the MRT rather than show no route at all.
  if(modes.has('metro')&&!bus.length&&!rail.length&&!mixed.length&&!two.length)rail.push(...railOptions(g.rail,from,to,now,1800));

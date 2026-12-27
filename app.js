@@ -1,9 +1,10 @@
-import {askWalks,timeRows,footSeconds} from './foot.mjs?v=72';
+import {askWalks,timeRows,footSeconds} from './foot.mjs?v=82';
 import * as wake from './wake.mjs?v=81';
+import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=81';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=82';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
@@ -11,28 +12,28 @@ import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=72';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=81';
-import * as tp from './tp.mjs?v=64';
-import * as globe from './globe.mjs?v=72';
+import {createMap} from './map.mjs?v=82';
+import * as tp from './tp.mjs?v=82';
+import * as globe from './globe.mjs?v=82';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
-import * as tc from './tc.mjs?v=72';
+import * as tc from './tc.mjs?v=82';
 import {usAddresses,startsWithNumber} from './usaddr.mjs?v=2';
-import {street} from './street.mjs?v=72';
+import {street} from './street.mjs?v=82';
 import * as bikes from './bikes.mjs?v=72';
-import {mixed,worthIt} from './mix.mjs?v=72';
+import {mixed,worthIt} from './mix.mjs?v=82';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=81';
-import * as sf from './sf.mjs?v=66';
-import * as bay from './bay.mjs?v=72';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=82';
+import * as sf from './sf.mjs?v=82';
+import * as bay from './bay.mjs?v=82';
 import {feedAt,feedStop} from './live.mjs?v=4';
-import * as la from './la.mjs?v=72';
-import * as vegas from './vegas.mjs?v=72';
+import * as la from './la.mjs?v=82';
+import * as vegas from './vegas.mjs?v=82';
 import * as ces from './ces.mjs?v=31';
 import * as apps from './ride-apps.mjs?v=3';
 import * as cesData from './cesdata.mjs?v=35';
-import {cesGuide,mark} from './cesguide.mjs?v=72';
+import {cesGuide,mark} from './cesguide.mjs?v=82';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -862,6 +863,14 @@ function strip(t){const s=el('span','strip');const add=n=>{if(s.childNodes.lengt
  if(t.walkOnly)add(el('span','foot',icon('walk'),'Walk'));else{const cab=m=>el('span','foot','Taxi '+Math.max(1,Math.round(m)));if(t.taxiIn)add(cab(t.taxiIn));else if(t.walkIn>=1)add(w(t.walkIn));t.legs.forEach((l,i)=>{const m=t.between?.[i]??t.transferWalk;if(i&&m>=1)add(w(m));add(l.kind==='bike'?rideChip(l):tapLine(rideChip(l),i));});if(t.taxiOut)add(cab(t.taxiOut));else if(t.walkOut>=1)add(w(t.walkOut));}return s;}
 function alsoLine(t){const l=t.legs[0];if(!l?.lines)return null;const next=(by()?upcoming(l).reverse():upcoming(l)).filter(x=>(Math.abs(x.at-l.depart)>20000||x.name!==l.name)&&(!by()||x.at<=l.depart+when-t.arrive)).slice(0,3);const n=others(l).length;return next.length?el('span','also',(n?n+1+(l.kind==='bus'?' buses':' lines')+' do this ride. ':'')+'Also '+next.map(x=>x.name+(minutesTo(x.at)>90?' at '+clock(x.at):' in '+Math.max(1,minutesTo(x.at))+' min')).join(', ')):null;}
 const taiwanTrip=()=>result?.a&&globe.taiwan(result.a)&&globe.taiwan(to.xy);
+// Taipei, after the last train: say why no route uses the MRT.
+function noMrt(list){if(city!=='tp'||!modes.has('metro')||by()||[...list,...result.untimed].some(t=>t.legs.some(l=>l.kind==='rail')))return null;
+ const why=smallHours(when||Date.now());return why&&el('span','last-mrt wide'+(why==='closed'?' urgent':''),why==='closed'?'No MRT train for this trip now. It stops around midnight and starts again about 6 AM.':'The MRT runs all night for New Year’s Eve, but this app can’t time trains after hours.');}
+// Taipei: say when the last MRT for a trip is near, or has gone.
+function lastMrt(t){
+ const slack=city==='tp'?lastSlack(t):null;if(slack===null||slack>90*6e4||!t.leaveBy)return null;
+ const by=t.leaveBy+slack;return el('span','last-mrt'+(slack<0||by-Date.now()<12e5?' urgent':''),slack<0?'The last MRT for this trip has left':'Last MRT for this trip: leave by '+clock(by));
+}
 function drawRoutes(){
  if(how!=='transit'){drawDirect();return;}
  const out=[wayTabs()],chips=el('div','quick prefs');chips.append(button('chip',pickTime,icon('clock'),when?(by()?'Arrive by ':'Leave ')+stamp(when):'Leave now'));chips.setAttribute('role','group');chips.setAttribute('aria-label','Sort routes');
@@ -875,8 +884,9 @@ function drawRoutes(){
  else if(planState==='error')out.push(el('div','ask',el('p','','Routes couldn’t load. Check your connection.'),button('primary',()=>{runPlan();drawRoutes();},'Try again')));
  else if(!result)out.push(el('p','note',from||here()?'Finding routes…':'Finding your location…'),skeleton());
  else{
+  {const n=noMrt(list);if(n)out.push(n);}
   list.forEach((t,i)=>{const mode=t.walkOnly?`About ${t.meters<1000?t.meters+' m':(t.meters/1000).toFixed(1)+' km'}`:t.legs[0].kind==='bike'?(rack(t.legs[0].from.id,'bikes')||'YouBike')+' at '+t.legs[0].from.name:'From '+t.legs[0].from.name;
-   const c=button('option'+(i?'':' top'),e=>{const chip=e.target.closest?.('[data-leg]');if(chip){openTimes(t,+chip.dataset.leg);return;}trip=t;go('trip');},el('span','option-head',strip(t),el('strong','big',mins(duration(t)))),el('span','option-sub',el('span','',(t.flex?'About ':'')+clock(Math.max(t.leaveBy,result.now,Date.now()))+' – '+clock(t.arrive)),el('span','',mode)),el('span','leave',leaveText(t),t.live?liveTag():null,onTime(t)),t.flex?el('span','also',often(t.legs[0])):alsoLine(t));
+   const c=button('option'+(i?'':' top'),e=>{const chip=e.target.closest?.('[data-leg]');if(chip){openTimes(t,+chip.dataset.leg);return;}trip=t;go('trip');},el('span','option-head',strip(t),el('strong','big',mins(duration(t)))),el('span','option-sub',el('span','',(t.flex?'About ':'')+clock(Math.max(t.leaveBy,result.now,Date.now()))+' – '+clock(t.arrive)),el('span','',mode)),el('span','leave',leaveText(t),t.live?liveTag():null,onTime(t)),lastMrt(t),t.flex?el('span','also',often(t.legs[0])):alsoLine(t));
    c.setAttribute('aria-label',(t.walkOnly?'Walk':t.legs.map(l=>l.name).join(', then '))+', '+mins(duration(t))+', arrive '+clock(t.arrive)+', '+leaveText(t));out.push(c);});
   if(pref==='walk'&&result.short&&!result.walked)out.push(note('Looking for routes with less walking…'));
   const ride=bikeOption();if(ride)out.splice(out.length-Math.max(0,list.length-2),0,ride);
@@ -1132,7 +1142,7 @@ function drawTrip(gone=false){
  if(t.walkOut>=1)walk(t.walkOut,to.label,t.legs.length);step('point end',t.arrive,to.label);
  if(!t.walkOnly&&!gone&&!late&&legs[0]&&(t.walkIn>=1||t.legs[0].kind==='bike'))banner.append(button('find-go',()=>openGuide(0),icon('map'),'Start trip'));
  else if(!t.walkOnly&&!gone&&!late&&t.legs[0].kind!=='bike'&&t.legs[0].stops.length>1)banner.append(button('find-go',()=>openBoard(0),icon(t.legs[0].kind),'Start trip'));
- fill(banner,steps,...(net()||result?.wide?[credit()]:[]),...(t.bike?[bikeCredit(),el('p','note','Bike routes from ',link('Transitous and its sources','https://transitous.org/sources/'),'.')]:[]),note('Walking lines follow mapped streets where the map allows, and are straight where it doesn’t. Watch for crossings and closures. '+(net()?'Check long trips with the operator before you travel, and whether you need a ticket or seat.':t.live?'Bus times are live predictions. Later buses are timed from where they are now, so they’re rougher.':'Times can change with traffic, holidays or service changes.')));
+ fill(banner,lastMrt(t),steps,...(net()||result?.wide?[credit()]:[]),...(t.bike?[bikeCredit(),el('p','note','Bike routes from ',link('Transitous and its sources','https://transitous.org/sources/'),'.')]:[]),note('Walking lines follow mapped streets where the map allows, and are straight where it doesn’t. Watch for crossings and closures. '+(net()?'Check long trips with the operator before you travel, and whether you need a ticket or seat.':t.live?'Bus times are live predictions. Later buses are timed from where they are now, so they’re rougher.':'Times can change with traffic, holidays or service changes.')));
 }
 
 // ---------- walking guide: how to find the stop, station or door ----------
@@ -1358,7 +1368,7 @@ function moveRide(first=false){
   const a=rides.alert(r.told,b,{name:l.to.name,kind:l.kind,what:(l.kind==='bus'&&/^\w{1,6}$/.test(l.name)?'bus ':'the ')+l.name});
   if(a){if(voiceOn())say(a.text,a.key!=='on');if(a.key==='next'||a.key==='off')navigator.vibrate?.(a.key==='off'?[300,120,300,120,300]:[250,120,250]);}
   // Two stops before (one on a very short ride). Once per line.
-  if(trip.wake&&!r.woke&&b.left<=Math.max(1,Math.min(2,l.stops.length-2))){r.woke=true;wake.ring(leftText(b.left),l.to.name,{head:'Wake up',ok:'I’m awake'});}
+  if(trip.wake&&!r.woke&&b.left<=Math.max(1,Math.min(2,l.stops.length-2))){r.woke=true;wake.ring(leftText(b.left),l.to.name+(exitOut(r)?' · Exit '+exitOut(r):''),{head:'Wake up',ok:'I’m awake'});}
   wake.update(leftText(b.left));
   if(b.left===0)r.reached=true;
   if(r.reached&&trip.legs[r.n+1]&&boarded(r.n+1)){openBoard(r.n+1,true,true);return;}
@@ -1373,6 +1383,8 @@ function wakeButton(){
  const on=!!trip.wake,x=button('second wide wake'+(on?' on':''),()=>{trip.wake=!on;if(on)wake.stop();else{wake.arm();ride.woke=false;}ride.state='';drawRide();},icon('clock'),on?'Wake-up is on. Tap to turn off':'Wake me 2 stops before');
  x.setAttribute('aria-pressed',String(on));return x;
 }
+// Which station exit to leave by, once the walk on from here has been worked out. Taipei only.
+const exitOut=r=>city==='tp'&&r.leg.kind==='rail'&&(trip.drawn||[]).filter(s=>s.walk)[r.n+1]?.way?.out?.number||'';
 function mapRide(first){
  const r=ride,t=r.track,l=r.leg;if(!r.on)return;const spot=r.gps&&here()?here().xy:rides.pointAt(t,r.done),cut=t.cum.findIndex(c=>c>r.done),i=cut<0?t.points.length:cut,p=rides.pointAt(t,r.done),b=r.at,stops=l.stops,last=stops.length-1;
  if(!r.gps)map.setMe(spot,30);
@@ -1385,10 +1397,10 @@ function drawRide(){
  const big=!r.on?'Take '+l.name:r.missed?'You may have passed your stop':b.left===0?'Get off here':b.left===1?'Get off at the next stop':'Get off in '+b.left+' stops',small=!r.on?'toward '+(l.toward||'end of line'):end;
  const cj=!r.on&&r.n>0?r.n:legAfter(r.n+1),away=here()?meters(here().xy,l.from.xy):0,there=cj===r.n&&away<=150,links=cj<0?[]:connections(cj,cj===r.n?Date.now()+(there?0:away*1.24/74*60000):(r.on?r.eta:Math.max(Date.now(),l.arrive))+walkTo(cj),there),link_=worst(links);
  watchInfo(big+(r.on&&b.left>0?' · '+mins(m):''),small,link_);
- const bar=el('div','turn aboard'+(soon?' soon':''),button('round',back,icon('back')),el('span','turn-ico',icon(b.left===0&&r.on?'flag':l.kind)),el('div','turn-text',el('strong','',big),el('small','',small)),r.on&&b.left>0&&!r.missed?el('div','turn-eta',el('strong','',String(m)),el('small','','min')):null);bar.firstChild.setAttribute('aria-label','Back');bar.setAttribute('role','status');
+ const bar=el('div','turn aboard'+(soon?' soon':''),button('round',back,icon('back')),el('span','turn-ico',icon(b.left===0&&r.on?'flag':l.kind)),el('div','turn-text',el('strong','',big),el('small','',small),r.on&&exitOut(r)?el('span','exit-tag','Leave by Exit '+exitOut(r)):null),r.on&&b.left>0&&!r.missed?el('div','turn-eta',el('strong','',String(m)),el('small','','min')):null);bar.firstChild.setAttribute('aria-label','Back');bar.setAttribute('role','status');
  if(canSpeak()){const on=voiceOn(),v=button('round voice',()=>{store.put('voice',!on);if(on)hush();else say(big+', '+end+'.',true);toast(on?'Voice off':'Voice on');drawRide();},icon(on?'sound':'mute'));v.setAttribute('aria-label','Spoken directions');v.setAttribute('aria-pressed',String(on));bar.append(v);}
  if(link_)bar.append(connStrip(link_));
- const key=big+small+m+voiceOn()+links.map(x=>x.state).join();if(r.bar!==key||!$('top').querySelector('.turn')){r.bar=key;$('top').replaceChildren(bar);if(bar.offsetHeight!==r.tall){r.tall=bar.offsetHeight;setSnap(snap,true);}}
+ const key=big+small+r.on+exitOut(r)+m+voiceOn()+links.map(x=>x.state).join();if(r.bar!==key||!$('top').querySelector('.turn')){r.bar=key;$('top').replaceChildren(bar);if(bar.offsetHeight!==r.tall){r.tall=bar.offsetHeight;setSnap(snap,true);}}
  const state=[r.on,b.left<=1,b.left>0&&clock(r.eta),r.gps,r.missed,r.stray>3,!!trip.wake,after.text,r.on?'':minutesTo(l.depart),mini.notify,mini.pip,links.map(x=>x.state).join()].join('|');
  if(!r.ui||r.state!==state){
   r.state=state;const list=r.ui?.list||el('ol','stops riding');
