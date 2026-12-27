@@ -65,8 +65,8 @@ export async function findPlaces(city,raw,near,addressSearch){
  for(const p of known||[]){const xy=[p.lat,p.lon],street=p.kind==='address'||p.kind==='intersection';out.push({label:p.label,xy,kind:'pin',type:p.kind==='landmark'?'':p.kind,address:p.address||'',cross:p.cross,match:street?(p.score<1?0:2):p.score,known:!street&&(checked(p)||single.has(p.kind)||p.kind==='park'),cost:street&&p.score<1?-1:sure(p)?-.6:checked(p)&&p.score<=1&&q.length>3?.2:p.score===0&&single.has(p.kind)?Math.min(.4,cost(0,xy)):cost(p.score+(p.kind==='address'?1:0),xy)});}
  // A name typed in full always counts. A part of one only for places that are widely known or close by, and never
  // for a word like "coffee" that asks for a kind of place.
- const famous=matchMarks(marked,raw).filter(m=>!m.score||!words[q]&&(m.fame>=15||apart(m.xy,near)<3000));// Typed in Chinese: show the place's Chinese name, so it ranks as the name you typed.
- const hanName=m=>{if(!/\p{Script=Han}/u.test(raw)||/\p{Script=Han}/u.test(m.label))return null;const typed=norm(raw).replace(/臺/g,'台');return m.names.find(x=>x===typed)||m.names.find(x=>/\p{Script=Han}/u.test(x)&&x.includes(typed))?.replace(/^捷運/,'')||null;};
+ const famous=matchMarks(marked,trad(raw)).filter(m=>!m.score||!words[q]&&(m.fame>=15||apart(m.xy,near)<3000));// Typed in Chinese: show the place's Chinese name, so it ranks as the name you typed.
+ const hanName=m=>{if(!/\p{Script=Han}/u.test(raw)||/\p{Script=Han}/u.test(m.label))return null;const typed=norm(trad(raw)).replace(/臺/g,'台');return m.names.find(x=>x===typed)||m.names.find(x=>/\p{Script=Han}/u.test(x)&&x.includes(typed))?.replace(/^捷運/,'')||null;};
  for(const m of famous)out.push({label:hanName(m)||m.label,english:hanName(m)?m.label:undefined,xy:m.xy,kind:'pin',type:m.type,mark:true,address:'',match:m.score,known:true,cost:(m.score?.2:-.7)-Math.min(.3,m.fame/400)+Math.min(12,apart(m.xy,near)/1000)*.004});
  out.push(...byAddress(all||[],raw,near));const kinds=words[q]||[];
  for(const p of all||[])out.push(...searchPart(p,q,parts,kinds,near,cost,false));
