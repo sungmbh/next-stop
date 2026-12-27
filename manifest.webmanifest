@@ -20,5 +20,31 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Home",
+      "short_name": "Home",
+      "url": "/#do=home",
+      "icons": [
+        {
+          "src": "/next-stop-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "22nd St Caltrain",
+      "short_name": "22nd St",
+      "url": "/#do=22nd",
+      "icons": [
+        {
+          "src": "/next-stop-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }
