@@ -37,6 +37,36 @@ async function predictions(env,ctx){
  const res=new Response(last.body,{headers:{'content-type':'application/json','cache-control':'public, max-age='+TTL}});
  if(cache)ctx.waitUntil(cache.put(key,res.clone()));return res;
 }
+// Muni and Caltrain service alerts, from the same 511.org key. One answer is shared for ten minutes, so this adds at
+// most a few requests an hour to the key's limit.
+const AGENCIES=new Set(['SF','CT']);
+function phrase(b){let any='';if(b)for(const [f,v] of fields(b)){if(f!==1)continue;const t=text(get(v,1)),l=text(get(v,2));if(!l||l.startsWith('en'))return t.trim();any||=t.trim();}return any;}
+export function readAlerts(bytes,now=Date.now()/1000){
+ const list=[];
+ for(const [f,v] of fields(bytes)){
+  if(f!==2)continue;const alert=get(v,5);if(!alert)continue;
+  const periods=[],who=[];
+  for(const [k,x] of fields(alert)){
+   if(k===1)periods.push([get(x,1)||0,get(x,2)||0]);
+   if(k===5){let a='',r='',s='';for(const [n,y] of fields(x)){if(n===1)a=text(y);if(n===2)r=text(y);if(n===5)s=text(y);}
+    const cut=id=>{const i=id.indexOf(':');if(i<1)return id;a||=id.slice(0,i);return id.slice(i+1);};r=cut(r);s=cut(s);if(AGENCIES.has(a))who.push({a,r,s});}
+  }
+  if(!who.length||periods.length&&!periods.some(([from,to])=>from<=now&&(!to||to>=now)))continue;
+  const head=phrase(get(alert,10)),body=phrase(get(alert,11));if(head||body)list.push({id:text(get(v,1)),who,head:(head||body).slice(0,300),body:head?body.slice(0,900):''});
+ }
+ return list;
+}
+let notices=null,asking=null,tried=0;
+async function alerts(env,ctx){
+ const key=new Request('https://next-stop.internal/alerts'),cache=globalThis.caches?.default,held=cache&&await cache.match(key);if(held)return held;
+ if((!notices||Date.now()-notices.at>600000)&&Date.now()-tried>120000){asking||=(async()=>{
+   const r=await fetch('https://api.511.org/transit/servicealerts?agency=RG&api_key='+encodeURIComponent(env.KEY_511),{signal:AbortSignal.timeout(12000)});
+   if(!r.ok)throw Error('511 '+r.status);notices={at:Date.now(),body:JSON.stringify({at:Math.round(Date.now()/1000),list:readAlerts(new Uint8Array(await r.arrayBuffer()))})};
+  })().catch(()=>{tried=Date.now();}).finally(()=>{asking=null;});await asking;}
+ if(!notices||Date.now()-notices.at>36e5)throw Error('no alerts');
+ const res=new Response(notices.body,{headers:{'content-type':'application/json','cache-control':'public, max-age=300'}});
+ if(cache)ctx.waitUntil(cache.put(key,res.clone()));return res;
+}
 // Relay for US street addresses: the US Census Bureau's geocoder can't be asked from a web page. Only the typed address
 // is passed on, in the request body so it isn't part of any web address here, and nothing is kept.
 async function addresses(request){
@@ -83,6 +113,7 @@ export default {async fetch(request,env,ctx){
  if(path==='/api/geo')try{return await addresses(request);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}
  if(path==='/api/tc'){if(!env.TDX_ID||!env.TDX_SECRET)return new Response('',{status:503});try{return await taichungLive(env,ctx);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}}
  if(path==='/api/drive')try{return await drive(request,env);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}
+ if(path==='/api/alerts'){if(!env.KEY_511)return new Response('',{status:503});try{return await alerts(env,ctx);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}}
  if(path!=='/api/rt')return env.ASSETS.fetch(request);
  if(!env.KEY_511)return new Response('',{status:503});
  try{return await predictions(env,ctx);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}
