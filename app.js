@@ -10,6 +10,7 @@ import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=110';
 import * as gcal from './calendar.mjs?v=93';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=116';
 import {findNames,townAt,baseName} from './names.mjs?v=117';
+import {corners,trails} from './corners.mjs?v=1';
 import {far,setWhere} from './units.mjs?v=116';
 import * as area from './area.mjs?v=116';
 import {findCities,loadWorld} from './world.mjs?v=20';
@@ -805,7 +806,15 @@ const googleText=p=>(!p.orig&&/^\d|號/.test(p.label)?p.label+', '+String(p.sub|
 const googlePlace=p=>link('Check in Google Maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(googleText(p)),'second');
 const googleTrip=()=>link('Check this trip in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+encodeURIComponent(googleText(to))+(from?'&origin='+encodeURIComponent(googleText(from)):''),'second wide');
 let fixing=null;
+// Corners and trails beyond San Francisco's own files go first, unless those files already know the corner.
 async function lookIn(c,q,mid){
+ const [list,bay]=await Promise.all([lookHere(c,q,mid).catch(e=>e),c==='sf'?Promise.all([corners(q,mid),trails(q,mid)]).then(x=>x.flat()).catch(()=>[]):[]]);
+ if(list instanceof Error){if(bay.length)return bay;throw list;}
+ // A business called exactly what you typed ("Barnes and Noble") beats two streets that happen to cross.
+ if(!bay.length||(list||[]).some(p=>p.type==='intersection'||p.sub==='Intersection'||bay[0].type==='intersection'&&baseName(p.label).startsWith(baseName(q))))return list;
+ return [...bay,...(list||[]).filter(p=>!bay.some(o=>meters(o.xy,p.xy)<200))];
+}
+async function lookHere(c,q,mid){
  const doors=c==='tc'||taichung(q)?taichungDoors(q).catch(()=>[]):[];
  const [us,found]=await Promise.all([Promise.resolve(doors).then(d=>d.length?d:usAddresses(q,c==='tp'||c==='tc',usRegion(c,mid))),phonePlaces(c,q,mid).catch(e=>e)]);
  if(found instanceof Error){if(us.length)return us;throw found;}
@@ -827,10 +836,10 @@ function everywhere(q,mid,list,pick,away){
  let top=null,found=null;const place=()=>{if(!box.childElementCount)return;for(const x of list.querySelectorAll('.none'))x.remove();// On top when you named a town, the list itself has one near you, or nothing else near you fits.
   const typed=/^\s*\d{2,5}\s+[a-z]/i.test(q)&&[...list.querySelectorAll('.row')].some(r=>!box.contains(r)&&r.place?.label.toLowerCase().startsWith(q.trim().toLowerCase()));// A street number you typed beats a business with that number in its name.
   // A street corner you typed beats a business named like it.
-  const corner=[...list.querySelectorAll('.row')].find(r=>!box.contains(r))?.place?.sub==='Intersection';
-  top=!typed&&!corner&&(box.dataset.top==='1'||!!mid&&found.have.some(xy=>meters(xy,mid)<60000)||!near());
+  const corner=[...list.querySelectorAll('.row')].find(r=>!box.contains(r))?.place;
+  top=!typed&&!(corner&&(corner.lead||corner.sub==='Intersection'))&&(box.dataset.top==='1'||!!mid&&found.have.some(xy=>meters(xy,mid)<60000)||!near());
   // The same business from the other search: one row per spot, and the number at the top always matches the rows.
-  for(const row of list.querySelectorAll('.row')){const p=row.place;if(!p||box.contains(row)||baseName(p.label)!==found.base)continue;if(!found.have.some(xy=>meters(xy,p.xy)<700)){if(found.town&&meters(p.xy,found.town)>40000){row.remove();continue;}found.have.push(p.xy);found.extra++;found.head.after(row);found.title();}else row.remove();}if(top)list.prepend(box);else{const end=list.querySelector(':scope>.missing');end?end.before(box):list.append(box);}};
+  for(const row of list.querySelectorAll('.row')){const p=row.place;if(!p||p.lead||box.contains(row)||baseName(p.label)!==found.base)continue;if(!found.have.some(xy=>meters(xy,p.xy)<700)){if(found.town&&meters(p.xy,found.town)>40000){row.remove();continue;}found.have.push(p.xy);found.extra++;found.head.after(row);found.title();}else row.remove();}if(top)list.prepend(box);else{const end=list.querySelector(':scope>.missing');end?end.before(box):list.append(box);}};
  if(!/[a-z]{2}/i.test(q))return {place};
  (async()=>{
   const dc=q.match(/^(.{3,}?)[\s,]+(?:in\s+)?(?:washington(?:[\s,]+d\.?\s?c\.?)?|d\.?c\.?)$/i),named=dc?{town:{label:'Washington, D.C.',xy:[38.9,-77.04]},rest:dc[1]}:await area.inCity(q).catch(()=>null);
