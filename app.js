@@ -2,7 +2,7 @@ import {askWalks,timeRows,footSeconds} from './foot.mjs?v=72';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=78';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=79';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
@@ -10,7 +10,7 @@ import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=72';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=78';
+import {createMap} from './map.mjs?v=79';
 import * as tp from './tp.mjs?v=64';
 import * as globe from './globe.mjs?v=72';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -20,8 +20,9 @@ import {street} from './street.mjs?v=72';
 import * as bikes from './bikes.mjs?v=72';
 import {mixed,worthIt} from './mix.mjs?v=72';
 import * as rides from './ride.mjs?v=33';
+import {lastGood} from './lasthome.mjs?v=79';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=78';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=79';
 import * as sf from './sf.mjs?v=66';
 import * as bay from './bay.mjs?v=72';
 import {feedAt,feedStop} from './live.mjs?v=4';
@@ -338,7 +339,7 @@ function drawHome(){
   }else if(nearError)list.append(note('Departures couldn’t load.'),button('text',loadNear,'Try again'));else list.append(skeleton());
  }
  const guide=city==='lv'&&ces.on(Date.now())?button('event tap ces',openCes,icon('ces'),el('span','row-text',el('strong','','CES® 2027 guide'),el('small','','Companies, events, shuttles')),el('span','event-go','Open')):null;
- fill(...[verdictCard(),rainLine(),alertsBlock(),resumeCard(),myStopsBlock(),eventCard(),cesNext(),guide].filter(Boolean),quick,list);
+ fill(...[verdictCard(),homeButton(),rainLine(),alertsBlock(),resumeCard(),myStopsBlock(),eventCard(),cesNext(),guide].filter(Boolean),quick,list);
 }
 // ---------- leave now? ----------
 // The first thing you see: should you set off? Green: there's time. Amber: go now. Red: this one is slipping away.
@@ -382,6 +383,41 @@ function nearVerdict(){
 function verdictCard(){
  if(!cities[city].engine||!here())return null;
  const dest=goingTo();if(!dest)return nearVerdict();planVerdict(dest);return tripVerdict(dest);
+}
+// ---------- get me home ----------
+// One tap home, with the last good connection of the night worked out from the Bay Area timetable.
+let night=null;
+function lastHome(dest){
+ const at=here()?.xy;if(city!=='sf'||!at)return null;
+ const now=Date.now(),p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:cities.sf.tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(now)).map(x=>[x.type,+x.value||0])),clockMin=p.hour*60+p.minute;
+ // Only in the evening and at night: the night is over at half past three.
+ if(clockMin<18*60&&clockMin>=210)return null;
+ const key=dest.xy.join()+[...modes].join();
+ if(night?.key===key&&(night.busy||now-night.at<9e5&&meters(night.from,at)<400))return night.got;
+ const job=night={key,from:at,at:now,busy:true,got:night?.key===key&&meters(night.from,at)<400?night.got:null};
+ const end=now+((210-clockMin+1440)%1440)*60000,start=clockMin>=18*60&&clockMin<20*60+30?now+(20*60+30-clockMin)*60000:now;
+ lastGood(async t=>(await sf.plan(at,dest.xy,modes,t)).trips,start,end).then(got=>{job.got=got;}).catch(()=>{}).finally(()=>{job.busy=false;if(night===job&&job.got&&idle()){if(screen==='home')drawHome();else if(screen==='routes'&&how==='transit')drawRoutes();}});
+ return job.got;
+}
+function lastText(got){
+ if(!got)return city==='sf'?'Checking the last connection…':'';
+ if(got.allNight)return 'Good connections all night';
+ if(got.none)return 'No good transit left tonight';
+ const left=Math.floor((got.leaveBy-Date.now())/60000);
+ return left<0?'The last good connection has left':left<=60?'Last good connection leaves in '+mins(left):'Last good connection: leave by '+clock(got.leaveBy);
+}
+const lastUrgent=got=>!!got&&(got.none||got.leaveBy&&got.leaveBy-Date.now()<=36e5);
+function homeButton(){
+ if(!cities[city].engine)return null;const dest=saved('home'),at=here()?.xy;
+ if(dest&&at&&meters(at,dest.xy)<300)return null;
+ if(!dest)return button('get-home',()=>openSearch('to','home'),icon('home'),el('span','row-text',el('strong','','Get me home'),el('small','','Set your home once')));
+ const got=at&&meters(at,dest.xy)<80000?lastHome(dest):undefined,text=got===undefined?'':got===null&&!night?.busy?'':lastText(got);
+ return button('get-home'+(lastUrgent(got)?' urgent':''),()=>directions(dest),icon('home'),el('span','row-text',el('strong','','Get me home'),el('small','',text||'Directions from here')));
+}
+// On the way-home screen, the same warning sits above the list.
+function homeFlag(){
+ const dest=saved('home');if(!dest||from||when||!to||meters(to.xy,dest.xy)>50)return null;
+ const got=lastHome(dest);return got?el('div','last-flag'+(lastUrgent(got)?' urgent':''),lastText(got)+(got.leaveBy&&got.line?' · '+got.line:'')):null;
 }
 // ---------- rain ----------
 // When it's raining or about to, say so and lean towards the way with less walking.
@@ -830,7 +866,7 @@ function drawRoutes(){
  chips.append(el('span','gap'));if(to.event)out.push(el('div','event',icon('calendar'),el('span','clip',(to.event.title||'Calendar event')+(to.event.at?' at '+clock(to.event.at):''))));for(const [k,name] of [['bus','Bus'],['metro',cities[city].rail]]){const b=button('chip',()=>{if(modes.has(k)&&modes.size===1){toast('Keep at least one kind of transit on');return;}modes.has(k)?modes.delete(k):modes.add(k);result=null;drawRoutes();runPlan();},icon(k==='bus'?'bus':'rail'),name);b.setAttribute('aria-pressed',String(modes.has(k)));chips.append(b);}
  if(city==='tp'&&bikeCity()){const b=button('chip',()=>{store.put('bikes',!bikesOn());result=null;drawRoutes();runPlan();},icon('bike'),'YouBike');b.setAttribute('aria-pressed',String(bikesOn()));chips.append(b);}
  if(city==='lv'&&ces.showDay(when||Date.now())>=5){const b=button('chip',()=>{store.put('shuttles',!shuttlesOn());vegas.useShuttles(shuttlesOn());result=null;drawRoutes();runPlan();},icon('bus'),'CES shuttles');b.setAttribute('aria-pressed',String(shuttlesOn()));chips.append(b);}
- out.push(chips);const list=ranked();loadRain();
+ out.push(chips);const list=ranked();loadRain();{const flag=homeFlag();if(flag)out.push(flag);}
  if(wet()&&pref!=='walk'&&list.length)out.push(button('rain-note act',()=>{pref='walk';const got=result;if(fromService(got)&&!got.walked)shortFor(got).then(()=>showShort(got));drawRoutes();preview(ranked()[0]);},el('strong','',wet().from?'Rain from about '+clock(wet().from):'Raining now'),el('span','','Show less walking')));
  if(planState==='nowhere')out.push(el('div','ask',el('p','',geoMessage()),button('primary',()=>editEnd('from'),'Choose a starting point')));
  else if(planState==='error')out.push(el('div','ask',el('p','','Routes couldn’t load. Check your connection.'),button('primary',()=>{runPlan();drawRoutes();},'Try again')));
