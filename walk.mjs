@@ -89,9 +89,9 @@ export function wayFrom(pieces,fine){
 // ends: one place, or several (such as station exits); the easiest one to reach wins.
 export async function walkPath(city,a,ends,ride){
  const list=(Array.isArray(ends[0])?ends:[ends]).slice(0,8),direct=Math.min(...list.map(b=>flat(a,b)));if(direct<12||direct>4000)return null;
- let g;try{const far=list.reduce((x,b)=>flat(a,b)>flat(a,x)?b:x);g=await network(city,a,far,Math.max(260,direct*.45));}catch{return null;}if(!g||!g.edges.length)return null;
+ let g;try{const far=list.reduce((x,b)=>flat(a,b)>flat(a,x)?b:x);g=await network(city,a,far,Math.max(600,direct*.45));}catch{return null;}if(!g||!g.edges.length)return null;
  const from=attach(g,[a[1]*E,a[0]*E]);if(from<0)return null;let best=null;
- list.forEach((b,which)=>{const to=attach(g,[b[1]*E,b[0]*E]);if(to<0)return;const path=to===from?[]:search(g,from,to);if(!path?.length)return;const w={...build(a,b,path,undefined,ride),which},d=flat(a,b);if(w.meters>Math.max(d*2.2,d+350))return;if(!best||w.meters<best.meters)best=w;});
+ list.forEach((b,which)=>{const to=attach(g,[b[1]*E,b[0]*E]);if(to<0)return;const path=to===from?[]:search(g,from,to);if(!path?.length)return;const w={...build(a,b,path,undefined,ride),which},d=flat(a,b);if(w.meters>Math.max(d*2.2,d+1100))return;if(!best||w.meters<best.meters)best=w;});
  return best;
 }
 // English names for streets that came with local ones, read off this city's own map.

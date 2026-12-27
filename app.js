@@ -1,4 +1,4 @@
-import {askWalks,timeRows,footSeconds} from './foot.mjs?v=86';
+import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets} from './foot.mjs?v=86';
 import * as wake from './wake.mjs?v=81';
 import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
@@ -383,7 +383,7 @@ async function planEvent(t){
  try{const engine=cities[c].engine,due=t.at-5*60000,early=due>Date.now();
   let r=!early?await engine.plan(at,t.xy,modes,null):engine.planBy?await engine.planBy(at,t.xy,modes,due):await latestPlan(x=>engine.plan(at,t.xy,modes,x),due);
   if(!r.trips.length&&!cities[c].net&&meters(at,t.xy)>1500)r=await globe.plan(at,t.xy,modes,null).catch(()=>r);
-  if(!early)await fitTrips(c,at,r.trips);job.trips=sensible([walkTrip(at,t.xy,r.now),...r.trips].filter(Boolean));}catch{job.failed=!job.trips;}
+  if(!early)await fitTrips(c,at,r.trips);await askWalks(at,[t.xy]);job.trips=sensible([walkTrip(at,t.xy,r.now),...r.trips].filter(Boolean));}catch{job.failed=!job.trips;}
  job.busy=false;if(homeAsk===job&&screen==='home'&&city===c)drawHome();
 }
 const verdict=(tone,big,line,small,go)=>button('verdict '+tone,go,el('strong','',big),el('span','',line),el('small','',small));
@@ -505,14 +505,15 @@ const sameWay=(a,b)=>(a.line||'')===(b.line||'')&&(dirOf(a)!==null&&dirOf(b)!==n
 const sameStop=(a,b)=>a.name===b.name&&meters(a.xy,b.xy)<40&&sameWay(a,b);
 // Boarded twice or more: it joins your stops without saving it.
 const oftenStops=()=>(store.get('rode.'+city)||[]).filter(x=>x&&x.n>1&&inside(x.xy,city)).map(x=>({...x,often:true}));
-const myStops=()=>{const kept=keptStops(),hidden=store.get('unrode.'+city)||[];return [...kept,...oftenStops().filter(x=>!kept.some(k=>sameStop(k,x)||!k.line&&k.name===x.name&&meters(k.xy,x.xy)<40)&&!hidden.includes(x.line+'|'+x.toward+'|'+x.name))];};
+const once=list=>list.filter((s,i)=>!s.line||!list.slice(0,i).some(o=>o.line===s.line&&sameWay(o,s)&&meters(o.xy,s.xy)<900));
+const myStops=()=>{const kept=keptStops(),hidden=store.get('unrode.'+city)||[];return once([...kept,...oftenStops().filter(x=>!kept.some(k=>sameStop(k,x)||!k.line&&k.name===x.name&&meters(k.xy,x.xy)<40)&&!hidden.includes(x.line+'|'+x.toward+'|'+x.name))]);};
 function rodeStop(l){
  if(!l?.from?.xy||!l.name||l.kind==='bike')return;const all=(store.get('rode.'+city)||[]).filter(Boolean),e={name:l.from.name,xy:l.from.xy,kind:l.kind,line:l.name,toward:l.toward||''},old=all.find(x=>sameStop(x,e));
  if(old&&Date.now()-old.last<6*36e5)return;store.put('rode.'+city,[{...e,n:(old?.n||0)+1,last:Date.now()},...all.filter(x=>x!==old)].slice(0,30));
 }
 const entryOf=r=>({name:r.stop,xy:r.xy,stopId:r.stopId,kind:r.kind,line:r.name,toward:r.toward||'',color:r.color,...(dirOf(r)!==null?{dir:dirOf(r)}:{}),...(muni(r)?{muni:true}:{})});
 function keepStop(p,on){
- const rest=keptStops().filter(x=>!sameStop(x,p));store.put('mystops.'+city,on?[...rest,p].slice(-30):rest);
+ const rest=keptStops().filter(x=>!(sameStop(x,p)||!on&&p.line&&x.line===p.line&&fits(p,{kind:x.kind,name:x.line,dir:x.dir,toward:x.toward,xy:x.xy})));store.put('mystops.'+city,on?[...rest,p].slice(-30):rest);
  if(p.line){const k=p.line+'|'+p.toward+'|'+p.name,hidden=(store.get('unrode.'+city)||[]).filter(x=>x!==k);store.put('unrode.'+city,on?hidden:[...hidden,k].slice(-30));}
  toast(on?'Added to Favorites':'Removed from Favorites');
 }
@@ -528,28 +529,48 @@ const tabs=()=>{if(!cities[city].engine)return null;const tab=(on,fn,...kids)=>{
 const myTimes=new Map();
 const redrawStops=()=>{if(!idle())return;if(screen==='home')drawHome();else if(screen==='stops')drawStops();};
 const entryKey=s=>city+s.name+s.xy.join()+(s.line||'')+(s.dir??s.toward??'');
-const fits=(s,r)=>meters(r.xy,s.xy)<(s.kind==='rail'?220:45)&&(r.kind==='rail')===(s.kind==='rail')&&(!s.line||r.name===s.line&&sameWay(s,{line:r.name,dir:r.dir,toward:r.toward}));
+const atStop=(s,r)=>meters(r.xy,s.xy)<(s.kind==='rail'?220:45);
+const sameLine=(s,r)=>(r.kind==='rail')===(s.kind==='rail')&&(!s.line||r.name===s.line&&sameWay(s,{line:r.name,dir:r.dir,toward:r.toward}));
+const fits=(s,r)=>sameLine(s,r)&&(s.line?meters(r.xy,s.xy)<900:atStop(s,r));
+const stopChoices=r=>[r,...(r.alts||[]).map(a=>({...r,...a,alts:null}))];
+function quickest(s){
+ const at=here()?.xy;if(!s.line||!at)return null;const rows=[...near?.rows||[],...(wide?.city===city&&meters(wide.xy,at)<300?wide.rows:[])];
+ let best=null,cost=Infinity;for(const r of rows.filter(r=>sameLine(s,r)).flatMap(stopChoices)){if(meters(at,r.xy)>=1500||!soonest([r]).length)continue;const c=walkCost(r);if(c<cost){best=r;cost=c;}}
+ return best&&cost<walkCost(s)+30?best:null;
+}
 async function loadMine(s){
  const c=city,key=entryKey(s),old=myTimes.get(key),engine=cities[c].engine;if(!engine||old&&(old.busy||Date.now()-old.at<(net()?240000:60000)))return;
  const job={at:Date.now(),busy:true,rows:old?.rows||null};myTimes.set(key,job);
- try{const got=await engine.nearbyLines(s.xy);if(got.online)await engine.retime?.(got.rows);job.rows=got.rows.filter(r=>fits(s,r));job.failed=false;}catch{job.failed=true;}
+ try{const got=await engine.nearbyLines(s.xy);if(got.online)await engine.retime?.(got.rows);job.rows=got.rows.filter(r=>sameLine(s,r)&&atStop(s,r));job.failed=false;}catch{job.failed=true;}
  job.busy=false;if(city===c)redrawStops();
 }
 // What is leaving for this saved stop. What's already on screen nearby is used before asking again.
-function stopRows(s){const own=(near?.rows||[]).filter(r=>fits(s,r));if(own.length&&s.line)return own;loadMine(s);return myTimes.get(entryKey(s))?.rows||(own.length?own:null);}
+function stopRows(s){const q=quickest(s);if(q)return [q];const own=(near?.rows||[]).filter(r=>sameLine(s,r)&&atStop(s,r));if(own.length&&s.line)return own;loadMine(s);return myTimes.get(entryKey(s))?.rows||(own.length?own:null);}
 const soonest=rows=>(rows||[]).flatMap(r=>r.times.filter(t=>t>Date.now()-30000).map(t=>({r,t}))).sort((a,b)=>a.t-b.t);
-const walkNote=xy=>here()&&meters(here().xy,xy)<2500?' · '+footText(footSeconds(here().xy,xy),meters(here().xy,xy)):'';
+// Seconds on foot along the mapped way, stairs counted as slower.
+useStreets(async(a,b)=>{const c=walkable(a);if(!c||walkable(b)!==c)return null;const w=await walkPath(c,a,b);return w&&(w.meters+.5*w.steps.reduce((sum,x)=>sum+(x.icon==='stairs'?x.meters:0),0))/74*60;});
+// Every walking time on screen comes from here: the walk along real streets and stairs, never the straight line.
+// Empty while it's being worked out, and the plain distance if no walking time can be had.
+function walkLabel(from,xy){
+ if(!from)return '';const s=footSeconds(from,xy),m=meters(from,xy);if(typeof s==='number')return footText(s);if(m<25)return 'You’re here';
+ walkSoon(from,xy);return walkUnknown(from,xy)?distance(m)+' away':'';
+}
+const walkMinutes=(from,to)=>{const s=footSeconds(from,to);return typeof s==='number'?Math.max(1,Math.ceil(s/60)):null;};
+// How long it takes to walk to a stop, for putting the closest first. The estimate only holds a place until the answer is in.
+function walkCost(r){const at=here()?.xy;if(!at)return r.distance||0;const s=footSeconds(at,r.xy),m=meters(at,r.xy);if(typeof s==='number')return s;walkSoon(at,r.xy);return m*1.24/74*60;}
+onWalks(()=>{if(!idle())return;if(screen==='home'){drawHome();showNearest();}else if(screen==='stops')drawStops();else if(screen==='near')drawNear();else if(screen==='line')drawLine();});
+const walkNote=xy=>{if(!here()||meters(here().xy,xy)>=2500)return '';const t=walkLabel(here().xy,xy);return t?' · '+t:'';};
 function stopEntry(r,{next,side,sub}){
  const main=button('mine-main',()=>r.open(),el('span','dep-main',r.chip,el('strong','',r.way),el('small','',sub)),el('span','dep-time',el('strong','',next[0]?until(next[0].t):'–'),next[1]?el('small','',until(next[1].t)):null));
  return el('div','mine',main,side);
 }
 function savedEntry(s){
- const rows=stopRows(s),next=soonest(rows),r=next[0]?.r||rows?.[0],x={...s,dir:s.dir??r?.dir,muni:s.muni||!!r&&muni(r)};
+ const rows=stopRows(s),next=soonest(rows),r=next[0]?.r||rows?.[0],q=quickest(s),from=q?{name:q.stop,xy:q.xy}:s,x={...s,dir:s.dir??r?.dir,muni:s.muni||!!r&&muni(r)};
  const chip=s.line?lineChip({kind:s.kind,name:s.line.replace(/^Caltrain /,''),color:r?.color||s.color||'#22443a'}):el('span','mine-pin',icon(s.kind==='rail'?'rail':'bus'));
  const way=s.line?towardText(x):next[0]?next[0].r.name+' · '+towardText(next[0].r):s.name;
  const side=button('mine-side star on',()=>{keepStop(s,false);if(screen==='stops')drawStops();else drawHome();},icon('star'));side.setAttribute('aria-label','Remove from Favorites');side.setAttribute('aria-pressed','true');
  // A tap draws the line on the map and lists where it goes.
- return stopEntry({chip,way,open:()=>s.line&&r?openLine(r):openStop(s)},{next,side,sub:s.name+walkNote(s.xy)+(s.often?' · You ride this often':'')+(rows&&!next.length?' · Nothing due soon':'')});
+ return stopEntry({chip,way,open:()=>s.line&&r?openLine(r):openStop(s)},{next,side,sub:from.name+walkNote(from.xy)+(s.often?' · You ride this often':'')+(rows&&!next.length?' · Nothing due soon':'')});
 }
 function nearEntry(r){
  return stopEntry({chip:lineChip(r),way:towardText(r),open:()=>openLine(r)},{next:soonest([r]),side:star(r),sub:r.stop+walkNote(r.xy)});
@@ -566,10 +587,10 @@ async function loadWide(){
 function boarding(){
  const best=new Map(),mine=myStops();
  const farther=screen==='stops'&&wide?.city===city&&here()&&meters(wide.xy,here().xy)<300?wide.rows:[];
- for(const r of [...near?.rows||[],...farther]){if(!soonest([r]).length||mine.some(s=>fits(s,r)))continue;const k=r.kind+r.name+(dirName(r)||r.toward),old=best.get(k);if(!old||r.distance<old.distance)best.set(k,r);}
- return [...best.values()].sort((a,b)=>(dirName(b)==='Inbound')-(dirName(a)==='Inbound')||a.distance-b.distance);
+ for(const r of [...near?.rows||[],...farther].flatMap(stopChoices)){if(!soonest([r]).length||mine.some(s=>fits(s,r)))continue;const k=r.kind+r.name+(dirName(r)||r.toward),old=best.get(k);if(!old||walkCost(r)<walkCost(old))best.set(k,r);}
+ return [...best.values()].sort((a,b)=>(dirName(b)==='Inbound')-(dirName(a)==='Inbound')||walkCost(a)-walkCost(b));
 }
-const byDistance=list=>{const at=here()?.xy;return at?[...list].sort((a,b)=>meters(at,a.xy)-meters(at,b.xy)):list;};
+const byDistance=list=>{const at=here()?.xy;return at?[...list].sort((a,b)=>walkCost(quickest(a)||a)-walkCost(quickest(b)||b)):list;};
 function myStopsBlock(){
  if(!cities[city].engine)return null;const list=byDistance(myStops());
  if(!list.length)return here()?el('p','note fav-hint','Tap ☆ next to a line to add it to Favorites.'):null;
@@ -603,19 +624,16 @@ const openLine=r=>{if(!r.ref){openStop(stopOf(r));return;}line={...r,city};go('l
 const HOME_LINES=8;
 function byLine(rows){const lines=new Map();for(const r of rows){const k=r.kind+r.name;if(!lines.has(k))lines.set(k,[]);lines.get(k).push(r);}return [...lines.values()];}
 const starred=(r,row)=>el('div','fav-row',row,star(r));
-function lineBlock(g){const head=lineChip(g[0]);head.group=g;return el('section','near-line',head,...[...g].sort((a,b)=>(a.foot??a.distance)-(b.foot??b.distance)).map(r=>starred(r,button('dep',()=>openLine(r),el('span','dep-main',el('strong','',towardText(r)),el('small','',r.stop+' · '+footText(r.foot,r.distance))),lineTime(r)))));}
+function lineBlock(g){const head=lineChip(g[0]);head.group=g;return el('section','near-line',head,...[...g].sort((a,b)=>walkCost(a)-walkCost(b)).map(r=>starred(r,button('dep',()=>openLine(r),el('span','dep-main',el('strong','',towardText(r)),el('small','',[r.stop,typeof r.foot==='number'&&screen==='place'?footText(r.foot):walkLabel(screen==='place'?place.xy:here()?.xy,r.xy)].filter(Boolean).join(' · '))),lineTime(r)))));}
 function nearRow(r){
- const b=button('dep',()=>openLine(r),el('span','dep-main',lineChip(r),el('strong','',towardText(r)),el('small','',r.stop+(here()&&meters(here().xy,r.xy)<2500?' · '+footText(footSeconds(here().xy,r.xy),meters(here().xy,r.xy)):''))),lineTime(r));return starred(r,b);}
-const walkText=m=>m<40?'You’re here':Math.max(1,Math.ceil(m*1.24/74))+' min walk';
-// Street walking time when we have it (seconds), else the estimate from the straight-line distance.
-const footText=(sec,m)=>sec===null||sec===undefined?walkText(m):sec<45?'You’re here':Math.ceil(sec/60)+' min walk';
-const footMinutes=(from,to)=>{const s=footSeconds(from,to);return s===null?Math.max(1,Math.ceil(meters(from,to)*1.24/74)):Math.max(1,Math.ceil(s/60));};
+ const b=button('dep',()=>openLine(r),el('span','dep-main',lineChip(r),el('strong','',towardText(r)),el('small','',r.stop+walkNote(r.xy))),lineTime(r));return starred(r,b);}
+const footText=sec=>sec<45?'You’re here':Math.ceil(sec/60)+' min walk';
 let mapStops=[];
 const stopFor=(name,xy,rail)=>mapStops.filter(s=>s.name===name&&s.rail===rail&&!s.single&&meters(s.xy,xy)<450).sort((a,b)=>meters(a.xy,xy)-meters(b.xy,xy))[0]||null;
-const focusOn=(s,xy)=>({key:s.key,name:s.name,xy:xy||s.xy,rail:s.rail,colors:s.colors,sign:s.sign,walk:here()?footText(footSeconds(here().xy,xy||s.xy),meters(here().xy,xy||s.xy)):'',stop:s});
+const focusOn=(s,xy)=>({key:s.key,name:s.name,xy:xy||s.xy,rail:s.rail,colors:s.colors,sign:s.sign,walk:here()?walkLabel(here().xy,xy||s.xy):'',stop:s});
 // The closest station and closest few stops stand out on the map, with their walking time.
 function showNearest(){if(!near||!here()){map.setFocus([]);return;}const picked=new Map();for(const want of [true,false]){let n=0;for(const r of near.rows){if((r.kind==='rail')!==want||n>=(want?2:3))continue;const s=stopFor(r.stop,r.xy,want)||stopFor(r.stop,r.xy,!want);if(!s||picked.has(s.key))continue;picked.set(s.key,focusOn(s,r.xy));n++;}}map.setFocus([...picked.values()]);}
-async function loadNear(){const at=here(),source=cities[city].engine||(screen==='near'?globe:null);if(!at||!source)return;const job=++nearJob,c=city;nearAt=at.xy;nearError=false;try{const got=await source.nearbyLines(at.xy);if(job!==nearJob||c!==city)return;got.rows=await timeRows(at.xy,got.rows);if(job!==nearJob||c!==city)return;if(got.tz&&c==='w')cities.w.tz=got.tz;near={...got,at:Date.now()};if(screen==='stops'&&idle())drawStops();if(screen==='home'||screen==='near')showNearest();}catch{if(job!==nearJob)return;if(!near)nearError=true;}if(screen==='home')drawHome();if(screen==='near')drawNear();}
+async function loadNear(){const at=here(),source=cities[city].engine||(screen==='near'?globe:null);if(!at||!source)return;const job=++nearJob,c=city;nearAt=at.xy;nearError=false;try{const got=await source.nearbyLines(at.xy);if(job!==nearJob||c!==city)return;got.rows=await timeRows(at.xy,got.rows);if(job!==nearJob||c!==city)return;got.rows.sort((a,b)=>Math.round(walkCost(a)/120)-Math.round(walkCost(b)/120)||a.times?.[0]-b.times?.[0]);if(myStops().some(s=>s.line))loadWide();if(got.tz&&c==='w')cities.w.tz=got.tz;near={...got,at:Date.now()};if(screen==='stops'&&idle())drawStops();if(screen==='home'||screen==='near')showNearest();}catch{if(job!==nearJob)return;if(!near)nearError=true;}if(screen==='home')drawHome();if(screen==='near')drawNear();}
 
 let endsSoon='';
 async function checkTimetable(){try{const ends=(await sf.timetableEnds()).filter(e=>Date.parse(e.end)-Date.now()<21*864e5);endsSoon=ends.length?' The timetable built into this app runs out soon: '+ends.map(e=>e.name+' after '+new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',timeZone:'UTC'}).format(new Date(e.end))).join(', ')+'.':'';}catch{}}
@@ -635,7 +653,7 @@ function drawNear(){
  if(!here()){fill(el('div','ask',el('p','',geoState==='finding'?'Finding your location…':geoMessage()),geoState==='denied'||geoState==='finding'?null:button('primary',locate,'Use my location')));return;}
  if(!near){fill(...(nearError?[note('Departures couldn’t load.'),button('text',loadNear,'Try again')]:[skeleton()]),...own);return;}
  const now=Date.now(),all=near.rows.map(r=>({...r,times:r.times.filter(t=>t>now-30000)})).filter(r=>r.times.length||r.every&&r.until>now),kinds=new Set(all.map(r=>r.kind)),kind=kinds.has(nearKind)?nearKind:'all';
- const groups=byLine(all.filter(r=>kind==='all'||r.kind===kind)),first=g=>Math.min(...g.map(r=>r.every?now+60000*(parseInt(r.every)||8)/2:r.times[0])),away=g=>Math.min(...g.map(r=>r.distance));groups.sort((a,b)=>nearSort==='soon'?first(a)-first(b):Math.round(away(a)/60)-Math.round(away(b)/60)||first(a)-first(b));
+ const groups=byLine(all.filter(r=>kind==='all'||r.kind===kind)),first=g=>Math.min(...g.map(r=>r.every?now+60000*(parseInt(r.every)||8)/2:r.times[0])),away=g=>Math.min(...g.map(walkCost));groups.sort((a,b)=>nearSort==='soon'?first(a)-first(b):Math.round(away(a)/120)-Math.round(away(b)/120)||first(a)-first(b));
  const chips=el('div','quick prefs'),chip=(on,fn,t)=>{const b=button('chip',()=>{fn();drawNear();},t);b.setAttribute('aria-pressed',String(on));chips.append(b);};
  chip(nearSort==='close',()=>{nearSort='close';},'Closest first');chip(nearSort==='soon',()=>{nearSort='soon';},'Leaving first');
  if(kinds.size>1){chip(kind==='bus',()=>{nearKind=kind==='bus'?'all':'bus';},'Bus');chip(kind==='rail',()=>{nearKind=kind==='rail'?'all':'rail';},cities[city].rail||'Rail');}
@@ -647,7 +665,7 @@ function enterLine(){
  const r=line,c=city,ok=()=>line===r&&screen==='line'&&c===city;map.setPin(null);map.setPath(null);map.setFocus([]);map.setRoute(null);
  $('top').replaceChildren(header(towardText(r),'from '+r.stop));setSnap('half',true);map.near(r.xy);drawLine();
  const load=()=>(cities[c].engine||globe).onward(r).then(w=>{r.way=w;if(ok()){drawLine();mapLine();}}).catch(()=>{r.way||={stops:[]};if(ok())drawLine();});if(!r.way)load();else mapLine();
- const own=here()?.xy,far=own?meters(own,r.xy):0;if(own&&footSeconds(own,r.xy)===null)askWalks(own,[r.xy]).then(()=>{if(ok())drawLine();});
+ const own=here()?.xy,far=own?meters(own,r.xy):0;if(own&&footSeconds(own,r.xy)===undefined)askWalks(own,[r.xy]).then(()=>{if(ok())drawLine();});
  if(!r.walk&&far>=40&&far<2500)walkPath(c,own,r.xy).then(w=>{if(!w)return;r.walk=w;if(ok()){drawLine();mapLine();}}).catch(()=>{});
  let stopsAt=Date.now();
  const tick=()=>{if(!ok())return;const fresh=near?.rows.find(x=>x.name===r.name&&x.toward===r.toward&&x.stop===r.stop);if(fresh){const moved=fresh.ref?.trip?fresh.ref.trip!==r.ref.trip:fresh.times[0]!==r.times[0]&&r.way?.stops[1]?.at;r.times=fresh.times;r.live=fresh.live;r.ref=fresh.ref||r.ref;if(moved)load();}if(Date.now()-(near?.at||0)>(net()||near?.online?240000:40000))loadNear();drawLine();
@@ -662,7 +680,7 @@ function mapLine(){
 function drawLine(){
  const r=line,times=r.times.filter(t=>t>Date.now()-30000),away=here()?meters(here().xy,r.xy):null,stop=stopOf(r),stops=r.way?.stops;
  fill(el('div','line-next',lineChip(r),times.length?lineTime({...r,times}):el('span','','This one has left')),
-  note(clocks(times)+(away===null?'':(times.length?' · ':'')+footText(footSeconds(here().xy,r.xy),away))),
+  note([clocks(times),away===null?'':walkLabel(here().xy,r.xy)].filter(Boolean).join(' · ')),
   r.walk?.streets?.length?note('Walk along '+r.walk.streets.slice(0,3).join(', then ')+'.'):null,
   el('div','acts',away!==null&&away>=40&&away<2500?button('primary',()=>guideTo({...stop,stop:true}),icon('walk'),'Walk there'):null,button('second',()=>openStop(stop),icon(r.kind),'All departures here'),star(r)),
   el('h2','','Where it goes'),!stops?skeleton():!stops.length?note('The list of stops couldn’t load.'):el('ol','stops',...stops.map((s,i)=>el('li',i?'':'on',el('span','',s.name),s.at?el('small','',clock(s.at)):null))),
@@ -853,7 +871,7 @@ function enterRoutes(){
  const bk=button('round',back,icon('back'));bk.setAttribute('aria-label','Back');box.append(a,b);$('top').replaceChildren(el('div','trip-bar',bk,box,swap));
  setSnap('tall',true);if(planned!==planKey())result=null;if(!cities[city].engine&&how==='transit')how='walk';openWay(how);timer=setInterval(()=>{if(!idle())return;if(how!=='transit'){freshBikes();return;}if(Date.now()-(result?.fetched||0)>fresh()&&planState!=='loading')runPlan();else drawRoutes();},10000);
 }
-function walkTrip(a,b,now){const m=meters(a,b),w=m<32?1:Math.max(1,Math.ceil(m*1.24/74));return w>35?null:{walkOnly:true,legs:[],walkIn:w,walkOut:0,transferWalk:0,walk:w,stops:0,changes:0,arrive:now+w*60000,leaveBy:now,live:false,meters:Math.round(m*1.24)};}
+function walkTrip(a,b,now){const m=meters(a,b),s=footSeconds(a,b),w=m<32?1:typeof s==='number'?Math.max(1,Math.ceil(s/60)):Math.max(1,Math.ceil(m*1.24/74));return w>35?null:{walkOnly:true,legs:[],walkIn:w,walkOut:0,transferWalk:0,walk:w,stops:0,changes:0,arrive:now+w*60000,leaveBy:now,live:false,meters:Math.round(typeof s==='number'?s*1.2:m*1.24)};}
 // YouBike to or from the MRT, in and around Taipei. Bike counts only cover right now, so not for later trips.
 const shuttlesOn=()=>store.get('shuttles')!==false;
 const bikesOn=()=>store.get('bikes')!==false;
@@ -876,7 +894,7 @@ function showShort(got){if(result!==got||screen!=='routes'||how!=='transit')retu
 async function fitTrips(c,a,trips){
  if(c!=='sf'&&c!=='tp')return;const engine=cities[c].engine,mine=trips.filter(t=>!t.walkOnly&&!t.bike&&!t.flex&&t.legs?.[0]?.from);
  await askWalks(a,mine.map(t=>t.legs[0].from.xy));
- await Promise.all(mine.map(async t=>{const l=t.legs[0],s=footSeconds(a,l.from.xy);if(s!==null){const extra=Math.max(0,Math.ceil(s/60)-Math.max(1,Math.round(t.walkIn)));t.walkIn+=extra;t.walk+=extra;t.leaveBy-=extra*60000;}
+ await Promise.all(mine.map(async t=>{const l=t.legs[0],s=footSeconds(a,l.from.xy);if(typeof s==='number'){const extra=Math.max(1,Math.ceil(s/60))-Math.max(1,Math.round(t.walkIn));t.walkIn+=extra;t.walk+=extra;t.leaveBy-=extra*60000;}
   if(l.every||!engine.later)return;
   const later=leg=>Promise.race([engine.later(leg,Date.now()).catch(()=>null),new Promise(done=>setTimeout(done,3000))]);
   let ready=Date.now()+t.walkIn*60000*74/BRISK;const moved=[];
@@ -895,7 +913,7 @@ async function runPlan(){
  if(!from){await needLocation();if(job!==planJob)return;if(!here()){planState='nowhere';if(screen==='routes')drawRoutes();return;}}
  const a=from?from.xy:here().xy;
  try{if(meters(a,to.xy)<25){result={now:Date.now(),fetched:Date.now(),trips:[],untimed:[],note:'You’re already there.',a};}
-  else{const mix=mixes(c,a,to.xy),held=mix&&planned===key&&result?.trips.some(t=>t.bike),r=await planFor(c,a,to.xy);if(job!==planJob)return;if(!when){await fitTrips(c,a,r.trips);if(job!==planJob)return;}let w=walkTrip(a,to.xy,r.now);if(w&&by()){const leave=when-(w.arrive-w.leaveBy);w=leave>=Date.now()-60000?{...w,leaveBy:leave,arrive:when}:null;}if(r.tz&&c==='w')cities.w.tz=r.tz;const trips=sensible(w?[w,...r.trips]:r.trips);
+  else{const mix=mixes(c,a,to.xy),held=mix&&planned===key&&result?.trips.some(t=>t.bike),r=await planFor(c,a,to.xy);if(job!==planJob)return;if(!when){await fitTrips(c,a,r.trips);if(job!==planJob)return;}await askWalks(a,[to.xy]);if(job!==planJob)return;let w=walkTrip(a,to.xy,r.now);if(w&&by()){const leave=when-(w.arrive-w.leaveBy);w=leave>=Date.now()-60000?{...w,leaveBy:leave,arrive:when}:null;}if(r.tz&&c==='w')cities.w.tz=r.tz;const trips=sensible(w?[w,...r.trips]:r.trips);
    // The first list doesn't wait for the bikes. Later ones do, so those trips don't blink out and back.
    if(held){trips.push(...worthIt(await mix,trips));if(job!==planJob)return;}const got={...r,fetched:Date.now(),trips,a,city:c};
    // Same for the short-walk routes: a list that already has them doesn't lose them while it updates.
@@ -1136,7 +1154,7 @@ async function nearbyBikes(){
  m.replaceChildren(el('div','bar',el('div','bar-text',el('strong','','YouBike near you')),x),box);m.onclick=e=>{if(e.target===m)m.close();};m.showModal();
  if(!here())await needLocation();const a=here()?.xy;if(!a){box.replaceChildren(note(geoMessage()));return;}
  const got=await bikes.around([a],1500,8).catch(()=>null);if(!m.open||!box.isConnected)return;if(!got){box.replaceChildren(note('YouBike couldn’t load. Check your connection.'),button('primary',()=>{m.close();nearbyBikes();},'Try again'));return;}
- const list=got[0];box.replaceChildren(...list.map(s=>button('row',()=>{m.close();guideTo({name:s.name,xy:s.xy,station:s.id});},el('span','row-text',el('strong','',s.name),el('small','',Math.max(1,Math.ceil(s.m*1.24/74))+' min walk')),el('span','racks',el('span','rack'+(s.bikes<3?' low':''),plural(s.bikes,'bike')),el('small','',(s.electric?s.electric+' electric · ':'')+plural(s.docks,'dock'))))),list.length?bikeCredit():note('No open YouBike station within 1.5 km.'));
+ const list=got[0];await askWalks(a,list.map(s=>s.xy));if(!m.open||!box.isConnected)return;box.replaceChildren(...list.map(s=>button('row',()=>{m.close();guideTo({name:s.name,xy:s.xy,station:s.id});},el('span','row-text',el('strong','',s.name),el('small','',walkLabel(a,s.xy))),el('span','racks',el('span','rack'+(s.bikes<3?' low':''),plural(s.bikes,'bike')),el('small','',(s.electric?s.electric+' electric · ':'')+plural(s.docks,'dock'))))),list.length?bikeCredit():note('No open YouBike station within 1.5 km.'));
 }
 // In Taiwan, YouBike also shows up among the transit routes, timed from the live station counts.
 let bikeQuick=null;
@@ -1603,10 +1621,12 @@ function moveGuide(){
  if(g.on&&trip&&g.n>=0&&boarded(g.n)){openBoard(g.n,true,true);return;}
  drawGuide();speakGuide();
 }
+// Walking the mapped path, at the pace that makes the whole way take what the lists say it takes.
+function pace(g){if(g.rate)return g.rate;const s=(!g.mode||g.mode==='walk')&&g.way?footSeconds(g.start,g.end):null;return typeof s==='number'&&s>60?Math.min(90,Math.max(35,g.way.meters/(s/60))):74;}
 const zoomFor=g=>({bike:1.1,car:.75}[g.mode]||1.7);
 function speakGuide(){
  const g=guide,w=g?.way;if(!w)return;const exit=w.into,side=w.side?' on your '+w.side:'',spot=exit?.number?'Exit '+exit.number:exit?exit.name||'the station entrance':g.name,l=g.on,m=l?minutesTo(g.dep??l.depart):0,leaves=l?.loop?'. The Loop has no timetable, just line up':l?.every?'. '+(l.kind==='bus'?'The shuttle':l.name)+' comes about every '+l.often+' min':l&&m>=1?'. '+(l.kind==='bus'?'Bus ':'')+l.name+' leaves in '+m+' min':'';
- const text=cue(g,{goal:spot+side,arrived:(exit?'You’re at '+spot+'. Follow the signs inside.':g.station?'You’re at the YouBike station, '+g.name+'.'+(g.need==='docks'?' Return your bike here.':''):'You’ve arrived at '+g.name+'.')+(leaves&&leaves.slice(1)+'.'),summary:mins(Math.max(1,Math.ceil((g.at?.left??w.meters)/(g.rate||74))))+', '+metric(g.at?.left??w.meters)+leaves});
+ const text=cue(g,{goal:spot+side,arrived:(exit?'You’re at '+spot+'. Follow the signs inside.':g.station?'You’re at the YouBike station, '+g.name+'.'+(g.need==='docks'?' Return your bike here.':''):'You’ve arrived at '+g.name+'.')+(leaves&&leaves.slice(1)+'.'),summary:mins(Math.max(1,Math.ceil((g.at?.left??w.meters)/pace(g))))+', '+metric(g.at?.left??w.meters)+leaves});
  if(text&&voiceOn())say(text,/ now\.$/.test(text));
 }
 const metric=m=>m<1000?Math.max(5,Math.round(m/(m<100?5:10))*(m<100?5:10))+' m':(m/1000).toFixed(1)+' km';
@@ -1626,7 +1646,7 @@ function drawGuide(){
  g.dep=links.find(x=>x.j===g.n)?.at;
  const bar=el('div','turn',button('round',back,icon('back')),el('span','turn-ico',icon(ico)),el('div','turn-text',el('strong','',big),small?el('small','',small):null));bar.firstChild.setAttribute('aria-label','Back');bar.setAttribute('role','status');
  if(canSpeak()){const on=voiceOn(),b=button('round voice',()=>{store.put('voice',!on);if(on)hush();else say(big+(small&&/^(In|For) /.test(small)?', '+small[0].toLowerCase()+small.slice(1):'')+'.',true);toast(on?'Voice off':'Voice on');drawGuide();},icon(on?'sound':'mute'));b.setAttribute('aria-label','Spoken directions');b.setAttribute('aria-pressed',String(on));bar.append(b);}if(link_)bar.append(connStrip(link_));$('top').replaceChildren(bar);if(bar.offsetHeight!==g.tall){g.tall=bar.offsetHeight;setSnap(snap,true);if(!g.follow)fitGuide();}
- const minutes=Math.max(1,Math.ceil(left/(g.rate||74))),target=el('div','target');
+ const minutes=Math.max(1,Math.ceil(left/pace(g))),target=el('div','target');
  target.append(...[el('span','target-ico',icon(g.kind==='rail'?'rail':g.kind==='bus'?'bus':g.station?'bike':'pin')),el('div','row-text',el('strong','',g.name),g.sign?el('span','sign',g.sign):null,el('small','',here_?'You’ve arrived':mins(minutes)+' '+({bike:'ride',car:'drive'}[g.mode]||'walk')+' · '+metric(left))),exit?.number?el('span','exit-big',el('small','','Exit'),exit.number):null].filter(Boolean));
  const out=[...connCards(links),target,...(links.length?watchButtons():[])];
  if(g.station){const s=bikes.current(g.station),n=g.need==='docks'?s?.docks:s?.bikes;if(s)out.push(el('div','catch',el('span','rack'+(n<3?' low':''),rack(g.station,g.need)+' now'),n?null:el('small','tardy','Go back to pick another station.')));}
@@ -1654,8 +1674,8 @@ const railMode=s=>s.mode==='MRT'||s.mode==='BART'||s.mode==='Caltrain';
 const openStop=s=>openPlace({...s,label:s.name,stop:true});
 const compass={N:'Northbound',E:'Eastbound',S:'Southbound',W:'Westbound',NE:'Northeastbound',NW:'Northwestbound',SE:'Southeastbound',SW:'Southwestbound'};
 function enterPlace(){
- const p=place,mark=p.stop&&(stopFor(p.name,p.xy,p.kind==='rail')||stopFor(p.name,p.xy,p.kind!=='rail'));map.setRoute(null);map.setPath(null);map.setPin(mark?null:p.xy);map.setFocus(mark?[focusOn(mark,p.xy)]:[]);$('top').replaceChildren(header(p.name,p.sub||(p.stop?(p.kind==='rail'?'Station':'Stop'):here()?footMinutes(here().xy,p.xy)+' min walk away':null)));setSnap('half',true);map.near(p.xy);
- const way=el('p','way');if(here()&&meters(here().xy,p.xy)<2500){const m0=meters(here().xy,p.xy);way.textContent=m0<40?'You’re here.':footMinutes(here().xy,p.xy)+' min walk from you';if(m0>=40){const a=here().xy;map.setPath([a,p.xy]);map.fit([a,p.xy]);askWalks(a,[p.xy]).then(()=>{if(place!==p||screen!=='place')return;way.textContent=footMinutes(a,p.xy)+' min walk from you';if(!p.stop&&!p.sub)$('top').replaceChildren(header(p.name,footMinutes(a,p.xy)+' min walk away'));return walkPath(city,a,p.xy);}).then(w=>{if(!w||place!==p||screen!=='place')return;map.setPath(w.points);map.fit(w.points);if(w.streets.length)way.textContent+=', along '+w.streets.slice(0,3).join(', then ');}).catch(()=>{});}}
+ const p=place,mark=p.stop&&(stopFor(p.name,p.xy,p.kind==='rail')||stopFor(p.name,p.xy,p.kind!=='rail'));map.setRoute(null);map.setPath(null);map.setPin(mark?null:p.xy);map.setFocus(mark?[focusOn(mark,p.xy)]:[]);$('top').replaceChildren(header(p.name,p.sub||(p.stop?(p.kind==='rail'?'Station':'Stop'):here()?walkMinutes(here().xy,p.xy)?walkMinutes(here().xy,p.xy)+' min walk away':distance(meters(here().xy,p.xy))+' away':null)));setSnap('half',true);map.near(p.xy);
+ const way=el('p','way');if(here()&&meters(here().xy,p.xy)<2500){const m0=meters(here().xy,p.xy);way.textContent=m0<25?'You’re here.':walkMinutes(here().xy,p.xy)?walkMinutes(here().xy,p.xy)+' min walk from you':distance(m0)+' away';if(m0>=25){const a=here().xy;map.setPath([a,p.xy]);map.fit([a,p.xy]);askWalks(a,[p.xy]).then(()=>{if(place!==p||screen!=='place')return;const min=walkMinutes(a,p.xy);if(min){way.textContent=min+' min walk from you';if(!p.stop&&!p.sub)$('top').replaceChildren(header(p.name,min+' min walk away'));}return walkPath(city,a,p.xy);}).then(w=>{if(!w||place!==p||screen!=='place')return;map.setPath(w.points);map.fit(w.points);if(w.streets.length)way.textContent+=', along '+w.streets.slice(0,3).join(', then ');}).catch(()=>{});}}
  const target={label:p.label,sub:p.sub||'',xy:p.xy},acts=el('div','acts');
  if(cities[city].engine)acts.append(button('primary',()=>directions(target),icon('next'),'Directions'),button('second',()=>{from=target;to=null;side='to';saveAs=null;go('search');},'Start here'));
  else acts.append(link('Directions in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+p.xy.map(v=>v.toFixed(6)).join('%2C'),'primary'),button('second',()=>{to=target;from=null;how='car';go('routes');},icon('car'),'Drive, bike or walk'));
