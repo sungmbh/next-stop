@@ -4,7 +4,7 @@ import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=84';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=85';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
@@ -12,7 +12,7 @@ import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=86';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=84';
+import {createMap} from './map.mjs?v=85';
 import * as tp from './tp.mjs?v=82';
 import * as globe from './globe.mjs?v=86';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -24,7 +24,7 @@ import {mixed,worthIt} from './mix.mjs?v=86';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=84';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=85';
 import * as sf from './sf.mjs?v=82';
 import * as bay from './bay.mjs?v=86';
 import {feedAt,feedStop} from './live.mjs?v=4';
@@ -362,7 +362,7 @@ async function planVerdict(dest){
  const at=here().xy,c=city,key=c+dest.xy.join(),old=ask?.key===key?ask:null;
  if(old&&(old.busy||Date.now()-old.at<(net()?300000:55000)&&meters(old.from,at)<150))return;
  const job=ask={key,from:at,at:Date.now(),busy:true,trips:old?.trips||null};
- try{let r=await cities[c].engine.plan(at,dest.xy,modes,null);if(!r.trips.length&&!cities[c].net&&meters(at,dest.xy)>1500)r=await globe.plan(at,dest.xy,modes,null).catch(()=>r);job.trips=sensible([walkTrip(at,dest.xy,r.now),...r.trips].filter(Boolean));}catch{job.failed=!job.trips;}
+ try{let r=await cities[c].engine.plan(at,dest.xy,modes,null);if(!r.trips.length&&!cities[c].net&&meters(at,dest.xy)>1500)r=await globe.plan(at,dest.xy,modes,null).catch(()=>r);await fitTrips(c,at,r.trips);job.trips=sensible([walkTrip(at,dest.xy,r.now),...r.trips].filter(Boolean));}catch{job.failed=!job.trips;}
  job.busy=false;if(ask===job&&screen==='home'&&city===c)drawHome();
 }
 const verdict=(tone,big,line,small,go)=>button('verdict '+tone,go,el('strong','',big),el('span','',line),el('small','',small));
@@ -373,8 +373,8 @@ function tripVerdict(dest){
  if(t&&t.walk<dry.walk)rainPick={walk:Math.round(t.walk),instead:Math.round(dry.walk)};
  if(!t)return verdict('stop','Nothing to catch right now','To '+dest.name,'Tap to see other ways',go);
  if(t.walkOnly)return verdict('go','Walk there now',t.walk+' min walk to '+dest.name,'There about '+clock(arrive(t)),go);
- // The planner's walk is a straight-line guess; where the street walk is known and longer, use that.
- const l=t.legs[0],walk=Math.max(1,Math.round(t.walkIn),here()?footMinutes(here().xy,l.from.xy):0),spare=Math.floor((t.leaveBy-now)/60000-Math.max(0,walk-Math.max(1,Math.round(t.walkIn)))),next=list.find(x=>!x.walkOnly&&x.leaveBy>=t.leaveBy+120000);
+ // The street walk is already in the trip's times (fitTrips), so this card and the list it opens say the same.
+ const l=t.legs[0],walk=Math.max(1,Math.round(t.walkIn)),spare=Math.floor((t.leaveBy-now)/60000),next=list.find(x=>!x.walkOnly&&x.leaveBy>=t.leaveBy+120000);
  return verdict(spare>=3?'go':spare>=0?'soon':'stop',spare>=3?'Leave in '+mins(spare):spare>=0?'Leave now':'Run now',
   l.name+' at '+clock(l.depart)+' · '+walk+' min walk to '+l.from.name,
   spare<0&&next?'Or take the next one and leave at '+clock(next.leaveBy):'To '+dest.name+' · there about '+clock(t.arrive),go);
@@ -382,9 +382,10 @@ function tripVerdict(dest){
 // With nowhere saved to go, the closest stop's next departure gets the same answer.
 function nearVerdict(){
  const now=Date.now(),walkOf=r=>Number.isFinite(r.foot)?Math.ceil(r.foot/60):Math.max(1,Math.ceil(r.distance*1.24/74));
- const r=(near?.rows||[]).map(r=>({...r,times:r.times.filter(t=>t>now-30000)})).filter(r=>r.times.length).sort((a,b)=>walkOf(a)-walkOf(b)||a.times[0]-b.times[0])[0];if(!r)return null;
+ // Only departures you can still walk to, briskly if need be, make the headline.
+ const r=(near?.rows||[]).map(r=>({...r,times:r.times.filter(t=>(t-now)/60000>=walkOf(r)*74/BRISK)})).filter(r=>r.times.length).sort((a,b)=>walkOf(a)-walkOf(b)||a.times[0]-b.times[0])[0];if(!r)return null;
  const walk=walkOf(r),spare=Math.floor((r.times[0]-now)/60000-walk),next=r.times.find(t=>(t-now)/60000>=walk);
- return verdict(spare>=3?'go':spare>=0?'soon':'stop',spare>=3?'Leave in '+mins(spare):spare>=0?'Leave now':(r.times[0]-now)/60000>=walk*74/BRISK?'Walk fast to make it':'Too late for this one',
+ return verdict(spare>=3?'go':spare>=0?'soon':'stop',spare>=3?'Leave in '+mins(spare):spare>=0?'Leave now':'Walk fast to make it',
   r.name+' at '+clock(r.times[0])+' · '+walk+' min walk to '+r.stop,
   spare<0&&next?'Next one at '+clock(next):'Closest stop, toward '+(r.toward||'end of line'),()=>openLine(r));
 }
@@ -526,7 +527,7 @@ const HOME_LINES=8;
 function byLine(rows){const lines=new Map();for(const r of rows){const k=r.kind+r.name;if(!lines.has(k))lines.set(k,[]);lines.get(k).push(r);}return [...lines.values()];}
 function lineBlock(g){const head=lineChip(g[0]);head.group=g;return el('section','near-line',head,...[...g].sort((a,b)=>(a.foot??a.distance)-(b.foot??b.distance)).map(r=>button('dep',()=>openLine(r),el('span','dep-main',el('strong','','to '+(r.toward||'end of line')),el('small','',r.stop+' · '+footText(r.foot,r.distance))),lineTime(r))));}
 function nearRow(r){
- const b=button('dep',()=>openLine(r),el('span','dep-main',lineChip(r),el('strong','','to '+(r.toward||'end of line')),el('small','',r.stop+' · '+(r.foot?footText(r.foot,r.distance):Math.max(1,Math.ceil(r.distance*1.24/74))+' min walk'))),lineTime(r));return b;}
+ const b=button('dep',()=>openLine(r),el('span','dep-main',lineChip(r),el('strong','','to '+(r.toward||'end of line')),el('small','',r.stop+(here()&&meters(here().xy,r.xy)<2500?' · '+footText(footSeconds(here().xy,r.xy),meters(here().xy,r.xy)):''))),lineTime(r));return b;}
 const walkText=m=>m<40?'You’re here':Math.max(1,Math.ceil(m*1.24/74))+' min walk';
 // Street walking time when we have it (seconds), else the estimate from the straight-line distance.
 const footText=(sec,m)=>sec===null||sec===undefined?walkText(m):sec<45?'You’re here':Math.ceil(sec/60)+' min walk';
@@ -792,12 +793,21 @@ function shortFor(got){
  return got.short||=globe.shortWalks(got.a,end,want,at,late).then(found=>{got.trips=sensible([...got.trips,...found.filter(t=>t.leaveBy>=Date.now()-60000&&(!late||t.arrive<=at))]);got.walked=true;}).catch(()=>{got.short=null;});
 }
 function showShort(got){if(result!==got||screen!=='routes'||how!=='transit')return;drawRoutes();const best=ranked()[0];if(best&&signature(best)!==previewed)preview(best);}
+// Every list of trips is timed the same way: the walk along real streets, and for a direct ride any earlier run that
+// a brisk walk still makes, so the home card, the route list and the trip screen agree.
+async function fitTrips(c,a,trips){
+ if(c!=='sf'&&c!=='tp')return;const engine=cities[c].engine,mine=trips.filter(t=>!t.walkOnly&&!t.bike&&!t.flex&&t.legs?.[0]?.from);
+ await askWalks(a,mine.map(t=>t.legs[0].from.xy));
+ await Promise.all(mine.map(async t=>{const l=t.legs[0],s=footSeconds(a,l.from.xy);if(s!==null){const extra=Math.max(0,Math.ceil(s/60)-Math.max(1,Math.round(t.walkIn)));t.walkIn+=extra;t.walk+=extra;t.leaveBy-=extra*60000;}
+  if(t.legs.length>1||l.every||!engine.later)return;const got=await Promise.race([engine.later(l,Date.now()).catch(()=>null),new Promise(done=>setTimeout(done,3000))]),reach=Date.now()+t.walkIn*60000*74/BRISK,x=got?.times.find(x=>x.at>=reach&&x.at<l.depart-60000);if(!x)return;
+  const arrive=x.arrive||l.arrive+x.at-l.depart,after=t.arrive-l.arrive;l.depart=x.at;l.arrive=arrive;t.arrive=arrive+after;t.leaveBy=x.at-t.walkIn*60000;l.live=t.live=!!x.live;}));
+}
 async function runPlan(){
  if(!cities[city].engine)return;const job=++planJob,key=planKey(),c=city;planState='loading';
  if(!from){await needLocation();if(job!==planJob)return;if(!here()){planState='nowhere';if(screen==='routes')drawRoutes();return;}}
  const a=from?from.xy:here().xy;
  try{if(meters(a,to.xy)<25){result={now:Date.now(),fetched:Date.now(),trips:[],untimed:[],note:'You’re already there.',a};}
-  else{const mix=mixes(c,a,to.xy),held=mix&&planned===key&&result?.trips.some(t=>t.bike),r=await planFor(c,a,to.xy);if(job!==planJob)return;let w=walkTrip(a,to.xy,r.now);if(w&&by()){const leave=when-(w.arrive-w.leaveBy);w=leave>=Date.now()-60000?{...w,leaveBy:leave,arrive:when}:null;}if(r.tz&&c==='w')cities.w.tz=r.tz;const trips=sensible(w?[w,...r.trips]:r.trips);
+  else{const mix=mixes(c,a,to.xy),held=mix&&planned===key&&result?.trips.some(t=>t.bike),r=await planFor(c,a,to.xy);if(job!==planJob)return;if(!when){await fitTrips(c,a,r.trips);if(job!==planJob)return;}let w=walkTrip(a,to.xy,r.now);if(w&&by()){const leave=when-(w.arrive-w.leaveBy);w=leave>=Date.now()-60000?{...w,leaveBy:leave,arrive:when}:null;}if(r.tz&&c==='w')cities.w.tz=r.tz;const trips=sensible(w?[w,...r.trips]:r.trips);
    // The first list doesn't wait for the bikes. Later ones do, so those trips don't blink out and back.
    if(held){trips.push(...worthIt(await mix,trips));if(job!==planJob)return;}const got={...r,fetched:Date.now(),trips,a,city:c};
    // Same for the short-walk routes: a list that already has them doesn't lose them while it updates.
