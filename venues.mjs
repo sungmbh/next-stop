@@ -1,7 +1,7 @@
 // Restaurants, cafés, shops and other named venues, searched on the device.
 import {places,crossStreet} from './entry.mjs?v=111';
 import {trad} from './waypoints.mjs?v=63';
-import {loadMarks,matchMarks,judge} from './marks.mjs?v=111';
+import {loadMarks,matchMarks,judge} from './marks.mjs?v=114';
 const cache=new Map();
 const fold=s=>trad(s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/臺/g,'台')).replace(/['’.]/g,'');
 const norm=s=>fold(String(s)).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -65,15 +65,17 @@ export async function findPlaces(city,raw,near,addressSearch){
  for(const p of known||[]){const xy=[p.lat,p.lon],street=p.kind==='address'||p.kind==='intersection';out.push({label:p.label,xy,kind:'pin',type:p.kind==='landmark'?'':p.kind,address:p.address||'',cross:p.cross,match:street?(p.score<1?0:2):p.score,known:!street&&(checked(p)||single.has(p.kind)||p.kind==='park'),cost:street&&p.score<1?-1:sure(p)?-.6:checked(p)&&p.score<=1&&q.length>3?.2:p.score===0&&single.has(p.kind)?Math.min(.4,cost(0,xy)):cost(p.score+(p.kind==='address'?1:0),xy)});}
  // A name typed in full always counts. A part of one only for places that are widely known or close by, and never
  // for a word like "coffee" that asks for a kind of place.
- const famous=matchMarks(marked,trad(raw)).filter(m=>!m.score||!words[q]&&(m.fame>=15||apart(m.xy,near)<3000));// Typed in Chinese: show the place's Chinese name, so it ranks as the name you typed.
+ const famous=matchMarks(marked,trad(raw)).filter(m=>!m.score||!words[q]&&(m.fame>=15||apart(m.xy,near)<3000||q.length>=10&&(m.head||m.score>1)));// Typed in Chinese: show the place's Chinese name, so it ranks as the name you typed.
  const hanName=m=>{if(!/\p{Script=Han}/u.test(raw)||/\p{Script=Han}/u.test(m.label))return null;const typed=norm(trad(raw)).replace(/臺/g,'台');return m.names.find(x=>x===typed)||m.names.find(x=>/\p{Script=Han}/u.test(x)&&x.includes(typed))?.replace(/^捷運/,'')||null;};
- for(const m of famous)out.push({label:hanName(m)||m.label,english:hanName(m)?m.label:undefined,xy:m.xy,kind:'pin',type:m.type,mark:true,address:'',match:m.score,known:true,cost:(m.score?.2:-.7)-Math.min(.3,m.fame/400)+Math.min(12,apart(m.xy,near)/1000)*.004});
+ for(const m of famous)out.push({label:hanName(m)||m.label,english:hanName(m)?m.label:undefined,xy:m.xy,kind:'pin',type:m.type,mark:true,address:'',match:m.score,known:true,weak:m.score>0&&m.fame<15&&apart(m.xy,near)>=3000,cost:(m.score>1?.6:m.score?.2:-.7)-Math.min(.3,m.fame/400)+Math.min(12,apart(m.xy,near)/1000)*.004});
  out.push(...byAddress(all||[],raw,near));const kinds=words[q]||[];
  for(const p of all||[])out.push(...searchPart(p,q,parts,kinds,near,cost,false));
  if(!/^\d/.test(q)&&!out.some(p=>p.match<=2))for(const p of all||[])out.push(...searchPart(p,q,parts,kinds,near,cost,true));
  // "cheese board berkeley": the last word is often an area, so try once more without it.
  if(!out.length&&parts.length>1&&!/^\d/.test(q))return (await findPlaces(city,parts.slice(0,-1).join(' '),near,addressSearch)).map(p=>({...p,match:Math.max(p.match,2)}));
  for(const p of out)if(p.kind==='venue'&&judge(marked,p.label,p.xy,p.type,apart)==='unchecked')p.cost+=1;
+ // A far, little-known place matched only by part of its name ranks below results that start with what was typed.
+ if(out.some(p=>!p.weak&&(norm(p.label)+' ').startsWith(q+' ')))for(const p of out)if(p.weak)p.cost+=1.5;
  out.sort((a,b)=>a.cost-b.cost||a.label.length-b.label.length);const kept=[],marks=(known||[]).filter(sure).map(p=>({name:norm(p.label),xy:[p.lat,p.lon]})),one=(known||[]).filter(p=>p.score===0&&single.has(p.kind)),only=one.length&&one.every(p=>apart([p.lat,p.lon],[one[0].lat,one[0].lon])<1200)?norm(one[0].label):null,near1k=(known||[]).filter(checked).map(p=>({name:norm(p.label),xy:[p.lat,p.lon]}));
  for(const p of out){if(p.kind==='venue'){const verdict=judge(marked,p.label,p.xy,p.type,apart);if(verdict==='wrong'||famous.some(m=>m.names.includes(norm(p.label))&&apart(m.xy,p.xy)<2500))continue;}if(!p.mark&&famous.some(m=>norm(m.label)===norm(p.label)&&apart(m.xy,p.xy)<600))continue;if(only&&p.kind==='venue'&&(norm(p.label)===only||norm(p.label)===q||p.english&&norm(p.english)===only)&&landmarkType.test(p.type))continue;if(p.kind==='venue'&&marks.some(m=>(norm(p.label)===q||norm(p.label)===m.name)&&(marks.length===1||p.type==='Airport'||apart(m.xy,p.xy)<600))||p.kind==='venue'&&near1k.some(m=>norm(p.label)===m.name&&apart(m.xy,p.xy)<1200))continue;if(kept.some(k=>apart(k.xy,p.xy)<120&&(norm(k.label)===norm(p.label)||p.english&&norm(k.label)===norm(p.english)||k.english&&norm(k.english)===norm(p.label))))continue;kept.push(p);if(kept.length===20)break;}
  for(const p of kept){const by=p.kind==='venue'||p.mark?await crossStreet(city,p.xy).catch(()=>null):p.cross;

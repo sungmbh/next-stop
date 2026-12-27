@@ -9,12 +9,17 @@ export function loadMarks(city){
  if(!cache.has(city))cache.set(city,fetch(`/poi-marks-${city}.bin?v=1`).then(r=>{if(!r.ok||!r.body)throw Error();return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(openMarks).catch(()=>{cache.delete(city);return [];}));
  return cache.get(city);
 }
-// 0: that is its name. 1: its name starts that way, or holds every word typed.
+// One wrong, missing, extra or swapped letter between what was typed and the whole name.
+function slip(a,b){
+ if(Math.abs(a.length-b.length)>1)return false;let i=0;while(i<a.length&&a[i]===b[i])i++;const x=a.slice(i),y=b.slice(i);
+ return x.slice(1)===y.slice(1)||x.slice(1)===y||x===y.slice(1)||x[0]===y[1]&&x[1]===y[0]&&x.slice(2)===y.slice(2);
+}
+// 0: that is its name. 1: its name starts that way, or holds every word typed. 2: its full name with one slip.
 export function matchMarks(marks,text){
  const q=fold(text),words=q.split(' '),han=/\p{Script=Han}/u.test(q);if(q.length<(han?2:3))return [];
  const out=[];for(const m of marks){let score=9;for(const n of m.names){if(n===q){score=0;break;}
   // "忠孝復興" is the station 捷運忠孝復興站. A place that carries the name itself still goes first (動物園 is the zoo).
-  if(han&&m.type==='Station'&&n.replace(/^捷運/,'').replace(/(?<!車)站$/,'')===q)score=.5;if(score>1&&q.length>3&&(n.startsWith(q)||words.every(w=>(' '+n).includes(' '+w))||han&&n.includes(q)))score=1;}if(score<9)out.push({...m,score});}
+  if(han&&m.type==='Station'&&n.replace(/^捷運/,'').replace(/(?<!車)站$/,'')===q)score=.5;if(score>1&&q.length>3&&(n.startsWith(q)||words.every(w=>(' '+n).includes(' '+w))||han&&n.includes(q)))score=1;}if(score>2&&!han&&q.length>=8&&m.names.some(n=>slip(q,n)))score=2;if(score<9)out.push({...m,score,head:m.names.some(n=>n.startsWith(q))});}
  const own=out.some(m=>!m.score);for(const m of out)if(m.score===.5)m.score=own?1:0;
  return out.sort((a,b)=>a.score-b.score||b.fame-a.fame).slice(0,6);
 }
