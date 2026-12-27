@@ -3,7 +3,7 @@
 // times at later stops are estimates unless they're live.
 import * as globe from './globe.mjs?v=110';
 import {optionsForSF} from './rank.mjs?v=13';
-import {sfRouteMode} from './entry.mjs?v=111';
+import {sfRouteMode} from './entry.mjs?v=115';
 let job=null,held=null,pending=null;
 const data=()=>job||=fetch('/poi-tc-bus.bin?v=1').then(r=>{if(!r.ok||!r.body)throw Error('Schedule unavailable');return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(d=>{
  d.serving=new Map();d.patterns.forEach((p,pi)=>p[3].forEach((id,i)=>{if(!d.serving.has(id))d.serving.set(id,[]);d.serving.get(id).push([pi,i]);}));
