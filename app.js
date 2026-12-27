@@ -513,7 +513,8 @@ const wholeStop=p=>({name:p.name,xy:p.xy,kind:p.kind||'bus',stopId:p.stopId});
 function keepButton(p){const e=wholeStop(p),on=keptStops().some(x=>sameStop(x,e)),b=button('second'+(on?' star-on':''),()=>{keepStop(e,!on);if(!on)stopLines(e);b.replaceWith(keepButton(p));},icon('star'),on?'Remove from Favorites':'Add to Favorites');return b;}
 // The star on every line: filled when it's one of your favorites.
 function star(r){
- const mine=myStops().filter(s=>fits(s,r)),on=mine.length>0,b=button('mine-side star'+(on?' on':''),()=>{if(on)for(const s of mine)keepStop(s,false);else keepStop(entryOf(r),true);if(screen==='home')drawHome();else if(screen==='stops')drawStops();else b.replaceWith(star(r));},icon('star'));
+ // A stop you picked on a line's stop list answers only to the star at that stop.
+ const mine=myStops().filter(s=>fits(s,r)&&(!s.pinned||meters(r.xy,s.xy)<40)),on=mine.length>0,b=button('mine-side star'+(on?' on':''),()=>{if(on)for(const s of mine)keepStop(s,false);else keepStop(entryOf(r),true);if(screen==='home')drawHome();else if(screen==='stops')drawStops();else b.replaceWith(star(r));},icon('star'));
  b.setAttribute('aria-label',on?'Remove from Favorites':'Add to Favorites');b.setAttribute('aria-pressed',String(on));return b;
 }
 const tabs=()=>{if(!cities[city].engine)return null;const tab=(on,fn,...kids)=>{const b=button('tab'+(on?' on':''),fn,...kids);b.setAttribute('aria-pressed',String(on));return b;};return el('div','tabs',tab(screen==='home',()=>{if(screen==='stops')back();},'Near me'),tab(screen==='stops',()=>{if(screen==='home')go('stops');},icon('star'),'Favorites'));};
