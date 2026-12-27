@@ -69,9 +69,13 @@ function instruct(path,points,cum,fine=14){
  // Going straight on needs no step of its own.
  const out=[];for(const s of list){const last=out.at(-1);if(last&&s.text==='Continue straight on'&&!['cross','stairs'].includes(last.icon)){last.to=s.to;last.meters=Math.round(last.to-last.from);}else out.push(s);}return out;
 }
-function build(a,b,path,fine){
+function build(a,b,path,fine,ride){
  // Shared ends of neighbouring pieces are listed once.
  const clean=[a];let k=1;for(const e of path){for(let i=0;i<e.p.length;i++){if(i||k===1)clean.push([e.p[i][1]/E,e.p[i][0]/E]);k=2;}}clean.push(b);
+ // To or from a ride, never draw an unmapped line across to the stop's pin: it can run through a fence or a building.
+ // The walk starts and ends on the mapped path nearest to it.
+ if(ride?.end&&clean.length>2&&flat(clean.at(-2),b)>10)clean.pop();
+ if(ride?.start&&clean.length>2&&flat(a,clean[1])>10)clean.shift();
  const cum=[0];for(let i=1;i<clean.length;i++)cum.push(cum[i-1]+flat(clean[i-1],clean[i]));
  const streets=[];for(const e of path)if(e.name&&e.k!==2&&!streets.includes(e.name)&&path.filter(x=>x.name===e.name&&x.k!==2).reduce((s,x)=>s+x.len,0)>=35)streets.push(e.name);
  const last=clean.at(-2),prev=clean[Math.max(0,clean.length-4)],off=flat(last,b),t=turnOf(bearing(prev,last),bearing(last,b));
@@ -83,11 +87,11 @@ export function wayFrom(pieces,fine){
  return {...build(pieces[0].points[0],pieces.at(-1).points.at(-1),path,fine),out:null,into:null,exits:[],online:true};
 }
 // ends: one place, or several (such as station exits); the easiest one to reach wins.
-export async function walkPath(city,a,ends){
+export async function walkPath(city,a,ends,ride){
  const list=(Array.isArray(ends[0])?ends:[ends]).slice(0,8),direct=Math.min(...list.map(b=>flat(a,b)));if(direct<12||direct>4000)return null;
  let g;try{const far=list.reduce((x,b)=>flat(a,b)>flat(a,x)?b:x);g=await network(city,a,far,Math.max(260,direct*.45));}catch{return null;}if(!g||!g.edges.length)return null;
  const from=attach(g,[a[1]*E,a[0]*E]);if(from<0)return null;let best=null;
- list.forEach((b,which)=>{const to=attach(g,[b[1]*E,b[0]*E]);if(to<0)return;const path=to===from?[]:search(g,from,to);if(!path?.length)return;const w={...build(a,b,path),which},d=flat(a,b);if(w.meters>Math.max(d*2.2,d+350))return;if(!best||w.meters<best.meters)best=w;});
+ list.forEach((b,which)=>{const to=attach(g,[b[1]*E,b[0]*E]);if(to<0)return;const path=to===from?[]:search(g,from,to);if(!path?.length)return;const w={...build(a,b,path,undefined,ride),which},d=flat(a,b);if(w.meters>Math.max(d*2.2,d+350))return;if(!best||w.meters<best.meters)best=w;});
  return best;
 }
 // English names for streets that came with local ones, read off this city's own map.
