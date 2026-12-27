@@ -1,8 +1,9 @@
 import {askWalks,timeRows,footSeconds} from './foot.mjs?v=72';
+import * as wake from './wake.mjs?v=81';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=80';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=81';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
@@ -10,7 +11,7 @@ import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=72';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=80';
+import {createMap} from './map.mjs?v=81';
 import * as tp from './tp.mjs?v=64';
 import * as globe from './globe.mjs?v=72';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -22,7 +23,7 @@ import {mixed,worthIt} from './mix.mjs?v=72';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=80';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=81';
 import * as sf from './sf.mjs?v=66';
 import * as bay from './bay.mjs?v=72';
 import {feedAt,feedStop} from './live.mjs?v=4';
@@ -1329,7 +1330,7 @@ async function freshWait(r){
   l.lines=[...names].map(n=>{const x=rows.find(y=>y.name===n);return x&&{...((l.lines||[]).find(y=>y.name===n)||{}),name:n,times:x.times.filter(t=>t>Date.now()-20000).map(at=>({at,live:x.live}))};}).filter(Boolean);
   const t=l.lines.find(x=>x.name===l.name)?.times[0];if(t){const d=t.at-l.depart;l.depart+=d;l.arrive+=d;}r.state='';drawRide();}catch{}
 }
-function closeRide(){hush();ride.lock?.release?.().catch(()=>{});ride=null;map.setRoute(null);}
+function closeRide(){wake.stop();hush();ride.lock?.release?.().catch(()=>{});ride=null;map.setRoute(null);}
 // Where the ride goes on: the next walk, the next line, or the end.
 const afterRide=()=>{const i=ride.n,walk=(trip.drawn||shape(trip)).filter(s=>s.walk)[i+1],m=i+1<trip.legs.length?trip.between?.[i+1]??trip.transferWalk:trip.walkOut,next=trip.legs[i+1];
  const same=next&&next.kind!=='bike'&&meters(ride.leg.to.xy,next.from.xy)<(railish(next)&&railish(ride.leg)?160:25);
@@ -1356,6 +1357,9 @@ function moveRide(first=false){
  if(r.on){
   const a=rides.alert(r.told,b,{name:l.to.name,kind:l.kind,what:(l.kind==='bus'&&/^\w{1,6}$/.test(l.name)?'bus ':'the ')+l.name});
   if(a){if(voiceOn())say(a.text,a.key!=='on');if(a.key==='next'||a.key==='off')navigator.vibrate?.(a.key==='off'?[300,120,300,120,300]:[250,120,250]);}
+  // Two stops before (one on a very short ride). Once per line.
+  if(trip.wake&&!r.woke&&b.left<=Math.max(1,Math.min(2,l.stops.length-2))){r.woke=true;wake.ring(leftText(b.left),l.to.name,{head:'Wake up',ok:'I’m awake'});}
+  wake.update(leftText(b.left));
   if(b.left===0)r.reached=true;
   if(r.reached&&trip.legs[r.n+1]&&boarded(r.n+1)){openBoard(r.n+1,true,true);return;}
   // Walking away from the last stop means you're off.
@@ -1363,6 +1367,11 @@ function moveRide(first=false){
   r.missed=r.reached&&good&&h.speed>4&&meters(h.xy,l.to.xy)>300;
  }
  drawRide();mapRide(first);
+}
+const leftText=n=>n===0?'Get off here':n===1?'Get off at the next stop':'Get off in '+n+' stops';
+function wakeButton(){
+ const on=!!trip.wake,x=button('second wide wake'+(on?' on':''),()=>{trip.wake=!on;if(on)wake.stop();else{wake.arm();ride.woke=false;}ride.state='';drawRide();},icon('clock'),on?'Wake-up is on. Tap to turn off':'Wake me 2 stops before');
+ x.setAttribute('aria-pressed',String(on));return x;
 }
 function mapRide(first){
  const r=ride,t=r.track,l=r.leg;if(!r.on)return;const spot=r.gps&&here()?here().xy:rides.pointAt(t,r.done),cut=t.cum.findIndex(c=>c>r.done),i=cut<0?t.points.length:cut,p=rides.pointAt(t,r.done),b=r.at,stops=l.stops,last=stops.length-1;
@@ -1380,7 +1389,7 @@ function drawRide(){
  if(canSpeak()){const on=voiceOn(),v=button('round voice',()=>{store.put('voice',!on);if(on)hush();else say(big+', '+end+'.',true);toast(on?'Voice off':'Voice on');drawRide();},icon(on?'sound':'mute'));v.setAttribute('aria-label','Spoken directions');v.setAttribute('aria-pressed',String(on));bar.append(v);}
  if(link_)bar.append(connStrip(link_));
  const key=big+small+m+voiceOn()+links.map(x=>x.state).join();if(r.bar!==key||!$('top').querySelector('.turn')){r.bar=key;$('top').replaceChildren(bar);if(bar.offsetHeight!==r.tall){r.tall=bar.offsetHeight;setSnap(snap,true);}}
- const state=[r.on,b.left<=1,b.left>0&&clock(r.eta),r.gps,r.missed,r.stray>3,after.text,r.on?'':minutesTo(l.depart),mini.notify,mini.pip,links.map(x=>x.state).join()].join('|');
+ const state=[r.on,b.left<=1,b.left>0&&clock(r.eta),r.gps,r.missed,r.stray>3,!!trip.wake,after.text,r.on?'':minutesTo(l.depart),mini.notify,mini.pip,links.map(x=>x.state).join()].join('|');
  if(!r.ui||r.state!==state){
   r.state=state;const list=r.ui?.list||el('ol','stops riding');
   if(!r.ui){const lis=stops.map((s,i)=>{const x=button('ride-stop',()=>{r.on||startRide();r.done=r.track.at[i];r.base={done:r.done,at:Date.now()};r.hand=Date.now();r.told.clear();r.told.add('on');moveRide();toast('Moved to '+s.name);},el('span','',s.name),i===stops.length-1?el('small','','Get off here'):null);x.setAttribute('aria-label',s.name+'. Tap if you’re here now');const li=el('li','',x);list.append(li);return li;}),dot=el('i','ride-dot');list.append(dot);r.ui={list,lis,dot};}
@@ -1391,6 +1400,7 @@ function drawRide(){
    r.missed?button('primary wide',()=>{from=null;trip=null;const d=to;directions(d);},icon('swap'),'New route from here'):null,
    r.on?button((soon?'primary':'second')+' wide',after.go,icon(after.icon),after.text):null,
    r.stray>3&&!r.missed?el('p','note tardy-note','You’re away from this line’s usual route. Check that you’re on '+l.name+'.'):null,
+   wakeButton(),trip.wake?note('Keep this screen open and the phone unlocked. It can’t wake a locked phone.'):null,
    ...watchButtons(),
    el('h2','',r.on?'Your stops':'Stops on this ride'),list,
    el('div','then',el('strong','',(trip.legs[r.n+1]?'Then '+trip.legs[r.n+1].name+'. ':'')+'You’ll reach '+to.label+' about '+clock((r.on?r.eta:l.arrive)+r.rest)),
