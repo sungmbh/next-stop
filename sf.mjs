@@ -71,6 +71,25 @@ export async function nearbyLines(xy){
 }
 // A saved line always has a next time, however far off: look a day and a half ahead in the timetable.
 export async function nextRuns(xy){return linesWithin(xy,0,129600);}
+// Every Muni line, and every BART line at its San Francisco stations, from the stop nearest to you, however far.
+// Each comes with its next times; a line that isn't running today is looked up to a week ahead.
+const inSF=s=>s[1]>37.707&&s[1]<37.84&&s[2]>-122.53&&s[2]<-122.35;
+export async function everyLine(xy){
+ const all=await indexes(),now=Math.floor(Date.now()/1000),rt=await predictions(),out=[];
+ for(const {provider,index} of all){if(provider==='CT')continue;
+  const groups=new Map(),wanted=new Map();
+  index.patterns.forEach(([route,dir,to,stops],pi)=>{let best=null;for(let i=0;i<stops.length-1;i++){if(!stops[i][1])continue;const s=index.stops[stops[i][0]];if(!s||provider==='BA'&&!inSF(s))continue;const d=meters(xy,s.slice(1,3));if(!best||d<best.d)best={d,i,s,pi,dir,to,route,id:stops[i][0]};}
+   if(!best)return;const label=(index.routes[route]||[route])[0].replace(/-[NSEW]$/,''),key=label+'|'+(provider==='SF'?dir:to);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(best);wanted.set(pi,best.i);});
+  const times=new Map();
+  for(let day=0;day<8&&wanted.size;day++){for(const [pi,found] of upcoming(index,wanted,now+day*86400,86400,day?undefined:rt?.trips[provider])){times.set(pi,found);}
+   for(const list of groups.values())if(list.some(x=>times.has(x.pi)))for(const x of list)wanted.delete(x.pi);}
+  for(const list of groups.values()){const due=list.filter(x=>times.has(x.pi)),near=Math.min(...(due.length?due:list).map(x=>x.d)),first=x=>times.has(x.pi)?Math.min(...times.get(x.pi).keys()):Infinity;
+   const x=(due.length?due:list).filter(x=>x.d<=near+250).sort((a,b)=>first(a)-first(b)||a.d-b.d)[0],merged=new Map();
+   for(const o of list)if(o.id===x.id)for(const [t,live] of times.get(o.pi)||[])merged.set(t,live);
+   const sorted=[...merged.keys()].sort((a,b)=>a-b),[label,mode]=index.routes[x.route]||[x.route,3];
+   out.push({...look(provider,label,mode),...(provider==='SF'?{dir:x.dir,muni:true}:{}),listed:true,toward:x.to||'',stop:x.s[0],xy:x.s.slice(1,3),stopId:x.id,distance:Math.round(x.d),ref:{provider,pattern:x.pi,from:x.i},times:sorted.slice(0,6).map(t=>t*1000),live:!!merged.get(sorted[0])});}}
+ return out;
+}
 async function linesWithin(xy,extra,horizon=5400){
  const all=await indexes(),now=Math.floor(Date.now()/1000),rows=new Map(),rt=await predictions();
  for(const {provider,index} of all){const max=(provider==='SF'?500:1200)+extra,wanted=new Map(),info=new Map();
