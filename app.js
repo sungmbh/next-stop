@@ -1,8 +1,8 @@
-import {askWalks,timeRows,footSeconds} from './foot.mjs?v=4';
+import {askWalks,timeRows,footSeconds} from './foot.mjs?v=5';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=66';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=67';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
@@ -10,26 +10,27 @@ import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=63';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=66';
+import {createMap} from './map.mjs?v=67';
 import * as tp from './tp.mjs?v=64';
-import * as globe from './globe.mjs?v=65';
+import * as globe from './globe.mjs?v=66';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
-import * as tc from './tc.mjs?v=3';
+import * as tc from './tc.mjs?v=4';
 import {usAddresses,startsWithNumber} from './usaddr.mjs?v=2';
-import {street} from './street.mjs?v=65';
+import {street} from './street.mjs?v=66';
 import * as bikes from './bikes.mjs?v=63';
-import {mixed,worthIt} from './mix.mjs?v=65';
+import {mixed,worthIt} from './mix.mjs?v=66';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=66';
-import * as sf from './sf.mjs?v=65';
-import * as bay from './bay.mjs?v=10';
-import * as la from './la.mjs?v=9';
-import * as vegas from './vegas.mjs?v=65';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=67';
+import * as sf from './sf.mjs?v=66';
+import * as bay from './bay.mjs?v=11';
+import {feedAt} from './live.mjs?v=4';
+import * as la from './la.mjs?v=10';
+import * as vegas from './vegas.mjs?v=66';
 import * as ces from './ces.mjs?v=31';
 import * as apps from './ride-apps.mjs?v=3';
 import * as cesData from './cesdata.mjs?v=35';
-import {cesGuide,mark} from './cesguide.mjs?v=65';
+import {cesGuide,mark} from './cesguide.mjs?v=66';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -401,7 +402,11 @@ function enterLine(){
  const load=()=>(cities[c].engine||globe).onward(r).then(w=>{r.way=w;if(ok()){drawLine();mapLine();}}).catch(()=>{r.way||={stops:[]};if(ok())drawLine();});if(!r.way)load();else mapLine();
  const own=here()?.xy,far=own?meters(own,r.xy):0;if(own&&footSeconds(own,r.xy)===null)askWalks(own,[r.xy]).then(()=>{if(ok())drawLine();});
  if(!r.walk&&far>=40&&far<2500)walkPath(c,own,r.xy).then(w=>{if(!w)return;r.walk=w;if(ok()){drawLine();mapLine();}}).catch(()=>{});
- timer=setInterval(()=>{if(!idle())return;const fresh=near?.rows.find(x=>x.name===r.name&&x.toward===r.toward&&x.stop===r.stop);if(fresh){const moved=fresh.ref?.trip?fresh.ref.trip!==r.ref.trip:fresh.times[0]!==r.times[0]&&r.way?.stops[1]?.at;r.times=fresh.times;r.live=fresh.live;r.ref=fresh.ref||r.ref;if(moved)load();}if(Date.now()-(near?.at||0)>(net()||near?.online?240000:40000))loadNear();drawLine();},15000);
+ let stopsAt=Date.now();
+ const tick=()=>{if(!ok())return;const fresh=near?.rows.find(x=>x.name===r.name&&x.toward===r.toward&&x.stop===r.stop);if(fresh){const moved=fresh.ref?.trip?fresh.ref.trip!==r.ref.trip:fresh.times[0]!==r.times[0]&&r.way?.stops[1]?.at;r.times=fresh.times;r.live=fresh.live;r.ref=fresh.ref||r.ref;if(moved)load();}if(Date.now()-(near?.at||0)>(net()||near?.online?240000:40000))loadNear();drawLine();
+  // The times at the stops further along follow the live feed too.
+  if(c==='sf'&&Date.now()-stopsAt>=30000){stopsAt=Date.now();(cities[c].engine||globe).onward(r).then(w=>{w.line||=r.way?.line;w.stops.length&&(r.way=w);if(ok())drawLine();}).catch(()=>{});}};
+ timer=setInterval(()=>{if(!idle())return;if(near?.online)freshNear(tick);else tick();},15000);
 }
 function mapLine(){
  const r=line,stops=r.way?.stops||[],walk=r.walk?[{walk:true,points:r.walk.points}]:[];if(stops.length<2){if(walk.length){map.setPath(r.walk.points);if(follow==='off')map.fit(r.walk.points);}return;}
@@ -583,7 +588,9 @@ function enterPick(){
 
 // ---------- routes ----------
 const signature=t=>t.walkOnly?'walk':t.legs.map(l=>[l.name,l.toward,l.from.name,l.to.name].join('|')).join('>');
-const fresh=()=>net()||result?.wide?300000:city==='tp'?22000:42000;
+const fresh=()=>city==='sf'?55000:net()||result?.wide?300000:city==='tp'?22000:42000;
+// How often an open list of departures is asked for again. Outside the Bay and Taipei the trip service is asked less often.
+const every=c=>c==='sf'||c==='tp'?30000:60000;
 const credit=()=>el('p','note','Trips and departures from ',link('Transitous and its sources','https://transitous.org/sources/'),'. Times can change.');
 const planKey=()=>JSON.stringify([when,by(),city,from?.xy||'me',to?.xy,[...modes].sort()]);
 function enterRoutes(){
@@ -595,7 +602,7 @@ function enterRoutes(){
  const box=el('div','ends'),a=button('end',()=>editEnd('from'),el('i','dot-from'),el('span','clip',from?endName(from):hereLabel())),b=button('end',()=>editEnd('to'),el('i','dot-to'),el('span','clip',endName(to)));a.setAttribute('aria-label','From '+(from?from.label:hereLabel())+'. Change');b.setAttribute('aria-label','To '+to.label+'. Change');
  const swap=button('round',()=>{const f=from||(here()?{label:'Current location',sub:'',xy:here().xy}:null);if(!f)return;from=to.isMe?null:to;to=from===null?f:{...f,isMe:f.label==='Current location'};result=null;clearInterval(timer);enterRoutes();},icon('swap'));swap.setAttribute('aria-label','Swap start and destination');
  const bk=button('round',back,icon('back'));bk.setAttribute('aria-label','Back');box.append(a,b);$('top').replaceChildren(el('div','trip-bar',bk,box,swap));
- setSnap('tall',true);if(planned!==planKey())result=null;if(!cities[city].engine&&how==='transit')how='walk';openWay(how);timer=setInterval(()=>{if(!idle())return;if(how!=='transit'){freshBikes();return;}if(Date.now()-(result?.fetched||0)>fresh())runPlan();else drawRoutes();},10000);
+ setSnap('tall',true);if(planned!==planKey())result=null;if(!cities[city].engine&&how==='transit')how='walk';openWay(how);timer=setInterval(()=>{if(!idle())return;if(how!=='transit'){freshBikes();return;}if(Date.now()-(result?.fetched||0)>fresh()&&planState!=='loading')runPlan();else drawRoutes();},10000);
 }
 function walkTrip(a,b,now){const m=meters(a,b),w=m<32?1:Math.max(1,Math.ceil(m*1.24/74));return w>35?null:{walkOnly:true,legs:[],walkIn:w,walkOut:0,transferWalk:0,walk:w,stops:0,changes:0,arrive:now+w*60000,leaveBy:now,live:false,meters:Math.round(m*1.24)};}
 // YouBike to or from the MRT, in and around Taipei. Bike counts only cover right now, so not for later trips.
@@ -854,7 +861,14 @@ function bikeOption(){
 
 // ---------- the next departures of a line in a trip ----------
 const timesButton=(t,i)=>{const l=t.legs[i],b=button('tap-line',()=>openTimes(t,i),lineChip(l));b.setAttribute('aria-label',l.name+', next departures');return b;};
-let timesTimer=null;
+let timesTimer=null,sheetNow=null;
+// Around the Bay: says how fresh the times on screen are. Loud only when there's doubt.
+function freshness(fetched,always){
+ const at=city==='sf'?feedAt():null,now=Date.now(),old=m=>Math.max(2,Math.round((now-m)/60000));
+ if(fetched&&now-fetched>100000)return note('Couldn’t update for '+old(fetched)+' minutes. These times may be off.');
+ if(at&&now-at>150000)return note('Live times are '+old(at)+' minutes old and may be off.');
+ return at&&always?note('Live times as of '+clock(at)+'. Updates on its own.'):null;
+}
 function openTimes(t,i){
  const l=t.legs[i],prev=t.legs[i-1],m=$('menu'),x=button('round',()=>m.close(),icon('close')),box=el('div','times',skeleton()),c=city,engine=cities[c].engine,atStop=!i&&here()&&meters(here().xy,l.from.xy)<=80;x.setAttribute('aria-label','Close');
  const base=()=>Math.max((by()?t.leaveBy:when)||0,Date.now()),lead=i||l.every?0:Math.max(0,l.depart-t.leaveBy);
@@ -872,11 +886,12 @@ function openTimes(t,i){
   const more=got.others.map(o=>({...o,times:o.times.filter(x=>x.at>=go-30000).slice(0,3)})).filter(o=>o.times.length&&(o.times[0].at<go+72e5||!rows.length)).sort((a,b)=>a.times[0].at-b.times[0].at).slice(0,8);
   box.replaceChildren(...[rows.length?el('ol','time-list',...rows):note(got.source==='none'?'Live bus times aren’t coming through right now.':'No later departures found.'),
    ...(more.length?[el('h2','','Other lines for this ride'),...more.map(o=>el('span','any-row',lineChip(o),el('span','',o.times.map(x=>minutesTo(x.at)<=90?until(x.at):clock(x.at)).join(', '))))]:[]),
-   got.source==='live'?note('Live predictions. Buses that haven’t started their route yet aren’t listed.'):got.source==='timetable'?note('Times are from the timetable.'):null,got.online?credit():null].filter(Boolean));
+   got.source==='live'?note('Live predictions. Buses that haven’t started their route yet aren’t listed.'):got.source==='timetable'?note('Times are from the timetable.'):null,freshness(fetched,got.source!=='timetable'),got.online?credit():null].filter(Boolean));
  };
- const load=async()=>{if(busy)return;busy=true;try{const r=await engine.later(l,from());if(!on())return;got=r;fetched=Date.now();draw();}catch{if(on()&&!got)box.replaceChildren(note('Departures couldn’t load. Check your connection.'),button('primary',()=>{box.replaceChildren(skeleton());load();},'Try again'));}finally{busy=false;}};
- // Transitous is only asked once, when you open this.
- load();timesTimer=setInterval(()=>{if(!on()){clearInterval(timesTimer);return;}if(!got||document.hidden)return;if(!got.online&&Date.now()-fetched>25000)load();else draw();},10000);
+ const load=async()=>{if(busy)return;busy=true;try{const r=await engine.later(l,from());if(!on())return;got=r;fetched=Date.now();draw();}catch{if(!on())return;if(got)draw();else box.replaceChildren(note('Departures couldn’t load. Check your connection.'),button('primary',()=>{box.replaceChildren(skeleton());load();},'Try again'));}finally{busy=false;}};
+ // Asked again every half minute while this is open and on screen, so the times keep up with the live feed.
+ sheetNow=()=>{if(on())load();};
+ load();timesTimer=setInterval(()=>{if(!on()){clearInterval(timesTimer);return;}if(!got||document.hidden)return;if(Date.now()-fetched>=every(c))load();else draw();},10000);
 }
 
 // ---------- the following departures, from any line badge ----------
@@ -903,11 +918,12 @@ function openBadge(chip){
    out.push(el('h2','','toward '+(g.toward||'end of line')),el('small','',g.stop||''),el('ol','time-list',...items.map(t=>el('li','',el('span','row-text',el('strong','',stamp(t.at)),t.track?el('small','','Platform '+t.track):null),el('span','dep-time'+(t.live?' is-live':''),minutesTo(t.at)<=90?el('strong','',until(t.at)):null,t.live?liveTag():null)))));}
   if(!any)out.push(note(failed?'Departures couldn’t load. Check your connection.':l.every?often(l):'No later departures found.'));
   if(any&&!lists.some(g=>g.items.some(t=>t.live)))out.push(note('Times are from the timetable.'));
-  if(online)out.push(credit());box.replaceChildren(...out);
+  const fresh=any&&freshness(fetched,lists.some(g=>g.items.some(t=>t.live)));if(fresh)out.push(fresh);if(online)out.push(credit());box.replaceChildren(...out);
  };
  if(lists.some(g=>g.items.length))draw();load();
- // Transitous is only asked once, when you open this.
- timesTimer=setInterval(()=>{if(!on()){clearInterval(timesTimer);return;}if(document.hidden||!fetched)return;if(!online&&Date.now()-fetched>30000)load();else draw();},10000);
+ // Asked again every half minute while this is open and on screen, so the times keep up with the live feed.
+ sheetNow=()=>{if(on())load();};
+ timesTimer=setInterval(()=>{if(!on()){clearInterval(timesTimer);return;}if(document.hidden)return;if(Date.now()-fetched>=every(c))load();else draw();},10000);
 }
 
 // ---------- one trip, step by step ----------
@@ -922,7 +938,7 @@ function moveTrip(){
  const h=here();if(!h||!trip||trip.bike)return;for(let i=0;i<trip.legs.length;i++)if(!trip.legs[i].every&&boarded(i)){openBoard(i,true);return;}
  trip.seen||=h.xy;if(meters(h.xy,trip.seen)>25&&!panning()&&follow==='off')map.moveTo(h.xy,Math.max(map.scale(),.7));
 }
-function enterTrip(){if(result&&trip&&to)map.setFocus([]);map.setPin(to.xy);map.setPath(null);drawTrip();setSnap('half',true);preview(trip);loadLater();timer=setInterval(()=>{if(!idle())return;if(trip.bike){freshRacks();drawTrip();}else if(!trip.rode&&Date.now()-(result?.fetched||0)>fresh())runPlan();else drawTrip();},10000);}
+function enterTrip(){if(result&&trip&&to)map.setFocus([]);map.setPin(to.xy);map.setPath(null);drawTrip();setSnap('half',true);preview(trip);loadLater();timer=setInterval(()=>{if(!idle())return;if(trip.bike){freshRacks();drawTrip();}else if(!trip.rode&&Date.now()-(result?.fetched||0)>fresh()&&planState!=='loading')runPlan();else drawTrip();},10000);}
 const racksOf=t=>t.legs.filter(l=>l.kind==='bike').flatMap(l=>[l.from.id,l.to.id]);
 const freshRacks=()=>{const ids=racksOf(trip);if(bikes.isOld(ids))bikes.refresh(ids).then(()=>{if(screen==='trip'&&trip?.bike)drawTrip();}).catch(()=>{});};
 const rackTag=(id,need)=>{const x=bikes.current(id),n=need==='docks'?x?.docks:x?.bikes;return x?el('span','rack'+(n<3?' low':''),rack(id,need)):null;};
@@ -1069,7 +1085,7 @@ function enterGuide(){
  keepAwake(g);
  if(g.kind!=='place'&&!net())signAt(city,g.on?.from.xy||g.end,g.kind==='rail').then(t=>{if(guide===g&&t){g.sign=t;drawGuide();}});
  setSnap('half',true);drawGuide();fitGuide();if(!g.way)findWay();else moveGuide();
- timer=setInterval(()=>{if(!idle())return;if(trip&&!trip.bike&&!trip.rode&&g.n>=0&&Date.now()-(result?.fetched||0)>fresh())runPlan();else{if(g.follow&&here()&&!panning()&&follow==='off')map.moveTo(here().xy,zoomFor(g));if(g.station&&bikes.isOld([g.station]))bikes.refresh([g.station]).catch(()=>{});drawGuide();}},10000);
+ timer=setInterval(()=>{if(!idle())return;if(trip&&!trip.bike&&!trip.rode&&g.n>=0&&Date.now()-(result?.fetched||0)>fresh()&&planState!=='loading')runPlan();else{if(g.follow&&here()&&!panning()&&follow==='off')map.moveTo(here().xy,zoomFor(g));if(g.station&&bikes.isOld([g.station]))bikes.refresh([g.station]).catch(()=>{});drawGuide();}},10000);
 }
 const fitGuide=()=>{if(follow==='off')map.fit(guide.way?.points||[guide.start,guide.end],1.6);};
 async function findWay(a){
@@ -1208,7 +1224,7 @@ $('locate').onclick=()=>{
  const last=here();if(last){guide?map.moveTo(last.xy,zoomFor(guide)):map.near(last.xy);}toast(last?'Your last known position. Waiting for better GPS to follow you…':'Finding your location…');locate();
  if(follow==='waiting')followTimer=setTimeout(()=>{pauseFollow();toast(here()?'GPS is weak here, so the map isn’t following you.':geoMessage());},15000);
 };
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){hiddenAt=Date.now();keepTrip();pauseFollow();stopWatch();return;}pannedAt=0;store.drop('trip');const reset=reopen();if(store.get('geo'))locate();checkVersion();loadCalendar();if(screen==='home'&&!reset)loadNear();if(screen==='routes'||screen==='trip'&&!trip.rode&&!trip.bike)runPlan();});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){hiddenAt=Date.now();keepTrip();pauseFollow();stopWatch();return;}pannedAt=0;store.drop('trip');const reset=reopen();if(store.get('geo'))locate();checkVersion();loadCalendar();if($('menu').open)sheetNow?.();if(screen==='home'&&!reset||screen==='near')loadNear();if(screen==='routes'||screen==='trip'&&!trip.rode&&!trip.bike)runPlan();});
 // A phone can keep an app open for days, so check for a new version whenever it's opened and load it from the home screen.
 let newer=false,checked=0;
 async function checkVersion(){if(Date.now()-checked<60000)return;checked=Date.now();try{const mine=new URL(import.meta.url).searchParams.get('v'),v=(await (await fetch('/',{cache:'no-store'})).text()).match(/app\.js\?v=(\d+)/)?.[1];if(!v||!mine||+v<=+mine||sessionStorage.getItem('nextstop.updated')===v)return;newer=v;useNewer();}catch{}}
