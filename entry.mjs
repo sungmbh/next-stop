@@ -23,7 +23,7 @@ export async function places(city,raw,addressSearch){
  const han=city==='tp'?hanCorner(raw):null,q=han||raw.toLowerCase().replace(/\bintersection( of)?\b|\bcross streets?\b|^\s*(the )?corner of\b/g,'').split(/\s+and\s+|\s*&\s*|\s*\/\s*|\s+at\s+|\s+x\s+|\s*@\s*/).map(norm).filter(Boolean);
  // Both streets named in full, with or without "St" or "Ave": that corner is the answer.
  const bare=v=>v.replace(/ (street|road|avenue|boulevard|drive)$/,''),side=(k,v)=>bare(k)===bare(v)?0:match(k,v);
- const corners=q=>{for(const {row:[lat,lon,names],keys} of data.junctions){for(let i=0;i<keys.length;i++)for(let j=i+1;j<keys.length;j++){const s=Math.min(side(keys[i],q[0])+side(keys[j],q[1]),side(keys[j],q[0])+side(keys[i],q[1]));if(Number.isFinite(s))found.push({label:names[i]+' & '+names[j],lat,lon,score:han?Math.min(s,0)-.3:s-.3,kind:'intersection'});}}};
+ const corners=q=>{for(const {row:[lat,lon,names],keys} of data.junctions){for(let i=0;i<keys.length;i++)for(let j=i+1;j<keys.length;j++){const s=Math.min(side(keys[i],q[0])+side(keys[j],q[1]),side(keys[j],q[0])+side(keys[i],q[1]));if(Number.isFinite(s))found.push({label:names[i]+' & '+names[j],lat,lon,score:han?s*.05-.3:s-.3,kind:'intersection'});}}};
  if(q.length===2&&q.every(v=>v.length>=2)){const before=found.length;corners(q);
   // "4th and King Caltrain": the stop's name after the corner shouldn't hide the corner.
   const tail=/ (caltrain|bart|muni|mrt|station|bus stop)$/;if(found.length===before&&tail.test(q[1]))corners([q[0],q[1].replace(tail,'')]);}
