@@ -799,10 +799,13 @@ const usRegion=(c,near)=>{const state={sf:'CA',la:'CA',lv:'NV'}[c];return state?
 function pinKey(p){return nameKey(p.label)+'|'+(p.orig||p.xy).map(v=>v.toFixed(3)).join(',');}
 function ownPin(p){const f=(store.get('pinfix')||{})[pinKey(p)];return f?{...p,orig:p.orig||p.xy,xy:f,sub:[String(p.sub||'').replace(/(^| · )your pin$/,''),'your pin'].filter(Boolean).join(' · ')}:p;}
 // Recent places and Home or Office follow a moved pin too.
+// Only the place that was moved changes: it has to carry the same name and sit where it sat before. Being close
+// is never enough, since the house next door may be saved too.
+const placeName=x=>nameKey(String((['Home','Office','Hotel'].includes(x.label)?x.sub:x.label)||'').replace(/(^| · )your pin$/,'').split(' · ')[0]);
 function moveKept(p,fixed){
- const old=p.orig||p.xy,same=r=>meters(r.xy,old)<30||meters(r.xy,p.xy)<30||r.label===p.label&&meters(r.xy,old)<150;
- store.put('recent.'+city,(store.get('recent.'+city)||[]).map(r=>r?.xy&&same(r)?{...r,xy:fixed.xy,orig:r.orig||r.xy,sub:fixed.label===r.label?fixed.sub:r.sub}:r));
- for(const k of slots()){const s=saved(k);if(s&&same({...s,label:s.sub}))savePlace(k,{label:s.sub,xy:fixed.xy});}
+ const old=p.orig||p.xy,name=placeName(p),same=(r,n)=>{if(!name||n!==name)return false;const near=name===nameKey('Dropped pin')?1:30;return meters(r.orig||r.xy,old)<near||meters(r.xy,p.xy)<near;};
+ store.put('recent.'+city,(store.get('recent.'+city)||[]).map(r=>r?.xy&&same(r,placeName(r))?{...r,xy:fixed.xy,orig:r.orig||r.xy,sub:fixed.label===r.label?fixed.sub:r.sub}:r));
+ for(const k of slots()){const s=saved(k);if(s&&same(s,placeName({label:s.sub})))savePlace(k,{label:s.sub,xy:fixed.xy});}
 }
 const addressLike=q=>/(^|[\s,])no\.\s*\d+|^\s*no\s+\d+/i.test(q)||/\b(road|rd|street|st|avenue|ave|boulevard|blvd)\b\.?(,?\s*(section|sec\.?)\s*\d+)?,?\s+(no\.?\s*)?\d+\s*(,|$)/i.test(q)||/^\s*\d+[a-z]?\s+.*\b(st|street|ave?|avenue|blvd|boulevard|rd|road|dr|drive|way|ln|lane|ct|court|pl|place|ter|terrace|cir|hwy|highway|broadway)\b/i.test(q)||/\d\s*號/.test(q.normalize('NFKC'));
 // A house number comes from the city's own address file where there is one. Anything else says how sure it is.
