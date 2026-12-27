@@ -1,6 +1,6 @@
 // Restaurants, cafés, shops and other named venues, searched on the device.
 import {places,crossStreet} from './entry.mjs?v=116';
-import {trad} from './waypoints.mjs?v=63';
+import {trad,otherSpelling} from './waypoints.mjs?v=119';
 import {loadMarks,matchMarks,judge} from './marks.mjs?v=114';
 const cache=new Map();
 const fold=s=>trad(s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/臺/g,'台')).replace(/['’.]/g,'');
@@ -70,6 +70,7 @@ export async function findPlaces(city,raw,near,addressSearch){
  for(const m of famous)out.push({label:hanName(m)||m.label,english:hanName(m)?m.label:undefined,xy:m.xy,kind:'pin',type:m.type,mark:true,address:'',match:m.score>1?2.5:m.score,known:true,weak:m.score>0&&m.fame<15&&apart(m.xy,near)>=3000,cost:(m.score>1?.6:m.score?.2:-.7)-Math.min(.3,m.fame/400)+Math.min(12,apart(m.xy,near)/1000)*.004});
  out.push(...byAddress(all||[],raw,near));const kinds=words[q]||[];
  for(const p of all||[])out.push(...searchPart(p,q,parts,kinds,near,cost,false));
+ const other=otherSpelling(q);if(other!==q)for(const p of all||[])out.push(...searchPart(p,other,other.split(' '),[],near,cost,false));
  if(!/^\d/.test(q)&&!out.some(p=>p.match<=2))for(const p of all||[])out.push(...searchPart(p,q,parts,kinds,near,cost,true));
  // "cheese board berkeley": the last word is often an area, so try once more without it.
  if(!out.length&&parts.length>1&&!/^\d/.test(q))return (await findPlaces(city,parts.slice(0,-1).join(' '),near,addressSearch)).map(p=>({...p,match:Math.max(p.match,2)}));
