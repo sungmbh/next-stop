@@ -2,7 +2,7 @@ import {askWalks,timeRows,footSeconds} from './foot.mjs?v=72';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=76';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=78';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
@@ -10,7 +10,7 @@ import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=72';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=76';
+import {createMap} from './map.mjs?v=78';
 import * as tp from './tp.mjs?v=64';
 import * as globe from './globe.mjs?v=72';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -21,7 +21,7 @@ import * as bikes from './bikes.mjs?v=72';
 import {mixed,worthIt} from './mix.mjs?v=72';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=76';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=78';
 import * as sf from './sf.mjs?v=66';
 import * as bay from './bay.mjs?v=72';
 import {feedAt,feedStop} from './live.mjs?v=4';
@@ -338,7 +338,7 @@ function drawHome(){
   }else if(nearError)list.append(note('Departures couldn’t load.'),button('text',loadNear,'Try again'));else list.append(skeleton());
  }
  const guide=city==='lv'&&ces.on(Date.now())?button('event tap ces',openCes,icon('ces'),el('span','row-text',el('strong','','CES® 2027 guide'),el('small','','Companies, events, shuttles')),el('span','event-go','Open')):null;
- fill(...[verdictCard(),alertsBlock(),resumeCard(),myStopsBlock(),eventCard(),cesNext(),guide].filter(Boolean),quick,list);
+ fill(...[verdictCard(),rainLine(),alertsBlock(),resumeCard(),myStopsBlock(),eventCard(),cesNext(),guide].filter(Boolean),quick,list);
 }
 // ---------- leave now? ----------
 // The first thing you see: should you set off? Green: there's time. Amber: go now. Red: this one is slipping away.
@@ -358,9 +358,10 @@ async function planVerdict(dest){
 }
 const verdict=(tone,big,line,small,go)=>button('verdict '+tone,go,el('strong','',big),el('span','',line),el('small','',small));
 function tripVerdict(dest){
- const go=()=>directions(dest),job=ask?.key===city+dest.xy.join()?ask:null,now=Date.now();
+ rainPick=null;const go=()=>directions(dest),job=ask?.key===city+dest.xy.join()?ask:null,now=Date.now();
  if(!job?.trips)return job?.failed?null:verdict('wait','Checking your way…','To '+dest.name,'Times for the next few minutes',go);
- const arrive=t=>t.walkOnly?now+t.walk*60000:t.arrive,list=job.trips.filter(t=>t.walkOnly||t.leaveBy>now-60000).sort((a,b)=>arrive(a)-arrive(b)),t=list[0];
+ const arrive=t=>t.walkOnly?now+t.walk*60000:t.arrive,list=job.trips.filter(t=>t.walkOnly||t.leaveBy>now-60000).sort((a,b)=>arrive(a)-arrive(b)),dry=list[0],t=wet()?[...list].sort((a,b)=>wetCost(a,arrive)-wetCost(b,arrive))[0]:dry;
+ if(t&&t.walk<dry.walk)rainPick={walk:Math.round(t.walk),instead:Math.round(dry.walk)};
  if(!t)return verdict('stop','Nothing to catch right now','To '+dest.name,'Tap to see other ways',go);
  if(t.walkOnly)return verdict('go','Walk there now',t.walk+' min walk to '+dest.name,'There about '+clock(arrive(t)),go);
  // The planner's walk is a straight-line guess; where the street walk is known and longer, use that.
@@ -381,6 +382,28 @@ function nearVerdict(){
 function verdictCard(){
  if(!cities[city].engine||!here())return null;
  const dest=goingTo();if(!dest)return nearVerdict();planVerdict(dest);return tripVerdict(dest);
+}
+// ---------- rain ----------
+// When it's raining or about to, say so and lean towards the way with less walking.
+let sky=null;
+function loadRain(){
+ const at=here()?.xy;if(!at)return;const spot=at.map(v=>v.toFixed(2)).join();
+ if(sky?.spot===spot&&Date.now()-sky.at<600000)return;
+ const job=sky={spot,at:Date.now(),got:sky?.spot===spot?sky.got:null};
+ fetch('/api/rain',{method:'POST',body:spot,signal:AbortSignal.timeout(10000)}).then(r=>r.ok?r.json():null).then(d=>{if(sky!==job||!Array.isArray(d?.t))return;job.got=d;if(!wet())return;if(screen==='home'&&idle())drawHome();else if(screen==='routes'&&how==='transit')drawRoutes();}).catch(()=>{});
+}
+// null: dry. {from:0}: raining now. Otherwise when it starts, within the hour. Each figure covers the 15 minutes up to its time.
+function wet(now=Date.now()){
+ const d=sky?.got,at=here()?.xy;if(!d||!at||sky.spot!==at.map(v=>v.toFixed(2)).join())return null;
+ for(let i=0;i<d.t.length;i++){const end=d.t[i]*1000,from=end-900000;if(end<=now||from>now+3600000)continue;if(d.mm[i]>=0.1&&(from<=now||d.p[i]>=50))return {from:from<=now?0:from};}
+ return null;
+}
+// In the rain, a minute on foot costs as much as two more minutes of travel.
+const wetCost=(t,arrive)=>arrive(t)+2*t.walk*60000;
+let rainPick=null;
+function rainLine(){
+ loadRain();const w=wet();if(!w)return null;
+ return el('div','rain-note',el('strong','',w.from?'Rain from about '+clock(w.from):'Raining now'),el('span','',rainPick&&goingTo()?'Less walking: '+rainPick.walk+' min instead of '+rainPick.instead:'Take an umbrella'));
 }
 // ---------- service alerts ----------
 // Muni and Caltrain notices for the lines you use: your stops' lines, what's right around you, and Caltrain.
@@ -807,7 +830,8 @@ function drawRoutes(){
  chips.append(el('span','gap'));if(to.event)out.push(el('div','event',icon('calendar'),el('span','clip',(to.event.title||'Calendar event')+(to.event.at?' at '+clock(to.event.at):''))));for(const [k,name] of [['bus','Bus'],['metro',cities[city].rail]]){const b=button('chip',()=>{if(modes.has(k)&&modes.size===1){toast('Keep at least one kind of transit on');return;}modes.has(k)?modes.delete(k):modes.add(k);result=null;drawRoutes();runPlan();},icon(k==='bus'?'bus':'rail'),name);b.setAttribute('aria-pressed',String(modes.has(k)));chips.append(b);}
  if(city==='tp'&&bikeCity()){const b=button('chip',()=>{store.put('bikes',!bikesOn());result=null;drawRoutes();runPlan();},icon('bike'),'YouBike');b.setAttribute('aria-pressed',String(bikesOn()));chips.append(b);}
  if(city==='lv'&&ces.showDay(when||Date.now())>=5){const b=button('chip',()=>{store.put('shuttles',!shuttlesOn());vegas.useShuttles(shuttlesOn());result=null;drawRoutes();runPlan();},icon('bus'),'CES shuttles');b.setAttribute('aria-pressed',String(shuttlesOn()));chips.append(b);}
- out.push(chips);const list=ranked();
+ out.push(chips);const list=ranked();loadRain();
+ if(wet()&&pref!=='walk'&&list.length)out.push(button('rain-note act',()=>{pref='walk';const got=result;if(fromService(got)&&!got.walked)shortFor(got).then(()=>showShort(got));drawRoutes();preview(ranked()[0]);},el('strong','',wet().from?'Rain from about '+clock(wet().from):'Raining now'),el('span','','Show less walking')));
  if(planState==='nowhere')out.push(el('div','ask',el('p','',geoMessage()),button('primary',()=>editEnd('from'),'Choose a starting point')));
  else if(planState==='error')out.push(el('div','ask',el('p','','Routes couldn’t load. Check your connection.'),button('primary',()=>{runPlan();drawRoutes();},'Try again')));
  else if(!result)out.push(el('p','note',from||here()?'Finding routes…':'Finding your location…'),skeleton());
@@ -1498,7 +1522,7 @@ function openMenu(){
  const train=city==='sf'?[link('Caltrain','https://www.caltrain.com/')]:[link('Taiwan Railway (TRA)','https://www.railway.gov.tw/tra-tip-web/tip?lang=EN_US'),link('High Speed Rail','https://en.thsrc.com.tw/')];
  const src=city==='tc'?[link('TDX transport data','https://tdx.transportdata.tw/'),link('Taichung City open data','https://opendata.taichung.gov.tw/')]:city==='sf'?[link('511.org','https://www.511.org/'),link('Caltrain','https://www.caltrain.com/'),link('Transitous and its sources','https://transitous.org/sources/'),link('DataSF addresses','https://data.sf.gov/Geographic-Locations-and-Boundaries/San-Francisco-Addresses-Enterprise-Addressing-Syst/3mea-di5p'),link('DataSF streets','https://data.sf.gov/Geographic-Locations-and-Boundaries/Streets-Active-and-Retired/3psu-pn9h')]:city==='lv'?[link('CES transportation',ces.TRANSPORT),link('Las Vegas Monorail','https://www.lvmonorail.com/')]:net()?[]:city==='tp'?[link('Taipei open data','https://data.taipei/'),link('Taipei city buses','https://data.taipei/dataset/detail?id=62bc76da-6e6b-46ee-8976-c1945092d504'),link('Taipei district boundaries','https://uptilev.gov.taipei/arcgis/rest/services/UrbanPlan2/UrbanPlan2/MapServer/3')]:[link('Taichung buses','https://citybus.taichung.gov.tw/cms/en/')];
  const tongues=el('div','tongues');for(const [k,name] of Object.entries(languages)){const b=asIs(button('chip',()=>{if(k!==lang)setLanguage(k);},name));b.lang=k;b.setAttribute('aria-pressed',String(k===lang));tongues.append(b);}
- m.replaceChildren(...[el('div','bar',el('div','bar-text',el('strong','','City')),x),list,el('h2','','Language'),tongues,...(lang==='en'?[]:[note('Company, booth, event, dish and most street names stay in their original language.')]),ces.on(Date.now())?button('second wide',openCes,icon('ces'),'CES® 2027 guide'):null,...(net()?[]:[el('h2','','Trains this app doesn’t plan'),el('div','links',...train)]),el('h2','','Data sources'),el('div','links',...src,link('Transitous (worldwide trips)','https://transitous.org/sources/'),link('High-speed rail times: MOTC TDX','https://tdx.transportdata.tw/'),link('City names: GeoNames (CC BY 4.0)','https://www.geonames.org/'),link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'),link('OpenMapTiles','https://www.openmaptiles.org/'),link('OpenFreeMap','https://openfreemap.org/'),link('Overture Maps places','https://overturemaps.org/'),link('ODbL license','https://opendatacommons.org/licenses/odbl/1-0/')),el('h2','','About'),el('div','links',link('Source code and contact','https://github.com/sungmbh/next-stop'),link('Support Transitous','https://transitous.org/donate/')),note('Your saved places and recent places stay on this phone. For trips in the Bay Area, Las Vegas, Los Angeles and worldwide, your start and destination are sent to Transitous, and so are address searches in Las Vegas, Los Angeles and worldwide. In Taipei, that only happens for driving, cycling, long walks and when the built-in timetables have no route. The list of lines near you and a stop’s departures use it too, except in Taipei. Driving times send your start and destination to TomTom.'),note('For places outside the five cities, the app downloads the lists for the area you’re in or search in from its own site.'),note('App version '+(new URL(import.meta.url).searchParams.get('v')||'')+'.')].filter(Boolean));
+ m.replaceChildren(...[el('div','bar',el('div','bar-text',el('strong','','City')),x),list,el('h2','','Language'),tongues,...(lang==='en'?[]:[note('Company, booth, event, dish and most street names stay in their original language.')]),ces.on(Date.now())?button('second wide',openCes,icon('ces'),'CES® 2027 guide'):null,...(net()?[]:[el('h2','','Trains this app doesn’t plan'),el('div','links',...train)]),el('h2','','Data sources'),el('div','links',...src,link('Weather data by Open-Meteo.com','https://open-meteo.com/'),link('Transitous (worldwide trips)','https://transitous.org/sources/'),link('High-speed rail times: MOTC TDX','https://tdx.transportdata.tw/'),link('City names: GeoNames (CC BY 4.0)','https://www.geonames.org/'),link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'),link('OpenMapTiles','https://www.openmaptiles.org/'),link('OpenFreeMap','https://openfreemap.org/'),link('Overture Maps places','https://overturemaps.org/'),link('ODbL license','https://opendatacommons.org/licenses/odbl/1-0/')),el('h2','','About'),el('div','links',link('Source code and contact','https://github.com/sungmbh/next-stop'),link('Support Transitous','https://transitous.org/donate/')),note('Your saved places and recent places stay on this phone. For trips in the Bay Area, Las Vegas, Los Angeles and worldwide, your start and destination are sent to Transitous, and so are address searches in Las Vegas, Los Angeles and worldwide. In Taipei, that only happens for driving, cycling, long walks and when the built-in timetables have no route. The list of lines near you and a stop’s departures use it too, except in Taipei. Driving times send your start and destination to TomTom.'),note('For places outside the five cities, the app downloads the lists for the area you’re in or search in from its own site.'),note('App version '+(new URL(import.meta.url).searchParams.get('v')||'')+'.')].filter(Boolean));
  m.onclick=e=>{if(e.target===m)shut();};if(!m.open)m.showModal();
 }
 function setCity(c){

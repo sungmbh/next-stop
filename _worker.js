@@ -67,6 +67,19 @@ async function alerts(env,ctx){
  const res=new Response(notices.body,{headers:{'content-type':'application/json','cache-control':'public, max-age=300'}});
  if(cache)ctx.waitUntil(cache.put(key,res.clone()));return res;
 }
+// Rain for the next three hours from Open-Meteo (free for non-commercial use, no key). Only a position rounded to about
+// a kilometre is passed on, sent here in the request body, and one answer per square is shared for ten minutes.
+async function rain(request,ctx){
+ const no=status=>new Response('',{status,headers:{'cache-control':'no-store'}}),site=request.headers.get('sec-fetch-site');
+ if(request.method!=='POST'||site&&site!=='same-origin')return no(403);
+ const p=(await request.text()).split(',').map(Number);
+ if(p.length!==2||!p.every(Number.isFinite)||Math.abs(p[0])>90||Math.abs(p[1])>180)return no(400);
+ const [lat,lon]=p.map(v=>v.toFixed(2)),key=new Request('https://next-stop.internal/rain/'+lat+','+lon),cache=globalThis.caches?.default,held=cache&&await cache.match(key);if(held)return held;
+ const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&minutely_15=precipitation,precipitation_probability&forecast_minutely_15=12&timeformat=unixtime',{signal:AbortSignal.timeout(8000)});
+ if(!r.ok)return no(502);const m=(await r.json()).minutely_15;if(!m?.time)return no(502);
+ const res=new Response(JSON.stringify({t:m.time,mm:m.precipitation,p:m.precipitation_probability}),{headers:{'content-type':'application/json','cache-control':'public, max-age=600'}});
+ if(cache)ctx.waitUntil(cache.put(key,res.clone()));return res;
+}
 // Relay for US street addresses: the US Census Bureau's geocoder can't be asked from a web page. Only the typed address
 // is passed on, in the request body so it isn't part of any web address here, and nothing is kept.
 async function addresses(request){
@@ -113,6 +126,7 @@ export default {async fetch(request,env,ctx){
  if(path==='/api/geo')try{return await addresses(request);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}
  if(path==='/api/tc'){if(!env.TDX_ID||!env.TDX_SECRET)return new Response('',{status:503});try{return await taichungLive(env,ctx);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}}
  if(path==='/api/drive')try{return await drive(request,env);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}
+ if(path==='/api/rain')try{return await rain(request,ctx);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}
  if(path==='/api/alerts'){if(!env.KEY_511)return new Response('',{status:503});try{return await alerts(env,ctx);}catch{return new Response('',{status:502,headers:{'cache-control':'no-store'}});}}
  if(path!=='/api/rt')return env.ASSETS.fetch(request);
  if(!env.KEY_511)return new Response('',{status:503});
