@@ -1527,4 +1527,10 @@ export default {"Taipei":"台北",
 "Time includes live traffic from TomTom, for its fastest route right now.":"時間已包含 TomTom 的即時路況，依其目前最快路線計算。",
 "The line and turns shown here may differ.":"這裡顯示的路線和轉彎指引可能有所不同。",
 "Driving times send your start and destination to TomTom.":"計算開車時間時，起點和目的地會傳送給 TomTom。",
-"Live traffic from TomTom":"TomTom 即時路況"};
+"Live traffic from TomTom":"TomTom 即時路況",
+"Hurry to make it":"快走還趕得上",
+"You’re on your way":"你已在路上",
+"Arrive about {0} at {1}":"約 {0} 抵達 {1}",
+"Turn off alerts in other apps":"關閉其他應用程式中的提醒",
+"Walk fast to make it":"快走還趕得上",
+"The app restarted. Turn the wake-up on again.":"應用程式已重新啟動，請重新開啟喚醒提醒。"};

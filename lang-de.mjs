@@ -1527,4 +1527,10 @@ export default {"Taipei":"Taipeh",
 "Time includes live traffic from TomTom, for its fastest route right now.":"Die Zeit enthält den aktuellen Verkehr von TomTom, für dessen derzeit schnellste Route.",
 "The line and turns shown here may differ.":"Die hier gezeigte Linie und die Abbiegehinweise können abweichen.",
 "Driving times send your start and destination to TomTom.":"Für Fahrzeiten mit dem Auto werden Start und Ziel an TomTom gesendet.",
-"Live traffic from TomTom":"Aktueller Verkehr von TomTom"};
+"Live traffic from TomTom":"Aktueller Verkehr von TomTom",
+"Hurry to make it":"Jetzt beeilen",
+"You’re on your way":"Du bist unterwegs",
+"Arrive about {0} at {1}":"Ankunft etwa {0} bei {1}",
+"Turn off alerts in other apps":"Warnungen in anderen Apps ausschalten",
+"Walk fast to make it":"Schnell gehen, dann klappt es",
+"The app restarted. Turn the wake-up on again.":"Die App wurde neu gestartet. Schalte den Wecker wieder ein."};
