@@ -21,9 +21,11 @@ const english={臺北:'Taipei',松山:'Songshan',南港:'Nangang',板橋:'Banqia
 const label=n=>english[n]?english[n]+' '+n:n||'';
 const kindOf=m=>m==='BUS'||m==='COACH'?'bus':'rail',far=new Set(['HIGHSPEED_RAIL','LONG_DISTANCE','NIGHT_RAIL','REGIONAL_RAIL','REGIONAL_FAST_RAIL','COACH','FERRY']);
 const plain={HIGHSPEED_RAIL:'High-speed train',LONG_DISTANCE:'Train',NIGHT_RAIL:'Night train',REGIONAL_RAIL:'Train',REGIONAL_FAST_RAIL:'Train',SUBURBAN:'Train',SUBWAY:'Subway',TRAM:'Tram',FERRY:'Ferry',BUS:'Bus',COACH:'Coach',FUNICULAR:'Funicular',AERIAL_LIFT:'Cable car'};
+// Boat route codes like "OA" or "SSSF" mean nothing to a rider, so the operator is named instead.
+const boats={'San Francisco Bay Ferry':'Bay Ferry','Golden Gate Ferry':'Golden Gate Ferry','Treasure Island Ferry':'Treasure Isl. Ferry','Angel Island Tiburon Ferry':'Angel Isl. Ferry','Catalina Express':'Catalina Express'};
 function look(l){
  const kind=kindOf(l.mode),short=l.displayName||l.routeShortName||plain[l.mode]||'Transit',name=l.agencyId==='TRA'?'TRA train':(l.agencyName==='Bay Area Rapid Transit'?'BART '+short.replace(/-[NSEW]$/,''):l.agencyName==='Caltrain'?'Caltrain '+short.replace(/ (Weekday|Weekend)$/,''):short).slice(0,24),hex=/^[0-9a-f]{6}$/i.test(l.routeColor||'')&&!/^f{6}$/i.test(l.routeColor)?'#'+l.routeColor:kind==='bus'?'#22443a':'#1d4f91';
- const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));return {kind,name,color:hex,dark:r*.299+g*.587+b*.114>165};
+ const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));return {kind,name:l.mode==='FERRY'?boats[l.agencyName]||'Ferry':name,color:hex,dark:r*.299+g*.587+b*.114>165,...(l.mode==='FERRY'?{ferry:true}:{})};
 }
 // The trip service sometimes squashes the stops ahead of an early vehicle onto one time, which makes rides
 // look instant and connections look possible when they aren't. Such a ride can't be trusted at all: the
@@ -212,7 +214,7 @@ export async function returns(xy,rows){
 // The lines that stop at one spot. The list runs into the coming days, so it isn't empty at night or on a Sunday.
 export async function linesAt(xy,rail){
  const d=await ask('v6/stoptimes',{center:point(xy),radius:rail?220:50,n:200,exactRadius:true});
- return nearRows(xy,d.stopTimes||[]).flatMap(r=>[r,...(r.alts||[]).map(a=>({...r,...a}))]).filter(r=>(r.kind==='rail')===rail).map(({name,color,dark,kind,toward,stop,xy,stopId})=>({name,color,dark,kind,toward,stop,xy,stopId}));
+ return nearRows(xy,d.stopTimes||[]).flatMap(r=>[r,...(r.alts||[]).map(a=>({...r,...a}))]).filter(r=>(r.kind==='rail')===rail).map(({name,color,dark,kind,ferry,toward,stop,xy,stopId})=>({name,color,dark,kind,ferry,toward,stop,xy,stopId}));
 }
 export async function nearbyLines(xy,ask_){
  const d=await ask('v6/stoptimes',{center:point(xy),radius:500,n:60,...ask_}),rows=nearRows(xy,d.stopTimes).sort(nearOrder);
