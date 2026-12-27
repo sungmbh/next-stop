@@ -3,7 +3,9 @@
 import * as globe from './globe.mjs?v=86';
 import * as local from './local.mjs?v=8';
 import {latest} from './arrive.mjs?v=1';
-export const findStops=globe.findStops,mapData=globe.mapData,board=globe.board;
+import {withFerries} from './ferries.mjs?v=1';
+export const mapData=()=>withFerries(globe.mapData());
+export const findStops=globe.findStops,board=globe.board;
 export async function nearbyLines(xy){
  const [far,near]=await Promise.all([globe.nearbyLines(xy).catch(e=>e),local.nearbyLines(xy).catch(()=>({rows:[],operators:[]}))]);
  if(far instanceof Error&&!near.rows.length)throw far;
