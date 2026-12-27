@@ -4,10 +4,16 @@ const simple='园圆机场国际湾车厦东华楼馆医学体图书观乐动门
 const pairs=new Map([...simple].map((c,i)=>[c,[...full][i]]).filter(([a,b])=>a!==b)),anySimple=new RegExp('['+[...pairs.keys()].join('')+']','g');
 export const trad=s=>s.replace(anySimple,c=>pairs.get(c));
 export const key=s=>trad(String(s??'').normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/[.'’]/g,'').replace(/臺/g,'台')).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+// Short and long ways to write the same word. "Salt and Straw" is also "Salt & Straw", which reads as "salt straw".
+const longShort={mr:'mister',mister:'mr',mt:'mount',mount:'mt',ft:'fort',fort:'ft'};
+export const otherSpelling=s=>s.replace(/(?<=\S) and (?=\S)/g,' ').split(' ').map(w=>longShort[w]||w).join(' ');
 const words=s=>s.split(' ').filter(Boolean);
 // Compare complete name tokens first. Distance never turns a partial name into an exact match.
 export function nameMatch(label,query){
- const a=key(label),q=key(query);if(!q||!a)return Infinity;if(a===q)return 0;
+ const a=key(label),q=key(query),other=otherSpelling(q);return other===q?match(a,q):Math.min(match(a,q),match(a,other));
+}
+function match(a,q){
+ if(!q||!a)return Infinity;if(a===q)return 0;
  if(a.startsWith(q)&&(q.length>3||a[q.length]===' '||/[^a-z0-9 ]/.test(q)))return .45;
  if(q.length>4&&(' '+a).includes(' '+q))return .9;
  const need=words(q),have=words(a);
@@ -77,9 +83,9 @@ export async function findAirports(raw,near,inside=()=>true){
   }
   if(!Number.isFinite(t)||t>=2&&!here&&(d===null||d>3500000)||codeMatch&&!asked&&!major)continue;
   // Named terminal searches must not silently substitute an airport center or a different terminal.
-  const site=access[iata];if(number&&!site?.some(([n])=>terminalNumber(n||'')===number))continue;
-  const stops=site?site.filter(([n])=>!number||terminalNumber(n||'')===number):[[null,xy]];
-  stops.forEach(([terminal,pin],order)=>rows.push({order,label:label+(terminal?', '+terminal:''),sub:[iata,city,regions.of(region),!terminal?'Airport':''].filter(Boolean).join(' · '),xy:pin,kind:'airport',type:'airport',match:t,asked,waypoint:'airport',group:iata,terminal:!!terminal,air:site?'':iata,local:inside(pin),distance:d??0,major}));
+  const site=access[iata],pinned=!number||!!site?.some(([n])=>terminalNumber(n||'')===number);if(!pinned&&!codeMatch)continue;
+  const stops=!pinned?[[null,site?site[0][1]:xy]]:site?site.filter(([n])=>!number||terminalNumber(n||'')===number):[[null,xy]];
+  stops.forEach(([terminal,pin],order)=>rows.push({order,label:label+(terminal?', '+terminal:''),sub:[iata,city,regions.of(region),!pinned?'Whole airport, no separate pin for Terminal '+number:!terminal?'Airport':''].filter(Boolean).join(' · '),xy:pin,kind:'airport',type:'airport',match:t,asked,waypoint:'airport',group:iata,terminal:!!terminal,air:site?'':iata,local:inside(pin),distance:d??0,major}));
  }
  // The airport of this name that's around here beats one of the same name on another continent.
  const close=p=>p.local&&p.match<=1.3;if(rows.some(p=>p.local&&p.match<=.9))rows.splice(0,rows.length,...rows.filter(close));
