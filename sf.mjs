@@ -101,7 +101,7 @@ export async function everyLine(xy){
    const x=(due.length?due:list).filter(x=>x.d<=near+250).sort((a,b)=>first(a)-first(b)||a.d-b.d)[0],merged=new Map();
    for(const o of list)if(o.id===x.id)for(const [t,live] of times.get(o.pi)||[])merged.set(t,{live,pi:o.pi,i:o.i});
    const sorted=[...merged.keys()].sort((a,b)=>a-b),[label,mode]=index.routes[x.route]||[x.route,3],next=merged.get(sorted[0])||x;
-   out.push({...look(provider,label,mode),...(provider==='CT'?{}:{dir:x.dir}),...(provider==='SF'?{muni:true}:{}),listed:true,toward:sign(index,provider,next.pi),stop:x.s[0],xy:x.s.slice(1,3),stopId:x.id,distance:Math.round(x.d),ref:{provider,pattern:next.pi,from:next.i},times:sorted.slice(0,6).map(t=>t*1000),untracked:sorted.slice(0,6).filter(t=>merged.get(t).live===null).map(t=>t*1000),live:!!merged.get(sorted[0])?.live});}}
+   out.push({...look(provider,label,mode),...(provider==='CT'?{}:{dir:x.dir}),...(provider==='SF'?{muni:true}:{}),listed:true,toward:sign(index,provider,next.pi),stop:x.s[0],xy:x.s.slice(1,3),stopId:x.id,distance:Math.round(x.d),ref:{provider,pattern:next.pi,from:next.i},times:sorted.slice(0,6).map(t=>t*1000),liveTimes:sorted.slice(0,6).filter(t=>merged.get(t).live).map(t=>t*1000),untracked:sorted.slice(0,6).filter(t=>merged.get(t).live===null).map(t=>t*1000),live:!!merged.get(sorted[0])?.live});}}
  return out;
 }
 async function linesWithin(xy,extra,horizon=5400){
@@ -112,7 +112,7 @@ async function linesWithin(xy,extra,horizon=5400){
    if(old&&old.distance<d-1)continue;const same=old&&Math.abs(old.distance-d)<=1,merged=new Map([...(same?old.all:[]),...times.map(t=>[t,{pi:x.pi,i:x.i,live:found.get(t)}])]);
    rows.set(key,{...look(provider,label,mode),...(provider==='CT'?{}:{dir:index.patterns[x.pi][1]}),toward:x.to||'',stop:x.s[0],xy:x.s.slice(1,3),stopId:x.id,distance:d,ref:{provider,pattern:x.pi,from:x.i},all:merged,live:same?old.live||live:live});}}
  return [...rows.values()].map(({all,...x})=>{const sorted=[...all.keys()].sort((a,b)=>a-b),next=all.get(sorted[0]),index=all.size&&indexesBy[x.ref.provider];
-  return {...x,...(x.ref.provider==='BA'&&next?{toward:sign(index,'BA',next.pi),ref:{provider:'BA',pattern:next.pi,from:next.i},live:next.live}:{}),times:sorted.slice(0,12).map(t=>t*1000),untracked:sorted.slice(0,12).filter(t=>all.get(t).live===null).map(t=>t*1000)};});
+  return {...x,...(x.ref.provider==='BA'&&next?{toward:sign(index,'BA',next.pi),ref:{provider:'BA',pattern:next.pi,from:next.i},live:next.live}:{}),times:sorted.slice(0,12).map(t=>t*1000),liveTimes:sorted.slice(0,12).filter(t=>all.get(t).live).map(t=>t*1000),untracked:sorted.slice(0,12).filter(t=>all.get(t).live===null).map(t=>t*1000)};});
 }
 // When these runs leave these stops, from the built-in timetable and the live feed, which have every stop.
 // Each ask is {provider,stop,trips}. null: nothing to say, so keep what the trip service gave.

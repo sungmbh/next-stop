@@ -1606,4 +1606,5 @@ export default {"My CES days":"Meine CES-Tage",
 "Get off here: {0}":"Hier aussteigen: {0}",
 "Your saved places and recent places stay on this phone.":"Gespeicherte und letzte Orte bleiben auf diesem Telefon.",
 "For trips in the Bay Area, Las Vegas, Los Angeles and worldwide, your start and destination are sent to Transitous, and so are address searches in Las Vegas, Los Angeles and worldwide.":"Für Fahrten in der Bay Area, in Las Vegas, Los Angeles und weltweit werden Start und Ziel an Transitous gesendet, ebenso Adresssuchen in Las Vegas, Los Angeles und weltweit.",
-"In Taipei, that only happens for driving, cycling, long walks and when the built-in timetables have no route.":"In Taipeh geschieht das nur bei Auto, Fahrrad, langen Fußwegen und wenn die eingebauten Fahrpläne keine Route haben."};
+"In Taipei, that only happens for driving, cycling, long walks and when the built-in timetables have no route.":"In Taipeh geschieht das nur bei Auto, Fahrrad, langen Fußwegen und wenn die eingebauten Fahrpläne keine Route haben.",
+"likely to miss: {0} min":"wohl zu knapp: {0} Min."};

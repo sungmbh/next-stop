@@ -1606,4 +1606,5 @@ export default {"My CES days":"나의 CES 일정",
 "Get off here: {0}":"여기서 내리세요: {0}",
 "Your saved places and recent places stay on this phone.":"저장한 장소와 최근 장소는 이 휴대전화에만 남아요.",
 "For trips in the Bay Area, Las Vegas, Los Angeles and worldwide, your start and destination are sent to Transitous, and so are address searches in Las Vegas, Los Angeles and worldwide.":"베이 에어리어, 라스베이거스, 로스앤젤레스, 전 세계 경로는 출발지와 도착지가 Transitous로 전송되고, 라스베이거스, 로스앤젤레스, 전 세계의 주소 검색도 전송돼요.",
-"In Taipei, that only happens for driving, cycling, long walks and when the built-in timetables have no route.":"타이베이에서는 운전, 자전거, 긴 도보, 내장 시간표에 경로가 없을 때만 전송돼요."};
+"In Taipei, that only happens for driving, cycling, long walks and when the built-in timetables have no route.":"타이베이에서는 운전, 자전거, 긴 도보, 내장 시간표에 경로가 없을 때만 전송돼요.",
+"likely to miss: {0} min":"놓칠 수 있음: {0}분"};

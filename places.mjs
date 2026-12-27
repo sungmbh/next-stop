@@ -40,7 +40,7 @@ export async function addresses(city,raw){
   // "Section 5" is not "Lane 5".
   if(section&&city==='tp'&&!name.includes('Sec. '+section))pref+=2;
   for(const [n,la,lo,area] of points){const a=n.toLowerCase();if(a!==q.number&&!a.startsWith(q.number))continue;
-    out.push({label:tidy(n+' '+name),area,lat:la/100000,lon:lo/100000,score:(a===q.number?0:20)+pref,name});
+    out.push({label:tidy(n+' '+name),area,lat:la/100000,lon:lo/100000,score:(a===q.number?0:20)+pref,name,zh:alias});
   }
  }
  out.sort((a,b)=>a.score-b.score||a.name.length-b.name.length||natural.compare(a.label,b.label));
