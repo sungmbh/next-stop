@@ -825,6 +825,11 @@ const underground=l=>l?.kind==='rail'&&(city==='tp'||/station/i.test((l.from?.na
 // fence. The ways in come from OpenStreetMap for every station that has them mapped (tools/ingest-platforms.mjs).
 let waysIn=null;
 const platformAt=async xy=>{waysIn||=fetch('/platforms-sf.json?v=1').then(r=>r.ok?r.json():Promise.reject()).catch(()=>{waysIn=null;return [];});return (await waysIn).find(([a,o])=>meters([a,o],xy)<8)?.[2];};
+// The same ways in for walks looked up online, where the app has no street map of its own.
+async function doorEnds(x,a,b){
+ const near=async(xy,from)=>(await platformAt(xy))?.reduce((p,q)=>meters(q,from)<meters(p,from)?q:p)||xy;
+ const start=x.off?.kind==='rail'?await near(a,b):a;return [start,x.on?.kind==='rail'?await near(b,start):b];
+}
 // Walks to and from stations use the street exit that makes the shortest walk.
 async function realWalk(c,x){
  const ride={start:!!x.off,end:!!x.on};
@@ -848,7 +853,7 @@ async function walkLine(c,x,online){
  const w=await once(key,()=>realWalk(c,x));
  // Changing trains happens inside the station, so there's no street to follow.
  if(w||!online||x.taxi||m<40||m>4000||x.on?.kind==='rail'&&x.off?.kind==='rail')return w;
- return once('online'+key,async()=>(await street('WALK',a,b,walkable(a)))?.way||null);
+ return once('online'+key,async()=>(await street('WALK',...await doorEnds(x,a,b),walkable(a)))?.way||null);
 }
 async function streetWalks(t){const c=city,s=shape(t),k=signature(t);await Promise.all([...s.filter(x=>x.leg).map(async x=>{x.points=await (x.leg.way.ids?sf:tp).traced(x.leg).catch(()=>null)||x.points;}),...s.filter(x=>x.walk&&(!x.way||x.way.online)).map(async x=>{const w=await walkLine(c,x,!x.way&&(screen==='trip'||t.walkOnly));if(w){x.points=w.points;x.streets=w.streets;x.way=w;}})]);if(c!==city||previewed!==k||!['routes','trip'].includes(screen))return;map.setRoute(s);if(screen==='trip'&&trip&&signature(trip)===k){trip.drawn=s;drawTrip();}}
 function preview(t){previewed=t?signature(t):'';if(t)streetWalks(t);if(!t){map.setRoute(null);return;}const s=t.drawn||shape(t);map.setRoute(s);if(follow==='off')map.fit(s.flatMap(x=>x.points));}
@@ -1465,7 +1470,7 @@ function behind(w){
 async function findWay(a){
  const g=guide,x={points:[a||g.start,g.on?g.on.from.xy:g.end],on:g.on||(g.kind==='rail'&&city!=='sf'?{kind:'rail',name:'',from:{name:'station'}}:null),off:a?null:g.off};if(g.finding)return;g.finding=true;const foot=!g.mode||g.mode==='walk';let w=foot?await realWalk(city,x).catch(()=>null):null;
  // Rides, drives and walks outside the app's own maps are looked up online, a limited number of times.
- if(!w&&guide===g&&meters(x.points[0],x.points.at(-1))>30&&(g.asks=(g.asks||0)+1)<=15){const r=await street({walk:'WALK',bike:'BIKE',car:'CAR'}[g.mode||'walk'],x.points[0],x.points.at(-1),walkable(x.points[0])).catch(()=>null);w=r?.way||null;}
+ if(!w&&guide===g&&meters(x.points[0],x.points.at(-1))>30&&(g.asks=(g.asks||0)+1)<=15){const r=await street({walk:'WALK',bike:'BIKE',car:'CAR'}[g.mode||'walk'],...foot?await doorEnds(x,x.points[0],x.points.at(-1)):[x.points[0],x.points.at(-1)],walkable(x.points[0])).catch(()=>null);w=r?.way||null;}
  g.finding=false;if(guide!==g)return;
  if(w){g.back=!!a&&foot&&behind(w);if(g.back&&w.steps[0]){const name=w.steps[0].text.match(/ along (.+)$/)?.[1];w={...w,steps:[{...w.steps[0],text:name?'Turn around onto '+name:'Turn around'},...w.steps.slice(1)]};}g.way=w;g.at=g.last=null;g.lost=false;g.strays=0;g.joined=!!a;if(!g.follow)fitGuide();}g.tried=true;moveGuide();
 }
