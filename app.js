@@ -1,3 +1,4 @@
+import {loadMarks,judge} from './marks.mjs?v=1';
 import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets} from './foot.mjs?v=86';
 import * as wake from './wake.mjs?v=81';
 import {lastSlack,smallHours} from './tplast.mjs?v=82';
@@ -99,6 +100,8 @@ function saved(key){const v=store.get(key+'.'+city)??null;
  return v?.length>=4&&inside(v.slice(2,4),city)?{label:slotName(key),sub:v[1],xy:v.slice(2,4)}:null;}
 function savePlace(key,p){const name=slotName(key),ok=city==='sf'?store.put('sf.'+key,[p.label,...p.xy]):store.put(key+'.'+city,[name,p.label,...p.xy]);toast(ok?name+' saved on this device':'This browser didn’t allow saving '+name);}
 const recents=()=>(store.get('recent.'+city)||[]).filter(r=>r&&typeof r.label==='string'&&inside(r.xy,city));
+// A recent place saved from a wrong map listing is forgotten, so it can't send anyone there again.
+const meantWell=async c=>{const marks=await loadMarks(c),list=store.get('recent.'+c)||[],good=list.filter(r=>judge(marks,r.label,r.xy,r.sub,(a,b)=>meters(a,b))!=='wrong');if(marks.length&&good.length<list.length)store.put('recent.'+c,good);};
 function remember(p){if(['Home','Hotel','Office','Dropped pin'].includes(p.label))return;store.put('recent.'+city,[{label:p.label,sub:p.sub||'',xy:p.xy,...(p.door?{door:p.door}:{})},...recents().filter(r=>r.label!==p.label)].slice(0,6));}
 let toastTimer;function toast(text){$('toast').textContent=text;$('toast').classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('on'),3600);}
 
@@ -285,6 +288,9 @@ const upcoming=l=>(l.lines||[]).flatMap(x=>x.times.map(t=>({...t,name:x.name})))
 const nextOne=l=>{const n=upcoming(l)[0];return n?'That one has left. Next: '+(n.name===l.name?'':n.name+' ')+(minutesTo(n.at)<1?'now':'in '+minutesTo(n.at)+' min'):'That one has left';};
 const note=t=>el('p','note',t);
 const liveTag=()=>el('span','live','Live');
+// The fork and knife is for places to eat and drink. Every other listing gets a pin.
+const eats=/restaurant|food|caf|coffee|bar\b|pub\b|baker|bistro|diner|dessert|ice cream|tea|beverage|brewery|pizz|noodle|sushi|steak|deli\b|juice/i;
+const glyph=p=>p.kind==='venue'&&!eats.test(p.type||'')?'pin':p.kind;
 function row(ico,title,sub,fn,extra){return button('row',fn,el('span','row-ico',icon(ico==='airport'?'pin':ico)),el('span','row-text',el('strong','',title),sub?el('small','',sub):null),extra||null);}
 const skeleton=()=>{const s=el('div','skeleton',el('i'),el('i'),el('i'));s.setAttribute('aria-hidden','true');return s;};
 const header=(title,sub,fn=back)=>{const h=el('div','bar',button('round',fn,icon('back')),el('div','bar-text',el('strong','',title),sub?el('small','',sub):null));h.firstChild.setAttribute('aria-label','Back');return h;};
@@ -299,7 +305,7 @@ function enterHome(){
  place=from=saveAs=pendingEvent=null;cameFromRoutes=false;how='transit';direct={};map.setPin(null);map.setRoute(null);
  const chip=button('city',openMenu,cities[city].name,icon('down'));chip.setAttribute('aria-label','City: '+cities[city].name+'. Change city or see more');
  $('top').replaceChildren(el('div','pill',button('where',()=>openSearch('to'),icon('search'),'Where to?'),chip));
- setSnap('half',true);useNewer();drawHome();map.setPath(null);showNearest();if(here()&&follow==='off')map.near(here().xy);loadNear();if(city==='sf')checkTimetable();timer=setInterval(()=>{if(idle()){if(Date.now()-(near?.at||0)>(net()||near?.online?240000:40000))loadNear();else freshNear(drawHome);}},15000);
+ setSnap('half',true);useNewer();drawHome();map.setPath(null);showNearest();if(here()&&follow==='off')map.near(here().xy);loadNear();if(city==='sf')checkTimetable();meantWell(city);timer=setInterval(()=>{if(idle()){if(Date.now()-(near?.at||0)>(net()||near?.online?240000:40000))loadNear();else freshNear(drawHome);}},15000);
 }
 // ---------- Google Calendar ----------
 let events=null,eventsAt=0,calendarError=false,calendarJob=0;
@@ -782,7 +788,7 @@ function enterSearch(){
    const draw=part=>{
    const l=(part?.list||[]).filter(p=>inside(p.xy,c)),same=(a,b)=>nameKey(a.label)===nameKey(b.label)&&meters(a.xy,b.xy)<200,all=[...l,...plain.filter(p=>!l.some(o=>same(o,p)))];
    rankedJob=id;chooseTerminal=wantsAirport(q)&&!all[0]?.waypoint||!!all[0]?.terminal&&all.some((p,i)=>i>0&&p.terminal&&p.group===all[0].group);
-   list.replaceChildren(...all.map(p=>{const m=meters(p.xy,mid);return row(p.kind,p.label,p.sub,()=>pickPlace(p,!inside(p.xy,c)),here()?el('span','away',m<950?Math.round(m/10)*10+' m':(m/1000).toFixed(1)+' km'):null);}));
+   list.replaceChildren(...all.map(p=>{const m=meters(p.xy,mid);return row(glyph(p),p.label,p.sub,()=>pickPlace(p,!inside(p.xy,c)),here()?el('span','away',m<950?Math.round(m/10)*10+' m':(m/1000).toFixed(1)+' km'):null);}));
    // Big cities go first, others after the closest local matches. The city you're already in is left out.
    const away=towns.filter(t=>!(t.label===cities[c].name&&inside(t.xy,c))),cityRow=t=>row('world',t.label,'City · '+t.sub,()=>openCity(t),here()?el('span','away',distance(meters(t.xy,here().xy))):null),big=away.filter(t=>t.exact&&(t.people>=50||t.code==='TW')),rest=away.filter(t=>!big.includes(t)).slice(0,2);
    const top=airportLeads(all[0],big)||us.length||halls.length||show.length||!!part;if(top)list.append(...big.map(cityRow));else list.prepend(...big.map(cityRow));const lines=list.querySelectorAll('.row'),spot=lines[(top?0:big.length)+2];if(spot)spot.after(...rest.map(cityRow));else list.append(...rest.map(cityRow));
@@ -795,7 +801,7 @@ function enterSearch(){
    // "Noma Copenhagen", typed in Taipei: look in the list for that city. The text itself stays on the phone.
    const elsewhere=()=>{if(far&&!us.length)area.inCity(q).then(async named=>{const town=named&&named.town.people>=100&&named.rest.length>2&&!inside(named.town.xy,c),spot=town?area.around(named.town.xy,1600):null;await spot?.all.catch(()=>{});if(!live())return;
     // No city in the text, or nothing there: "Dishoom Shoreditch", "Balthazar Soho New York".
-    let hits=town?area.cityHits(named,spot,q):null;if(!hits?.strong){hits=plain.some(carries)?null:await area.inHoods(q,mid,{far:true,named:town?named:null,allow:xy=>!inside(xy,c)}).catch(()=>null);if(!hits||!live())return;}const rows=hits.list.slice(0,5).map(p=>row(p.kind,p.label,p.sub,()=>pickPlace(p,true),here()?el('span','away',distance(meters(p.xy,here().xy))):null));
+    let hits=town?area.cityHits(named,spot,q):null;if(!hits?.strong){hits=plain.some(carries)?null:await area.inHoods(q,mid,{far:true,named:town?named:null,allow:xy=>!inside(xy,c)}).catch(()=>null);if(!hits||!live())return;}const rows=hits.list.slice(0,5).map(p=>row(glyph(p),p.label,p.sub,()=>pickPlace(p,true),here()?el('span','away',distance(meters(p.xy,here().xy))):null));
     if(plain.some(p=>Math.min(nameMatch(p.label,q),nameMatch(p.english,q))<=1.3))list.append(...rows);else{for(const x of list.querySelectorAll('.none'))x.remove();list.prepend(...rows);}}).catch(()=>{});};
    // Rows don't wait for the neighborhood files. On a slow connection the order changes once they're here.
    const soon=await Promise.race([asked.then(part=>({part})),new Promise(r=>setTimeout(r,600))]);if(!live())return;draw(soon?.part);if(soon){if(!soon.part)elsewhere();}else asked.then(part=>{if(!live())return;if(part)draw(part);else elsewhere();});},cities[c].net?450:160);};
@@ -807,7 +813,7 @@ function enterSearch(){
   const known=airports.some(p=>p.asked&&p.match<=1.3),there=!named||known?null:near&&meters(named.town.xy,mid)<30000?near:area.around(named.town.xy,1600),lists=known?[]:[near,there].filter(Boolean);
   let hood=null,looked=false;const part=known||!mid&&!named?null:area.inHoods(q,mid,{named}).then(h=>hood=h,()=>{}).finally(()=>looked=true);
   const [spots]=await Promise.all([known?[]:globe.lookup(q,mid).catch(()=>null),Promise.race([Promise.allSettled([...lists.map(l=>l.first),part]),pause(2500)])]);if(!live())return;
-  const pick=p=>pickPlace(p,side==='to'&&!saveAs&&!cameFromRoutes),n=p=>el('span','away',distance(meters(p.xy,here().xy))),line=p=>row(p.kind,p.label,p.sub,()=>pick(p),here()?n(p):null);
+  const pick=p=>pickPlace(p,side==='to'&&!saveAs&&!cameFromRoutes),n=p=>el('span','away',distance(meters(p.xy,here().xy))),line=p=>row(glyph(p),p.label,p.sub,()=>pick(p),here()?n(p):null);
   let shown,fits=false;const full=()=>lists.every(l=>l.done)&&(!part||looked),draw=done=>{
    const all=rankWaypoints(q,[...airports,...nearestTwin(spots||[],mid),...(near&&!known?area.searchAround(near,q):[])],mid).slice(0,14),city=there?area.cityHits(named,there,q,spots||[]):null,found=city?.list||[];
    // "Hotel Adlon Berlin": the match in Berlin comes first, unless a place near you carries the whole name.
