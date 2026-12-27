@@ -1,7 +1,7 @@
 // Street addresses from the cities' own address files, so a house number lands on its door:
 // San Francisco (Enterprise Addressing System, data.sf.gov, public domain) and Taipei (Civil Affairs door-number
 // points, Open Government Data License). Files are built by tools/build-addresses-sf.py and -tp.py.
-import {addresses} from './places.mjs?v=108';
+import {addresses} from './places.mjs?v=109';
 const files=new Map();
 const load=name=>{if(!files.has(name))files.set(name,fetch('/'+name+'.bin?v=1').then(r=>{if(!r.ok||!r.body)throw Error('Addresses are not available');return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).catch(e=>{files.delete(name);throw e;}));return files.get(name);};
 const shard=(s,n)=>{let h=0;for(const c of s)h=(h*31+c.codePointAt(0))%1000003;return h%n;};
