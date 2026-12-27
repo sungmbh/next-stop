@@ -1,4 +1,5 @@
 // Spoken directions, using the voice built into the phone. Nothing is sent anywhere by this app.
+import {imperial} from './units.mjs?v=1';
 import {lang,tr} from './i18n.mjs?v=95';
 const synth=globalThis.speechSynthesis;let voice=null,foreign=false;
 // The app's language if the phone has a voice for it, otherwise English.
@@ -10,7 +11,7 @@ const cjk='\\u3040-\\u30ff\\u3400-\\u9fff\\uac00-\\ud7af',local=new RegExp(' (?:
 // Written directions, turned into words an English voice can say.
 export function spoken(t){
  return t.replace(local,'').replace(/(Section \d+), ([A-Z][^,.]*?)(?= at the| now|[,.]|$)/g,'$2 $1').replace(left,' ').replace(/\bRd\b\.?/g,'Road').replace(/\bSt\b(?!\.? [A-Z])\.?/g,'Street').replace(/\bSta\b\.?/g,'Station').replace(/\bBldg\b\.?/g,'Building').replace(/\bAve\b\.?/g,'Avenue').replace(/\bBlvd\b\.?/g,'Boulevard').replace(/\bLn\b\.?/g,'Lane').replace(/\bSec\b\.?/g,'Section')
-  .replace(/(\d(?:[\d.]*)) km\b/g,(_,n)=>n+(n==='1'||n==='1.0'?' kilometer':' kilometers')).replace(/(\d+) m\b/g,'$1 meters').replace(/(\d+) min\b/g,(_,n)=>n+(n==='1'?' minute':' minutes')).replace(/(\d+) hr\b/g,(_,n)=>n+(n==='1'?' hour':' hours')).replace(/\s+([,.])/g,'$1').replace(/\s+/g,' ').trim();
+  .replace(/(\d(?:[\d.]*)) km\b/g,(_,n)=>n+(n==='1'||n==='1.0'?' kilometer':' kilometers')).replace(/(\d+) m\b/g,'$1 meters').replace(/(\d+) ft\b/g,'$1 feet').replace(/(\d(?:[\d.,]*)) mi\b/g,(_,n)=>n+(n==='1'?' mile':' miles')).replace(/(\d+) min\b/g,(_,n)=>n+(n==='1'?' minute':' minutes')).replace(/(\d+) hr\b/g,(_,n)=>n+(n==='1'?' hour':' hours')).replace(/\s+([,.])/g,'$1').replace(/\s+/g,' ').trim();
 }
 // The same directions in your language, with units a voice reads out properly.
 function spokenHere(text){
@@ -24,7 +25,7 @@ export function say(text,cut=false){if(!canSpeak())return;const t=foreign?spoken
 export const hush=()=>synth?.cancel();
 // When to speak, in meters before a turn: a heads-up, then the turn itself.
 const ahead={walk:[45,14],bike:[130,30],car:[450,70]};
-const rounded=m=>m<1000?Math.max(10,Math.round(m/(m<100?10:50))*(m<100?10:50))+' m':(m/1000).toFixed(1).replace(/\.0$/,'')+' km';
+const rounded=m=>imperial()?m<300?Math.max(50,Math.round(m*3.28084/50)*50)+' ft':(m/1609.344).toFixed(1).replace(/\.0$/,'')+' mi':m<1000?Math.max(10,Math.round(m/(m<100?10:50))*(m<100?10:50))+' m':(m/1000).toFixed(1).replace(/\.0$/,'')+' km';
 // What to say now, or null. g.told remembers what was already said on this path.
 export function cue(g,{goal,arrived,summary}){
  const w=g.way,p=g.at;if(!w)return null;

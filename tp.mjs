@@ -283,6 +283,13 @@ export async function findStops(raw){
  const pick=(type,n)=>rows.filter(x=>x[0].type===type).slice(0,n).map(([g,score])=>({label:g.title,xy:g.s.slice(1,3),kind:type,score,sub:type==='rail'?'MRT station':'Bus stop'+(g.routes.size?' · '+[...g.routes].sort(natural.compare).slice(0,5).join(', '):'')}));
  return [...pick('rail',4),...pick('bus',5)];
 }
+// Every line that stops at one spot, whatever the time of day.
+export async function linesAt(xy,rail){
+ const g=await graph(),out=new Map(),close=s=>s&&distance(s.slice(1,3),xy)<=(rail?220:45);
+ if(rail){for(const p of g.rail.paths){const i=p[2].slice(0,-1).findIndex(id=>close(g.rail.stops[id]));if(i<0)continue;const leg=railLeg(g.rail,p,i,i+1),s=g.rail.stops[leg.from],toward=g.rail.stops[leg.end][0];out.set(lineKey(p[0])+'|'+toward,{...look(leg),toward,stop:s[0],xy:s.slice(1,3),stopId:leg.from});}}
+ else for(const [,label,toward,seq] of g.bus.paths){const sid=seq.slice(0,-1).map(String).find(id=>close(g.bus.stops[id]));if(!sid)continue;const s=g.bus.stops[sid];out.set(label+'|'+toward,{kind:'bus',name:label,color:'#22443a',dark:false,toward,stop:s[0],xy:s.slice(1,3),stopId:sid});}
+ return [...out.values()];
+}
 // Every line leaving near a point, one row per line and direction, from its closest stop.
 export async function nearbyLines(xy){
  const [g,live]=await Promise.all([graph(),busLive().catch(()=>null)]),now=new Date(),part=tpParts(now),rows=new Map();

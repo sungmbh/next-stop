@@ -47,6 +47,15 @@ export async function findStops(raw){
  for(const {provider,index} of all)for(const s of Object.values(index.stops)){const name=plain(s[0]);if(!name.includes(q))continue;const key=provider+name;if(seen.has(key))continue;seen.add(key);rows.push({label:s[0],xy:s.slice(1,3),kind:provider==='SF'?'bus':'rail',score:name===q?0:name.startsWith(q)?2:5,sub:provider==='BA'?'BART station':provider==='CT'?'Caltrain station':'Muni stop'});}
  rows.sort((a,b)=>a.score-b.score||a.label.length-b.label.length);return [...rows.filter(x=>x.kind==='rail').slice(0,4),...rows.filter(x=>x.kind==='bus').slice(0,5)];
 }
+// Every line that stops at one spot, whatever the time of day, one for each way it goes. From the built-in timetables.
+export async function linesAt(xy,rail){
+ const all=await indexes(),found=new Map();
+ for(const {provider,index} of all){const trips=new Map();for(const [pi] of Object.values(index.tripIndex))trips.set(pi,(trips.get(pi)||0)+1);
+  index.patterns.forEach(([route,dir,to,stops],pi)=>{for(let i=0;i<stops.length-1;i++){if(!stops[i][1])continue;const s=index.stops[stops[i][0]];if(!s||meters(xy,s.slice(1,3))>(rail?220:45))continue;
+   const [label,mode]=index.routes[route]||[route,3],v=look(provider,label,mode);if((v.kind==='rail')!==rail)break;
+   const key=v.name+'|'+(provider==='SF'?dir:to),n=trips.get(pi)||0;if(!found.has(key)||found.get(key).n<n)found.set(key,{n,...v,toward:to||'',...(provider==='SF'?{dir,muni:true}:{}),stop:s[0],xy:s.slice(1,3),stopId:stops[i][0]});break;}});}
+ return [...found.values()].map(({n,...x})=>x);
+}
 // Upcoming departures for a set of pattern positions: Map(patternIndex -> stop position).
 // Each time is kept with whether it is a live prediction. A vehicle that has passed the stop isn't listed.
 function upcoming(index,wanted,now,horizon,rt){
