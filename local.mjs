@@ -2,7 +2,7 @@
 // operator's own GTFS timetable (built by tools/ingest-timetables.py). Published times only, no live data.
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {optionsForSF} from './rank.mjs?v=13';
-import {sfRouteMode} from './entry.mjs?v=35';
+import {sfRouteMode} from './entry.mjs?v=111';
 import {timetableFeed,serviceDays,runs} from './sf-schedule.mjs?v=5';
 
 // id, shown before the line number, operator, area covered [south, north, west, east]
