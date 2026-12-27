@@ -4,7 +4,7 @@ import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=83';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=84';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
@@ -12,7 +12,7 @@ import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=86';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=83';
+import {createMap} from './map.mjs?v=84';
 import * as tp from './tp.mjs?v=82';
 import * as globe from './globe.mjs?v=86';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -24,7 +24,7 @@ import {mixed,worthIt} from './mix.mjs?v=86';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=83';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=84';
 import * as sf from './sf.mjs?v=82';
 import * as bay from './bay.mjs?v=86';
 import {feedAt,feedStop} from './live.mjs?v=4';
@@ -85,7 +85,11 @@ const mins=n=>n<60?n+' min':Math.floor(n/60)+' hr'+(n%60?' '+n%60+' min':'');
 const duration=t=>Math.max(1,Math.round((t.arrive-Math.max(t.leaveBy,Date.now()))/60000));
 // With a time picked, it's either when you leave or when you want to be there.
 const by=()=>!!when&&arriveBy;
-const leaveText=t=>{if(t.walkOnly)return by()?'Leave by '+stamp(t.leaveBy):when?'Leave '+stamp(when):'Leave any time';if(when)return (t.flex?'Leave ':'Leave by ')+stamp(t.leaveBy);const m=minutesTo(t.leaveBy);return m<-1?'May have left':m<1?'Leave now':'Leave in '+mins(m);};
+// The latest you can set off and still make it walking briskly (100 m a minute, against the planner's 74).
+const canMake=(t,now=Date.now())=>t.walkOnly||t.leaveBy+(t.walkIn||0)*60000*(1-74/BRISK)>=now-60000;
+// What makes one way better than another: time, plus walking and changes.
+const bestCost=(t,base)=>base/60000+(t.walkOnly?.35:.75)*t.walk+3*t.changes;
+const leaveText=t=>{if(t.walkOnly)return by()?'Leave by '+stamp(t.leaveBy):when?'Leave '+stamp(when):'Leave any time';if(when)return (t.flex?'Leave ':'Leave by ')+stamp(t.leaveBy);const m=minutesTo(t.leaveBy);return m<-1?(canMake(t)?'Hurry to make it':'May have left'):m<1?'Leave now':'Leave in '+mins(m);};
 
 // ---------- saved places and recents (this device only) ----------
 function saved(key){const v=store.get(key+'.'+city)??null;
@@ -225,7 +229,9 @@ async function bringBack(){
  if(screen!=='home')return;
  bringing=true;
  try{
-  if(p.trip?.auto)p.trip.auto=new Set(p.trip.auto);if(p.result)p.result.trips=p.trip?[p.trip]:[];
+  if(p.trip?.auto)p.trip.auto=new Set(p.trip.auto);
+  // A restarted app can't sound an alarm until it's tapped again, so don't claim the wake-up is on.
+  if(p.trip?.wake){p.trip.wake=false;setTimeout(()=>toast('The app restarted. Turn the wake-up on again.'),500);}if(p.result)p.result.trips=p.trip?[p.trip]:[];
   if(p.ride){p.ride.leg=p.trip.legs[p.ride.n];p.ride.told=new Set(p.ride.told);}
   if(p.city!==city){worldwide=p.worldwide;travel(p.city);}
   await Promise.race([cities[city].engine?.mapData().catch(()=>{}),new Promise(done=>setTimeout(done,1500))]);
@@ -363,7 +369,7 @@ const verdict=(tone,big,line,small,go)=>button('verdict '+tone,go,el('strong',''
 function tripVerdict(dest){
  rainPick=null;const go=()=>directions(dest),job=ask?.key===city+dest.xy.join()?ask:null,now=Date.now();
  if(!job?.trips)return job?.failed?null:verdict('wait','Checking your way…','To '+dest.name,'Times for the next few minutes',go);
- const arrive=t=>t.walkOnly?now+t.walk*60000:t.arrive,list=job.trips.filter(t=>t.walkOnly||t.leaveBy>now-60000).sort((a,b)=>arrive(a)-arrive(b)),dry=list[0],t=wet()?[...list].sort((a,b)=>wetCost(a,arrive)-wetCost(b,arrive))[0]:dry;
+ const arrive=t=>t.walkOnly?now+t.walk*60000:t.arrive,list=job.trips.filter(t=>canMake(t,now)).sort((a,b)=>bestCost(a,arrive(a)-now)-bestCost(b,arrive(b)-now)),dry=list[0],t=wet()?[...list].sort((a,b)=>wetCost(a,arrive)-wetCost(b,arrive))[0]:dry;
  if(t&&t.walk<dry.walk)rainPick={walk:Math.round(t.walk),instead:Math.round(dry.walk)};
  if(!t)return verdict('stop','Nothing to catch right now','To '+dest.name,'Tap to see other ways',go);
  if(t.walkOnly)return verdict('go','Walk there now',t.walk+' min walk to '+dest.name,'There about '+clock(arrive(t)),go);
@@ -378,7 +384,7 @@ function nearVerdict(){
  const now=Date.now(),walkOf=r=>Number.isFinite(r.foot)?Math.ceil(r.foot/60):Math.max(1,Math.ceil(r.distance*1.24/74));
  const r=(near?.rows||[]).map(r=>({...r,times:r.times.filter(t=>t>now-30000)})).filter(r=>r.times.length).sort((a,b)=>walkOf(a)-walkOf(b)||a.times[0]-b.times[0])[0];if(!r)return null;
  const walk=walkOf(r),spare=Math.floor((r.times[0]-now)/60000-walk),next=r.times.find(t=>(t-now)/60000>=walk);
- return verdict(spare>=3?'go':spare>=0?'soon':'stop',spare>=3?'Leave in '+mins(spare):spare>=0?'Leave now':'Too late for this one',
+ return verdict(spare>=3?'go':spare>=0?'soon':'stop',spare>=3?'Leave in '+mins(spare):spare>=0?'Leave now':(r.times[0]-now)/60000>=walk*74/BRISK?'Walk fast to make it':'Too late for this one',
   r.name+' at '+clock(r.times[0])+' · '+walk+' min walk to '+r.stop,
   spare<0&&next?'Next one at '+clock(next):'Closest stop, toward '+(r.toward||'end of line'),()=>openLine(r));
 }
@@ -470,7 +476,7 @@ function myNotices(){
 function showNotices(list){
  const d=el('dialog','svc-list',el('h2','','Service alerts'),...list.map(n=>el('section','',el('strong','',n.lines),el('p','',n.head),n.body&&n.body!==n.head?el('p','note',n.body):null)),
   button('primary wide',()=>d.close(),'Got it'));
- d.onclose=()=>{d.remove();store.put('alerts.seen',(notices||[]).map(n=>n.id).slice(0,300));if(screen==='home')drawHome();};document.body.append(d);d.showModal();
+ d.onclose=()=>{d.remove();store.put('alerts.seen',[...new Set([...list.map(n=>n.id),...(store.get('alerts.seen')||[])])].slice(0,300));if(screen==='home')drawHome();};document.body.append(d);d.showModal();
 }
 function alertsBlock(){
  if(city!=='sf')return null;loadNotices();const list=myNotices();if(!list.length)return null;
@@ -814,8 +820,8 @@ const often=l=>l.loop?(l.opens>(when||Date.now())?'Opens '+clock(l.opens)+'. ':'
 const covers=(a,b)=>!a.walkOnly&&!b.walkOnly&&a.legs.length===b.legs.length&&b.legs.every((l,i)=>{const k=a.legs[i];return !(l.long&&Math.abs(k.depart-l.depart)>60000)&&k.kind===l.kind&&(k.name===l.name||others(k).some(x=>x.name===l.name))&&meters(k.from.xy,l.from.xy)<(i?400:160)&&meters(k.to.xy,l.to.xy)<400;});
 let moreRoutes=false;
 function ranked(){
- if(!result)return [];const base=t=>by()?when-t.leaveBy:t.arrive-result.now,cost={best:t=>base(t)/60000+(t.walkOnly?.35:.75)*t.walk+3*t.changes,fast:base,walk:t=>Math.round(t.walk)*1e6+base(t)/1000,stops:t=>(t.walkOnly?1e4:t.stops)*1e6+base(t)/1000}[pref];
- const seen=new Set(),kept=[];return result.trips.map(slide).filter(running).filter(t=>(t.walkOnly||minutesTo(t.leaveBy)>=-1)&&(!by()||t.arrive<=when)).sort((a,b)=>cost(a)-cost(b)||a.arrive-b.arrive).filter(t=>{const k=t.walkOnly?'walk':t.legs.map(l=>l.name+l.toward+(l.long?l.depart:'')).join('>');if(seen.has(k)||kept.some(x=>covers(x,t)))return false;seen.add(k);kept.push(t);return true;}).slice(0,moreRoutes?24:8);
+ if(!result)return [];const base=t=>by()?when-t.leaveBy:t.arrive-result.now,cost={best:t=>bestCost(t,base(t)),fast:base,walk:t=>Math.round(t.walk)*1e6+base(t)/1000,stops:t=>(t.walkOnly?1e4:t.stops)*1e6+base(t)/1000}[pref];
+ const seen=new Set(),kept=[];return result.trips.map(slide).filter(running).filter(t=>(canMake(t))&&(!by()||t.arrive<=when)).sort((a,b)=>cost(a)-cost(b)||a.arrive-b.arrive).filter(t=>{const k=t.walkOnly?'walk':t.legs.map(l=>l.name+l.toward+(l.long?l.depart:'')).join('>');if(seen.has(k)||kept.some(x=>covers(x,t)))return false;seen.add(k);kept.push(t);return true;}).slice(0,moreRoutes?24:8);
 }
 function shape(t){const end=to.xy,a=result.a;if(t.walkOnly)return [{walk:true,points:[a,end]}];
  const w=(i,points,x)=>{const k=t.walks?.[i];return {walk:true,points:k?.points||points,...(k?.way?{way:k.way,streets:k.way.streets}:{}),taxi:!!k?.taxi,...x};};
@@ -1066,7 +1072,7 @@ function openTimes(t,i){
  if(l.every){box.replaceChildren(el('p','every',often(l)),...(l.where?[note('Boards at: '+l.where+'.')]:[]));return;}
  let got=null,fetched=0,busy=false;const on=()=>m.open&&box.isConnected&&city===c;
  const draw=()=>{
-  const go=ready(),soon=x=>x.at<go-30000,times=got.times.filter(x=>x.at>Date.now()-20000).slice(0,prev?10:9),near=times.reduce((a,x)=>Math.abs(x.at-l.depart)<Math.abs((a?.at??Infinity)-l.depart)?x:a,null),mine=near&&Math.abs(near.at-l.depart)<180000?near:null;
+  const go=ready(),soon=x=>x.at<go-30000,times=got.times.filter(x=>x.at>Date.now()-20000).slice(0,prev?10:9),want=(trip&&conns.get(signature(t)+'|'+i)?.pick)||l.depart,near=times.reduce((a,x)=>Math.abs(x.at-want)<Math.abs((a?.at??Infinity)-want)?x:a,null),mine=near&&Math.abs(near.at-want)<180000?near:null;
   const rows=times.map(x=>{const late=soon(x),min=minutesTo(x.at),other=x.toward&&x.toward!==l.toward;return el('li',(late?'soon':'')+(x===mine?' mine':''),el('span','row-text',el('strong','',stamp(x.at)),x.name?lineChip(x):null,other?el('small','','toward '+x.toward):null,
    el('small','facts',...(late?[prev?'Leaves before you get there':'Too soon to catch']:[!prev&&lead&&!atStop?'Leave by '+clock(x.at-lead):'',x.arrive?'arrive '+clock(x.arrive):'',x.track?'Platform '+x.track:'']).filter(Boolean).map(s=>el('span','',s)))),
    el('span','dep-time'+(x.live?' is-live':''),min<=90?el('strong','',until(x.at)):null,x===mine?el('small','','This trip'):null,x.live?liveTag():null));});
@@ -1135,7 +1141,7 @@ function drawTrip(gone=false){
  $('top').replaceChildren(header(mins(duration(t))+' to '+to.label,(t.bike&&t.legs.find(l=>l.kind!=='bike').depart<Date.now()?'Planned arrival ':'Arrive about ')+clock(t.arrive)));
  const train=t.bike?t.legs.find(l=>l.kind!=='bike'):null,next=train&&(upcoming(train).find(x=>x.at>=train.depart-1000&&x.at>Date.now())),missed=train&&train.depart<Date.now();
  // Trains run every few minutes, so a bike and MRT trip stays good after its first train has gone.
- const late=!t.walkOnly&&!t.bike&&minutesTo(t.leaveBy)<-1,banner=train?el('div','go',el('strong','',missed?'Take the next train':minutesTo(t.leaveBy)<1?'Go now':leaveText(t)),el('span','',next?'to catch the '+clock(next.at)+' '+train.name:'Check the station for the next '+train.name)):el('div','go'+(late||gone?' late':''),el('strong','',gone||late?'This one may have left':leaveText(t)),el('span','',gone||late?'Go back for the latest options.':t.legs[0]?.every?t.legs[0].name+': '+often(t.legs[0]).replace(/^A/,'a').replace(/^S/,'s'):t.walkOnly?'Head to '+to.label:'to catch the '+clock(t.legs[0].depart)+' '+(t.legs[0].kind==='bus'?'bus ':'')+t.legs[0].name));
+ const riding=!!t.rode,late=!riding&&!t.bike&&!canMake(t),hurry=!riding&&!late&&!t.walkOnly&&!t.bike&&minutesTo(t.leaveBy)<-1,banner=riding?el('div','go',el('strong','','You’re on your way'),el('span','','Arrive about '+clock(t.arrive)+' at '+to.label)):train?el('div','go',el('strong','',missed?'Take the next train':minutesTo(t.leaveBy)<1?'Go now':leaveText(t)),el('span','',next?'to catch the '+clock(next.at)+' '+train.name:'Check the station for the next '+train.name)):el('div','go'+(late||gone?' late':''),el('strong','',gone||late?'This one may have left':hurry?'Hurry to make it':leaveText(t)),el('span','',gone||late?'Go back for the latest options.':t.legs[0]?.every?t.legs[0].name+': '+often(t.legs[0]).replace(/^A/,'a').replace(/^S/,'s'):t.walkOnly?'Head to '+to.label:'to catch the '+clock(t.legs[0].depart)+' '+(t.legs[0].kind==='bus'?'bus ':'')+t.legs[0].name));
  const steps=el('ol','steps'),step=(kind,time,title,...more)=>{const li=el('li',kind,el('span','when',time?(t.flex?'~':'')+clock(time):''),el('i','node'),el('div','what',el('strong','',title),...more));steps.append(li);return li;};
  const legs=(t.drawn||shape(t)).filter(s=>s.walk);
  const walk=(m,where,n=0)=>{const w=legs[n],via=w?.streets?.slice(0,3);if(w?.taxi)return step('walk',null,'Taxi, about '+Math.max(1,Math.round(m))+' min',el('small','','to '+where+'. Too far to walk.'));return step('walk',null,'Walk '+Math.max(1,Math.round(m))+' min',el('small','','to '+where+(via?.length?', along '+via.join(', then '):'')),w?.way?.into?.number?el('span','exit-tag','Enter at Exit '+w.way.into.number):w?.way?.out?.number?el('span','exit-tag','Leave by Exit '+w.way.out.number):null,t.legs[n]?.kind==='bike'?rackTag(t.legs[n].from.id,'bikes'):null,w?button('second find',()=>openGuide(n),icon('map'),n<t.legs.length?({rail:'Find the station',bike:'Find the bikes'}[t.legs[n].kind]||'Find the stop'):'Show the way'):null);},place=l=>(l.kind==='bike'?'YouBike ':'')+l.from.name;
@@ -1153,8 +1159,8 @@ function drawTrip(gone=false){
   step('off',l.arrive,'Get off at '+l.to.name).style.setProperty('--line',l.color);
  });
  if(t.walkOut>=1)walk(t.walkOut,to.label,t.legs.length);step('point end',t.arrive,to.label);
- if(!t.walkOnly&&!gone&&!late&&legs[0]&&(t.walkIn>=1||t.legs[0].kind==='bike'))banner.append(button('find-go',()=>openGuide(0),icon('map'),'Start trip'));
- else if(!t.walkOnly&&!gone&&!late&&t.legs[0].kind!=='bike'&&t.legs[0].stops.length>1)banner.append(button('find-go',()=>openBoard(0),icon(t.legs[0].kind),'Start trip'));
+ if(!riding&&!t.walkOnly&&!gone&&!late&&legs[0]&&(t.walkIn>=1||t.legs[0].kind==='bike'))banner.append(button('find-go',()=>openGuide(0),icon('map'),'Start trip'));
+ else if(!riding&&!t.walkOnly&&!gone&&!late&&t.legs[0].kind!=='bike'&&t.legs[0].stops.length>1)banner.append(button('find-go',()=>openBoard(0),icon(t.legs[0].kind),'Start trip'));
  fill(banner,lastMrt(t),steps,...(net()||result?.wide?[credit()]:[]),...(t.bike?[bikeCredit(),el('p','note','Bike routes from ',link('Transitous and its sources','https://transitous.org/sources/'),'.')]:[]),note('Walking lines follow mapped streets where the map allows, and are straight where it doesn’t. Watch for crossings and closures. '+(net()?'Check long trips with the operator before you travel, and whether you need a ticket or seat.':t.live?'Bus times are live predictions. Later buses are timed from where they are now, so they’re rougher.':'Times can change with traffic, holidays or service changes.')));
 }
 
@@ -1176,7 +1182,7 @@ const conns=new Map();
 const BRISK=100;
 const walkTo=j=>(trip.between?.[j]??trip.transferWalk??0)*60000;
 // Connections already warned about: each one interrupts only once.
-const warned=new Set();
+const warned=new Set((()=>{try{return JSON.parse(sessionStorage.getItem('nextstop.warned'))||[];}catch{return [];}})());
 function warn(x){
  const d=el('dialog','conn-alert '+x.level,el('strong','',x.title),el('p','',x.margin||''),x.fallback?el('p','conn-next',x.fallback):null,button('primary wide',()=>d.close(),'OK'));
  d.setAttribute('role','alertdialog');d.onclose=()=>d.remove();document.body.append(d);d.showModal();
@@ -1208,9 +1214,10 @@ function connection(j,ready,there=false,brisk=ready){
  const source=conn.times===null?(conn.failed?'Live times couldn’t load. This is the planned time.':'Checking live times…'):stale?'Couldn’t update lately. This time may be off.':!pick?'Not in the latest departures. This is the planned time.':pick.live?'':'Timetable time, no live prediction.';
  const early=level!=='miss'&&(conn.times||[]).find(t=>t.at>=Math.max(ready+120000,now)&&t.at<at-60000),sooner=early?'You can also make an earlier one: '+(early.name===name?'':early.name+' ')+clock(early.at):'';
  const out={j,l:name===l.name?l:{...l,name},level,at,title,short,margin,fallback,sooner,source,live:!!pick?.live,ready,state:[level,clock(at),minutesTo(at),clock(ready),margin,fallback,sooner,source].join('|')};
+ conns.get(key).pick=at;
  const take=level!=='miss'&&pick?pick:(conn.times||[]).find(t=>t.at>=Math.max(ready,now)),ride_=Math.max(0,l.arrive-l.depart);out.then=take?take.arrive||take.at+ride_:Math.max(ready,at)+ride_;
  // The moment it turns tight or missed, once for each connection.
- const id=j+'|'+l.name+'|'+l.from.name+'|'+Math.round(l.depart/36e5);if(conn.times&&level!=='ok'&&!warned.has(id)){warned.add(id);warn(out);}
+ const id=j+'|'+l.name+'|'+l.from.name+'|'+Math.round(l.depart/36e5);if(conn.times&&level!=='ok'&&!warned.has(id)){warned.add(id);try{sessionStorage.setItem('nextstop.warned',JSON.stringify([...warned]));}catch{}warn(out);}
  return out;
 }
 // The next connection and every one after it, each timed from the one before.
@@ -1312,7 +1319,7 @@ async function turnNotify(){
 function watchButtons(){
  const out=[];
  if(document.pictureInPictureEnabled&&!mini.pip)out.push(button('second wide',openMini,icon('map'),'Mini window'));
- if(globalThis.Notification&&navigator.serviceWorker)out.push(mini.notify?el('p','note','Alerts in other apps are on for this ride.'):button('second wide',turnNotify,icon('clock'),'Alert me in other apps'));
+ if(globalThis.Notification&&navigator.serviceWorker)out.push(mini.notify?button('second wide',()=>{mini.notify=false;store.put('notify',false);clearStatus();redrawWatch();},icon('close'),'Turn off alerts in other apps'):button('second wide',turnNotify,icon('clock'),'Alert me in other apps'));
  return out;
 }
 
@@ -1353,10 +1360,11 @@ function openBoard(i,on=false,replace=false){
 function startRide(){const r=ride;r.on=true;trip.rode=true;r.done=Math.max(0,r.done);r.base={done:r.done,at:Math.max(Date.now(),r.leg.depart&&r.leg.depart-Date.now()<240000?r.leg.depart:0)};}
 // While you wait, the times for this stop are fetched again, also after a change of lines.
 async function freshWait(r){
- const l=r.leg,engine=cities[city].engine;if(r.on||l.every||l.long||!engine?.nearbyLines||Date.now()-(r.asked||0)<40000)return;r.asked=Date.now();
+ const l=r.leg,engine=cities[city].engine;if(r.on||l.every||l.long||here()?.speed>2.4||!engine?.nearbyLines||Date.now()-(r.asked||0)<40000)return;r.asked=Date.now();
  try{const got=await engine.nearbyLines(l.from.xy);if(ride!==r||r.on)return;const names=new Set([l.name,...others(l).map(x=>x.name)]),rows=got.rows.filter(x=>names.has(x.name)&&meters(x.xy,l.from.xy)<130&&(x.name!==l.name||x.toward===l.toward));if(!rows.some(x=>x.name===l.name))return;
   l.lines=[...names].map(n=>{const x=rows.find(y=>y.name===n);return x&&{...((l.lines||[]).find(y=>y.name===n)||{}),name:n,times:x.times.filter(t=>t>Date.now()-20000).map(at=>({at,live:x.live}))};}).filter(Boolean);
-  const t=l.lines.find(x=>x.name===l.name)?.times[0];if(t){const d=t.at-l.depart;l.depart+=d;l.arrive+=d;}r.state='';drawRide();}catch{}
+  // The first one you can still get to, and the trip's own times move with it.
+  const away=here()?meters(here().xy,l.from.xy):0,floor=Date.now()+(away>150?away*1.24/BRISK*60000:-20000),t=l.lines.find(x=>x.name===l.name)?.times.find(x=>x.at>=floor);if(t){const d=t.at-l.depart;l.depart+=d;l.arrive+=d;trip.arrive=l.arrive+r.rest;if(!r.n)trip.leaveBy+=d;}r.state='';drawRide();}catch{}
 }
 function closeRide(){wake.stop();hush();ride.lock?.release?.().catch(()=>{});ride=null;map.setRoute(null);}
 // Where the ride goes on: the next walk, the next line, or the end.
@@ -1413,18 +1421,18 @@ function mapRide(first){
 function drawRide(){
  const r=ride,l=r.leg,b=r.at,stops=l.stops,end=l.to.name,after=afterRide(),m=Math.max(1,Math.round((r.eta-Date.now())/60000)),soon=r.on&&b.left<=1;
  const big=!r.on?'Take '+l.name:r.missed?'You may have passed your stop':b.left===0?'Get off here':b.left===1?'Get off at the next stop':'Get off in '+b.left+' stops',small=!r.on?'toward '+(l.toward||'end of line'):end;
- const cj=!r.on&&r.n>0?r.n:legAfter(r.n+1),away=here()?meters(here().xy,l.from.xy):0,there=cj===r.n&&away<=150,links=cj<0?[]:connections(cj,cj===r.n?Date.now()+(there?0:away*1.24/74*60000):(r.on?r.eta:Math.max(Date.now(),l.arrive))+walkTo(cj),there,cj===r.n?Date.now()+(there?0:away*1.24/BRISK*60000):undefined),link_=worst(links);
+ const cj=!r.on?r.n:legAfter(r.n+1),away=here()?meters(here().xy,l.from.xy):0,there=cj===r.n&&away<=150,links=cj<0?[]:connections(cj,cj===r.n?Date.now()+(there?0:away*1.24/74*60000):(r.on?r.eta:Math.max(Date.now(),l.arrive))+walkTo(cj),there,cj===r.n?Date.now()+(there?0:away*1.24/BRISK*60000):undefined),link_=worst(links);
  watchInfo(big+(r.on&&b.left>0?' · '+mins(m):''),small,link_);
  const bar=el('div','turn aboard'+(soon?' soon':''),button('round',back,icon('back')),el('span','turn-ico',icon(b.left===0&&r.on?'flag':l.kind)),el('div','turn-text',el('strong','',big),el('small','',small),r.on&&exitOut(r)?el('span','exit-tag','Leave by Exit '+exitOut(r)):null),r.on&&b.left>0&&!r.missed?el('div','turn-eta',el('strong','',String(m)),el('small','','min')):null);bar.firstChild.setAttribute('aria-label','Back');bar.setAttribute('role','status');
- if(canSpeak()){const on=voiceOn(),v=button('round voice',()=>{store.put('voice',!on);if(on)hush();else say(big+', '+end+'.',true);toast(on?'Voice off':'Voice on');drawRide();},icon(on?'sound':'mute'));v.setAttribute('aria-label','Spoken directions');v.setAttribute('aria-pressed',String(on));bar.append(v);}
+ if(canSpeak()){const on=voiceOn(),v=button('round voice',()=>{store.put('voice',!on);if(on)hush();else say(big+', '+small+'.',true);toast(on?'Voice off':'Voice on');drawRide();},icon(on?'sound':'mute'));v.setAttribute('aria-label','Spoken directions');v.setAttribute('aria-pressed',String(on));bar.append(v);}
  if(link_)bar.append(connStrip(link_));
  const key=big+small+r.on+exitOut(r)+m+voiceOn()+links.map(x=>x.state).join();if(r.bar!==key||!$('top').querySelector('.turn')){r.bar=key;$('top').replaceChildren(bar);if(bar.offsetHeight!==r.tall){r.tall=bar.offsetHeight;setSnap(snap,true);}}
  const state=[r.on,b.left<=1,b.left>0&&clock(r.eta),r.gps,r.missed,r.stray>3,!!trip.wake,after.text,r.on?'':minutesTo(l.depart),mini.notify,mini.pip,links.map(x=>x.state).join()].join('|');
  if(!r.ui||r.state!==state){
   r.state=state;const list=r.ui?.list||el('ol','stops riding');
   if(!r.ui){const lis=stops.map((s,i)=>{const x=button('ride-stop',()=>{r.on||startRide();r.done=r.track.at[i];r.base={done:r.done,at:Date.now()};r.hand=Date.now();r.told.clear();r.told.add('on');moveRide();toast('Moved to '+s.name);},el('span','',s.name),i===stops.length-1?el('small','','Get off here'):null);x.setAttribute('aria-label',s.name+'. Tap if you’re here now');const li=el('li','',x);list.append(li);return li;}),dot=el('i','ride-dot');list.append(dot);r.ui={list,lis,dot};}
-  const late=!r.on&&l.depart&&minutesTo(l.depart)<-1&&!l.every;
-  const head=el('div','catch',el('span','board',lineChip(l),el('span','','toward '+(l.toward||'end of line'))),r.on?(b.left?el('strong','','There about '+clock(r.eta)):null):el('strong','',l.every?often(l):late?nextOne(l):minutesTo(l.depart)<1?'Leaving now':'Leaves in '+mins(minutesTo(l.depart))+' ('+clock(l.depart)+')'));
+  const mineNext=!r.on&&links.find(x=>x.j===r.n),dep=mineNext?mineNext.at:l.depart,late=!r.on&&dep&&minutesTo(dep)<-1&&!l.every;
+  const head=el('div','catch',el('span','board',lineChip(mineNext?mineNext.l:l),el('span','','toward '+(l.toward||'end of line'))),r.on?(b.left?el('strong','','There about '+clock(r.eta)):null):el('strong','',l.every?often(l):late?nextOne(l):minutesTo(dep)<1?'Leaving now':'Leaves in '+mins(minutesTo(dep))+' ('+clock(dep)+')'));
   if(!r.on){const any=anyOf(l);if(any)head.append(any);}
   fill(...connCards(links),head,!r.on?button('primary wide',()=>{(trip.auto||=new Set()).add(r.n);startRide();moveRide(true);},icon(l.kind),'I’m on board'):null,
    r.missed?button('primary wide',()=>{from=null;trip=null;const d=to;directions(d);},icon('swap'),'New route from here'):null,
@@ -1498,7 +1506,7 @@ function moveGuide(){
 }
 const zoomFor=g=>({bike:1.1,car:.75}[g.mode]||1.7);
 function speakGuide(){
- const g=guide,w=g?.way;if(!w)return;const exit=w.into,side=w.side?' on your '+w.side:'',spot=exit?.number?'Exit '+exit.number:exit?exit.name||'the station entrance':g.name,l=g.on,m=l?minutesTo(l.depart):0,leaves=l?.loop?'. The Loop has no timetable, just line up':l?.every?'. '+(l.kind==='bus'?'The shuttle':l.name)+' comes about every '+l.often+' min':l&&m>=1?'. '+(l.kind==='bus'?'Bus ':'')+l.name+' leaves in '+m+' min':'';
+ const g=guide,w=g?.way;if(!w)return;const exit=w.into,side=w.side?' on your '+w.side:'',spot=exit?.number?'Exit '+exit.number:exit?exit.name||'the station entrance':g.name,l=g.on,m=l?minutesTo(g.dep??l.depart):0,leaves=l?.loop?'. The Loop has no timetable, just line up':l?.every?'. '+(l.kind==='bus'?'The shuttle':l.name)+' comes about every '+l.often+' min':l&&m>=1?'. '+(l.kind==='bus'?'Bus ':'')+l.name+' leaves in '+m+' min':'';
  const text=cue(g,{goal:spot+side,arrived:(exit?'You’re at '+spot+'. Follow the signs inside.':g.station?'You’re at the YouBike station, '+g.name+'.'+(g.need==='docks'?' Return your bike here.':''):'You’ve arrived at '+g.name+'.')+(leaves&&leaves.slice(1)+'.'),summary:mins(Math.max(1,Math.ceil((g.at?.left??w.meters)/(g.rate||74))))+', '+metric(g.at?.left??w.meters)+leaves});
  if(text&&voiceOn())say(text,/ now\.$/.test(text));
 }
@@ -1516,6 +1524,7 @@ function drawGuide(){
  else{const s=w.steps[0];ico=s?.icon||'ahead';big=(g.off&&w.out?.number?'Leave by Exit '+w.out.number+', then '+(s?s.text[0].toLowerCase()+s.text.slice(1):'walk'):s?.text)||'Walk to '+goal;small=s?'For '+metric(s.meters):'';}
  const links=g.n>=0&&g.on&&!g.station&&trip?connections(g.n,Date.now()+(here_?0:left/(g.rate||74))*60000,!!here_,Date.now()+(here_?0:left/Math.max(BRISK,g.rate||74))*60000):[],link_=worst(links);
  watchInfo(big,small,link_);
+ g.dep=links.find(x=>x.j===g.n)?.at;
  const bar=el('div','turn',button('round',back,icon('back')),el('span','turn-ico',icon(ico)),el('div','turn-text',el('strong','',big),small?el('small','',small):null));bar.firstChild.setAttribute('aria-label','Back');bar.setAttribute('role','status');
  if(canSpeak()){const on=voiceOn(),b=button('round voice',()=>{store.put('voice',!on);if(on)hush();else say(big+(small&&/^(In|For) /.test(small)?', '+small[0].toLowerCase()+small.slice(1):'')+'.',true);toast(on?'Voice off':'Voice on');drawGuide();},icon(on?'sound':'mute'));b.setAttribute('aria-label','Spoken directions');b.setAttribute('aria-pressed',String(on));bar.append(b);}if(link_)bar.append(connStrip(link_));$('top').replaceChildren(bar);if(bar.offsetHeight!==g.tall){g.tall=bar.offsetHeight;setSnap(snap,true);if(!g.follow)fitGuide();}
  const minutes=Math.max(1,Math.ceil(left/(g.rate||74))),target=el('div','target');
@@ -1524,9 +1533,9 @@ function drawGuide(){
  if(g.station){const s=bikes.current(g.station),n=g.need==='docks'?s?.docks:s?.bikes;if(s)out.push(el('div','catch',el('span','rack'+(n<3?' low':''),rack(g.station,g.need)+' now'),n?null:el('small','tardy','Go back to pick another station.')));}
  if(g.then)out.push(button((here_?'primary':'second')+' wide',g.then[2],icon(g.then[1]),g.then[0]));
  if(g.legs>g.leg+1)out.push(button((here_?'primary':'second')+' wide',()=>openLeg(g.leg+1,true),icon(g.leg?'walk':'bike'),g.leg?'Bike returned: walk the last part':'Got a bike: start riding'));
- if(g.on&&g.n>=0&&g.on.stops?.length>1)out.push(button((here_||!g.on.every&&minutesTo(g.on.depart)<0?'primary':'second')+' wide',()=>openBoard(g.n,true,true),icon(g.on.kind),'I’m on board: show my stops'));
+ if(g.on&&g.n>=0&&g.on.stops?.length>1)out.push(button((here_||!g.on.every&&minutesTo(g.dep??g.on.depart)<0?'primary':'second')+' wide',()=>openBoard(g.n,true,true),icon(g.on.kind),'I’m on board: show my stops'));
  if(g.sign&&!here_&&!g.station)out.push(note('Look for '+g.sign+' on the '+(g.kind==='rail'?'station':'stop')+' sign.'));
- if(g.on){const l=g.on,any=anyOf(l),box=el('div','catch',el('span','board',lineChip(l),el('span','','toward '+(l.toward||'end of line'))));const m=minutesTo(l.depart);box.append(...[l.where?el('small','','Boards at: '+l.where+'. The pin is approximate, so follow the '+(l.loop?'Loop':'CES shuttle')+' signs.'):null,el('strong','',l.every?often(l):m<-1?(left<90?'Did you get on?':nextOne(l)):m<1?'Leaving now':'Leaves in '+mins(m)+' ('+clock(l.depart)+')')].filter(Boolean));
+ if(g.on){const x=links.find(x=>x.j===g.n),l=x?x.l:g.on,dep=x?x.at:l.depart,any=anyOf(g.on),box=el('div','catch',el('span','board',lineChip(l),el('span','','toward '+(l.toward||'end of line'))));const m=minutesTo(dep);box.append(...[l.where?el('small','','Boards at: '+l.where+'. The pin is approximate, so follow the '+(l.loop?'Loop':'CES shuttle')+' signs.'):null,el('strong','',l.every?often(l):m<-1?(left<90?'Did you get on?':nextOne(l)):m<1?'Leaving now':'Leaves in '+mins(m)+' ('+clock(dep)+')')].filter(Boolean));
   if(!links.length&&!l.every&&!here_&&p&&m>=-1&&m<Math.floor(left/BRISK)){const next=upcoming(l).find(x=>x.at>Date.now()+left/74*60000);box.append(el('small','tardy',next?'Tight. After that: '+next.name+' in '+minutesTo(next.at)+' min.':'You may not make this one.'));}if(any)box.append(any);out.push(box);}
  if(w){const list=el('ol','turns');if(w.out?.number)list.append(el('li','',icon('flag'),el('span','','Leave the station by Exit '+w.out.number)));w.steps.forEach((s,i)=>{const li=el('li',p&&i<k?'done':p&&i===k?'now':'',icon(s.icon),el('span','',s.text),el('small','',metric(s.meters)));if(p&&i===k)li.setAttribute('aria-current','step');list.append(li);});list.append(el('li','last',icon('flag'),el('span','',(exit?'Go in at '+goal:g.name)+side)));out.push(list);}
  const spot=exit?.xy||g.end;out.push(link('See the '+(g.kind==='place'?'place':exit?'entrance':what)+' in Street View','https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+spot.map(v=>v.toFixed(6)).join('%2C'),'second wide'));
@@ -1628,7 +1637,7 @@ let newer=false,checked=0;
 async function checkVersion(){if(Date.now()-checked<50000)return;checked=Date.now();try{const mine=new URL(import.meta.url).searchParams.get('v'),v=(await (await fetch('/',{cache:'no-store'})).text()).match(/app\.js\?v=(\d+)/)?.[1];if(!v||!mine||+v<=+mine||sessionStorage.getItem('nextstop.updated')===v)return;newer=v;useNewer();}catch{}}
 function useNewer(){
  if(!newer||bringing||mini.pip||document.querySelector('dialog[open]')||document.activeElement?.matches?.('input,textarea'))return;
- const p=standing(),going=!!p&&underWay(p);if(!going&&(screen!=='home'||pausedTrip()))return;
+ const p=standing(),going=!!p&&underWay(p);if(going&&p.trip?.wake)return;if(!going&&(screen!=='home'||pausedTrip()))return;
  if(going)keepTrip();sessionStorage.setItem('nextstop.updated',newer);location.reload();
 }
 const lookForNewer=()=>{if(document.visibilityState!=='visible')return;checkVersion();useNewer();};

@@ -1527,4 +1527,10 @@ export default {"Taipei":"타이베이",
 "Time includes live traffic from TomTom, for its fastest route right now.":"시간은 TomTom의 실시간 교통 정보를 반영한, 지금 가장 빠른 경로 기준입니다.",
 "The line and turns shown here may differ.":"여기에 표시된 경로선과 회전 안내는 다를 수 있습니다.",
 "Driving times send your start and destination to TomTom.":"자동차 소요 시간을 계산할 때 출발지와 목적지가 TomTom에 전송됩니다.",
-"Live traffic from TomTom":"TomTom 실시간 교통 정보"};
+"Live traffic from TomTom":"TomTom 실시간 교통 정보",
+"Hurry to make it":"서두르면 탈 수 있어요",
+"You’re on your way":"가는 중이에요",
+"Arrive about {0} at {1}":"{1}에 {0}쯤 도착",
+"Turn off alerts in other apps":"다른 앱 알림 끄기",
+"Walk fast to make it":"빨리 걸으면 탈 수 있어요",
+"The app restarted. Turn the wake-up on again.":"앱이 다시 시작됐어요. 하차 알람을 다시 켜세요."};
