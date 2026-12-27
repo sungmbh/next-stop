@@ -2,7 +2,7 @@ import {askWalks,timeRows,footSeconds} from './foot.mjs?v=72';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=72';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=73';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
 import * as gcal from './calendar.mjs?v=31';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
@@ -10,7 +10,7 @@ import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=72';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=72';
+import {createMap} from './map.mjs?v=73';
 import * as tp from './tp.mjs?v=64';
 import * as globe from './globe.mjs?v=72';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -21,7 +21,7 @@ import * as bikes from './bikes.mjs?v=72';
 import {mixed,worthIt} from './mix.mjs?v=72';
 import * as rides from './ride.mjs?v=33';
 import {sensible} from './trips.mjs?v=63';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=72';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=73';
 import * as sf from './sf.mjs?v=66';
 import * as bay from './bay.mjs?v=72';
 import {feedAt} from './live.mjs?v=4';
@@ -1133,7 +1133,26 @@ const reachOf=l=>l.every?350:l.line||l.way&&(!l.way.ids||l.track_?.of.length>l.s
 // Moving along the line faster than anyone walks, past the stop where you'd get on.
 function boarded(i){
  const h=here(),l=trip?.legs[i];if(!h||!l||l.kind==='bike'||l.stops.length<2||trip.auto?.has(i)||h.acc>65||Date.now()-h.at>15000)return false;
- const t=trackOf(i),p=rides.along(t,h.xy);return p.off<reachOf(l)&&p.done>110&&p.done<t.total-60&&(h.speed>3.2||p.done>450&&h.speed>1.9);
+ const t=trackOf(i),p=rides.along(t,h.xy);if(!(p.off<reachOf(l)&&p.done>110&&p.done<t.total-60&&(h.speed>3.2||p.done>450&&h.speed>2.4))){l.hit=0;return false;}
+ // Two readings a few seconds apart, so one jump of the GPS doesn't put you on board.
+ if(!l.hit||h.at-l.hit>60000)l.hit=h.at;return h.at-l.hit>=3000;
+}
+// Off the vehicle: walking pace past the last stop, long enough that a bus crawling in traffic doesn't count.
+// Leaving the line to the side is clear after a few seconds; carrying straight on could still be the bus, so it takes longer.
+function walkedOff(r,h){
+ const l=r.leg,end=l.to.xy,d=meters(h.xy,end);r.outAt=h.at;
+ if(h.acc>=45||h.speed>=2.6||d<=(railish(l)?90:45)||d>=500){r.out=null;return false;}
+ const o=r.out||={at:h.at,xy:h.xy,n:0};o.n++;
+ const t=r.track,back=rides.pointAt(t,Math.max(0,t.total-60)),k=Math.cos(end[0]*Math.PI/180),ax=(end[1]-back[1])*k,ay=end[0]-back[0],bx=(h.xy[1]-end[1])*k,by=h.xy[0]-end[0],len=Math.hypot(ax,ay)*Math.hypot(bx,by)||1;
+ const straight=(ax*bx+ay*by)/len>0&&d*Math.abs(ax*by-ay*bx)/len<30,aside=!straight&&rides.along(t,h.xy,r.done).off>Math.max(30,h.acc);
+ return o.n>=3&&meters(o.xy,h.xy)>=12&&h.at-o.at>=(aside?10000:45000);
+}
+// The phone noticed you got off: say so and carry on with whatever comes next.
+let justOff=false;
+function gotOff(){
+ const next=afterRide(),n=ride.n;navigator.vibrate?.(200);justOff=true;next.go();
+ if(justOff&&voiceOn()){if(trip?.legs[n+1]&&ride?.n===n+1)say('You’re off. Now take '+ride.leg.name+'.',true);else if(!guide)say('You’ve arrived at '+to.label+'.',true);}
+ justOff=false;
 }
 function openBoard(i,on=false,replace=false){
  const l=trip.legs[i];if(guide)closeGuide();if(ride)closeRide();if(on)(trip.auto||=new Set()).add(i);
@@ -1177,7 +1196,7 @@ function moveRide(first=false){
   if(b.left===0)r.reached=true;
   if(r.reached&&trip.legs[r.n+1]&&boarded(r.n+1)){openBoard(r.n+1,true,true);return;}
   // Walking away from the last stop means you're off.
-  if(r.reached&&good&&h.acc<45&&h.speed<2.6&&meters(h.xy,l.to.xy)>(railish(l)?90:45)&&meters(h.xy,l.to.xy)<500&&(r.out=(r.out||0)+(h.at!==r.outAt?1:0),r.outAt=h.at,r.out>=3)){afterRide().go();return;}
+  if(r.reached&&good&&h.at!==r.outAt&&walkedOff(r,h)){gotOff();return;}
   r.missed=r.reached&&good&&h.speed>4&&meters(h.xy,l.to.xy)>300;
  }
  drawRide();mapRide(first);
@@ -1227,7 +1246,8 @@ function enterGuide(){
  const g=guide;map.setRoute(null);map.setPath(null);map.setPin(g.kind==='place'?g.end:null);
  askCompass();
  // Phones only let a page start talking right after a tap, so the first words come at once.
- if(voiceOn())say(doing[g.mode||'walk']+' to '+(g.kind==='place'?'':'the '+(g.kind==='rail'?'station, ':'stop, '))+g.name+'.',true);
+ if(voiceOn()){if(justOff)say('You’re off.',true);say(doing[g.mode||'walk']+' to '+(g.kind==='place'?'':'the '+(g.kind==='rail'?'station, ':'stop, '))+g.name+'.',!justOff);}
+ justOff=false;
  keepAwake(g);
  if(g.kind!=='place'&&!net())signAt(city,g.on?.from.xy||g.end,g.kind==='rail').then(t=>{if(guide===g&&t){g.sign=t;drawGuide();}});
  setSnap('half',true);drawGuide();fitGuide();if(!g.way)findWay();else{moveGuide();if(g.way.online)ownWay(g);}
