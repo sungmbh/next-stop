@@ -1,7 +1,7 @@
 // Bay Area engine: live departures and trips for every operator from the worldwide planner, with the
 // timetables built into the app (Muni, BART, Caltrain) for the map, station lists and when that can't load.
-import * as globe from './globe.mjs?v=109';
-import * as sf from './sf.mjs?v=109';
+import * as globe from './globe.mjs?v=110';
+import * as sf from './sf.mjs?v=110';
 import {latestPlan} from './arrive.mjs?v=1';
 import {predictions,feedTrip,feedStop} from './live.mjs?v=4';
 export const indexes=sf.indexes,findStops=sf.findStops,board=sf.board,linesAt=sf.linesAt,nextRuns=sf.nextRuns,everyLine=sf.everyLine,timetableEnds=sf.timetableEnds,traced=sf.traced;
@@ -14,7 +14,7 @@ export async function retime(rows){
  for(const r of rows){const names=new Map();let provider=null;for(const id of r.trips||[]){const n=feedTrip(id);if(!n)continue;provider=n[0];names.set(n[1],id);}
   if(provider)for(const x of [r,...r.alts||[]]){const stop=feedStop(x.at);if(stop)asks.push({x,names,provider,stop,trips:[...names.keys()]});}}
  const got=await sf.departures(asks).catch(()=>[]);
- asks.forEach(({x,names},i)=>{const t=got[i];if(!t)return;x.times=[...new Set(t.map(d=>d.at))].slice(0,12);x.live=t[0].live;if(x.ref)x.ref={...x.ref,trip:names.get(t[0].trip),at:t[0].at};});
+ asks.forEach(({x,names},i)=>{const t=got[i];if(!t)return;x.times=[...new Set(t.map(d=>d.at))].slice(0,12);x.live=t[0].live;x.liveTimes=t.filter(d=>d.live).map(d=>d.at);if(x.ref)x.ref={...x.ref,trip:names.get(t[0].trip),at:t[0].at};});
  return rows;
 }
 // Two questions, so that frequent city buses don't push trains and ferries off the list.
