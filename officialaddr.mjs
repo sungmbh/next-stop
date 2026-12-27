@@ -1,6 +1,7 @@
 // Street addresses from the cities' own address files, so a house number lands on its door:
 // San Francisco (Enterprise Addressing System, data.sf.gov, public domain) and Taipei (Civil Affairs door-number
 // points, Open Government Data License). Files are built by tools/build-addresses-sf.py and -tp.py.
+import {addresses} from './places.mjs?v=108';
 const files=new Map();
 const load=name=>{if(!files.has(name))files.set(name,fetch('/'+name+'.bin?v=1').then(r=>{if(!r.ok||!r.body)throw Error('Addresses are not available');return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).catch(e=>{files.delete(name);throw e;}));return files.get(name);};
 const shard=(s,n)=>{let h=0;for(const c of s)h=(h*31+c.codePointAt(0))%1000003;return h%n;};
@@ -56,7 +57,17 @@ export async function tpAddresses(raw){
  }
  return out;
 }
+// "No. 7, Section 5, Xinyi Road, Taipei": find the road's Chinese name, then ask the city file.
+async function tpEnglish(raw){
+ if(/\p{Script=Han}/u.test(raw)||/new taipei/i.test(raw))return [];
+ const section=/\bsec(?:tion|\.)?\s*(\d)/i.exec(raw)?.[1],lane=/\b(?:lane|ln)\b/i.test(raw),alley=/\b(?:alley|aly)\b/i.test(raw);
+ const hit=(await addresses('tp',raw)).find(p=>p.score<20&&p.zh&&(!section||p.name.includes('Sec. '+section))&&lane===/\bLane\b/.test(p.name)&&alley===/\bAlley\b/.test(p.name));
+ if(!hit)return [];
+ const no=hit.label.split(' ')[0];
+ return (await tpAddresses(hit.zh+no.replace('-','之')+'號')).map(p=>({...p,label:hit.label,sub:p.label+' · '+p.sub}));
+}
 export const officialAddresses=async(city,raw)=>{
+ if(/\btaipei\b/i.test(raw)||city==='tp'){const t=await tpEnglish(raw).catch(()=>[]);if(t.length)return t;}
  if(/[臺台]北市/.test(raw)||city==='tp'){const t=await tpAddresses(raw);if(t.length)return t;}
  return city==='sf'||/san francisco|\bsf\b|\b941\d\d\b/i.test(raw)?sfAddresses(raw):[];
 };

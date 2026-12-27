@@ -1606,4 +1606,5 @@ export default {"My CES days":"我的 CES 日程",
 "Get off here: {0}":"在这里下车：{0}",
 "Your saved places and recent places stay on this phone.":"保存和最近的地点只留在这部手机上。",
 "For trips in the Bay Area, Las Vegas, Los Angeles and worldwide, your start and destination are sent to Transitous, and so are address searches in Las Vegas, Los Angeles and worldwide.":"湾区、拉斯维加斯、洛杉矶和全球的行程，起点和终点会发送给 Transitous，拉斯维加斯、洛杉矶和全球的地址搜索也一样。",
-"In Taipei, that only happens for driving, cycling, long walks and when the built-in timetables have no route.":"台北只有在驾车、骑行、长距离步行，或内置时刻表没有路线时才会发送。"};
+"In Taipei, that only happens for driving, cycling, long walks and when the built-in timetables have no route.":"台北只有在驾车、骑行、长距离步行，或内置时刻表没有路线时才会发送。",
+"likely to miss: {0} min":"可能赶不上：{0} 分钟"};

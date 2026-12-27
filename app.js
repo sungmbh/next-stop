@@ -1,45 +1,45 @@
 import {loadMarks,judge} from './marks.mjs?v=1';
-import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets} from './foot.mjs?v=86';
+import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets} from './foot.mjs?v=108';
 import * as wake from './wake.mjs?v=81';
 import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=63';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=95';
-import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=63';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=108';
+import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=108';
 import * as gcal from './calendar.mjs?v=93';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=63';
 import {findNames,townAt,baseName} from './names.mjs?v=2';
-import {far,setWhere} from './units.mjs?v=1';
+import {far,setWhere} from './units.mjs?v=108';
 import * as area from './area.mjs?v=63';
 import {findCities,loadWorld} from './world.mjs?v=20';
-import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=86';
+import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=108';
 import {bindMic,stopDictation} from './entry.mjs?v=35';
-import {createMap} from './map.mjs?v=93';
+import {createMap} from './map.mjs?v=108';
 import * as tp from './tp.mjs?v=82';
-import * as globe from './globe.mjs?v=86';
+import * as globe from './globe.mjs?v=108';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
-import {officialAddresses} from './officialaddr.mjs?v=1';
-import * as tc from './tc.mjs?v=86';
+import {officialAddresses} from './officialaddr.mjs?v=108';
+import * as tc from './tc.mjs?v=108';
 import {usAddresses,startsWithNumber} from './usaddr.mjs?v=2';
-import {street} from './street.mjs?v=86';
-import * as bikes from './bikes.mjs?v=86';
-import {mixed,worthIt} from './mix.mjs?v=86';
+import {street} from './street.mjs?v=108';
+import * as bikes from './bikes.mjs?v=108';
+import {mixed,worthIt} from './mix.mjs?v=108';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible,catchable} from './trips.mjs?v=98';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=93';
-import * as sf from './sf.mjs?v=106';
-import * as bay from './bay.mjs?v=106';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=108';
+import * as sf from './sf.mjs?v=108';
+import * as bay from './bay.mjs?v=108';
 import {feedAt,feedStop} from './live.mjs?v=4';
-import * as la from './la.mjs?v=86';
-import * as vegas from './vegas.mjs?v=86';
+import * as la from './la.mjs?v=108';
+import * as vegas from './vegas.mjs?v=108';
 import * as ces from './ces.mjs?v=31';
 import * as apps from './ride-apps.mjs?v=3';
 import * as cesData from './cesdata.mjs?v=91';
 import {syncCes,fixed} from './cessync.mjs?v=93';
 import {dayPlanner,redrawPlanner} from './cesmap.mjs?v=93';
-import {cesGuide,mark} from './cesguide.mjs?v=93';
+import {cesGuide,mark} from './cesguide.mjs?v=108';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -102,10 +102,10 @@ function saved(key){const v=store.get(key+'.'+city)??null;
  if(city==='sf'){const s=store.get('sf.'+key);if(s?.length>=3&&inside(s.slice(1,3),'sf'))return {label:key==='home'?'Home':'Office',sub:s[0],xy:s.slice(1,3)};}
  return v?.length>=4&&inside(v.slice(2,4),city)?{label:slotName(key),sub:v[1],xy:v.slice(2,4)}:null;}
 function savePlace(key,p){const name=slotName(key),ok=city==='sf'?store.put('sf.'+key,[p.label,...p.xy]):store.put(key+'.'+city,[name,p.label,...p.xy]);toast(ok?name+' saved on this device':'This browser didn’t allow saving '+name);}
-const recents=()=>(store.get('recent.'+city)||[]).filter(r=>r&&typeof r.label==='string'&&inside(r.xy,city));
+const recents=()=>(store.get('recent.'+city)||[]).filter(r=>r&&typeof r.label==='string'&&inside(r.xy,city)).map(ownPin);
 // A recent place saved from a wrong map listing is forgotten, so it can't send anyone there again.
 const meantWell=async c=>{const marks=await loadMarks(c),list=store.get('recent.'+c)||[],good=list.filter(r=>judge(marks,r.label,r.xy,r.sub,(a,b)=>meters(a,b))!=='wrong');if(marks.length&&good.length<list.length)store.put('recent.'+c,good);};
-function remember(p){if(['Home','Hotel','Office','Dropped pin'].includes(p.label))return;store.put('recent.'+city,[{label:p.label,sub:p.sub||'',xy:p.xy,...(p.door?{door:p.door}:{})},...recents().filter(r=>r.label!==p.label)].slice(0,6));}
+function remember(p){if(['Home','Hotel','Office','Dropped pin'].includes(p.label))return;store.put('recent.'+city,[{label:p.label,sub:p.sub||'',xy:p.xy,...(p.door?{door:p.door}:{}),...(p.orig?{orig:p.orig}:{})},...recents().filter(r=>r.label!==p.label)].slice(0,6));}
 let toastTimer;function toast(text){$('toast').textContent=text;$('toast').classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('on'),3600);}
 
 // ---------- which way you're facing ----------
@@ -658,7 +658,7 @@ function cesNext(){
  return button('event tap ces',()=>directions({label:x.title,sub:x.sub,xy:x.xy,event:{title:x.title,at:x.at}}),icon('clock'),el('span','row-text',el('strong','',clock(x.at)+' '+x.title),el('small','',tell)),el('span','event-go','Go'));
 }
 const NOT_TRACKED='scheduled, not tracked';
-const lineTime=r=>{if(r.sooner){const box=lineTime({...r,sooner:null}),early=r.sooner.filter(t=>minutesTo(t)<=90).slice(-2);if(early.length)box.append(el('small','is-early','sooner '+early.map(t=>Math.max(1,minutesTo(t))+(r.untracked?.includes(t)?'*':'')).join(', ')+' min'));if(early.some(t=>r.untracked?.includes(t))&&!box.textContent.includes(NOT_TRACKED))box.append(el('small','','* '+NOT_TRACKED));return box;}if(r.untracked?.length){const box=lineTime({...r,untracked:null,marks:r.untracked}),shown=r.times.slice(0,3).filter((t,i)=>!i||minutesTo(t)<=90);if(shown.some(t=>r.untracked.includes(t)))box.append(el('small','',(r.untracked.includes(r.times[0])?'':'* ')+NOT_TRACKED));return box;}if(r.far){const box=lineTime({...r,far:false});box.classList.add('is-far');box.append(el('small','','too far to walk'));return box;}const [first,...later]=r.times;if(!r.every&&!first)return el('span','dep-time',el('strong','','–'),el('small','','none this week'));return r.every?el('span','dep-time',el('strong','','Every '+r.every+' min'),el('small','','until '+clock(r.until))):el('span','dep-time'+(r.live?' is-live':''),...(minutesTo(first)>90&&dayOf(first)!==dayOf(Date.now())?[el('strong','',clock(first)),el('small','',dayOf(first))]:[el('strong','',until(first))]),later.length&&minutesTo(later[0])<=90?el('small','','then '+later.filter(t=>minutesTo(t)<=90).slice(0,2).map(t=>Math.max(1,minutesTo(t))+(r.marks?.includes(t)&&!r.marks.includes(r.times[0])?'*':'')).join(', ')):r.live?liveTag():null);};
+const lineTime=r=>{if(r.sooner){const box=lineTime({...r,sooner:null}),early=r.sooner.filter(t=>minutesTo(t)<=90).slice(-2);if(early.length)box.append(el('small','is-early','likely to miss: '+early.map(t=>Math.max(1,minutesTo(t))+(r.untracked?.includes(t)?'*':'')).join(', ')+' min'));if(early.some(t=>r.untracked?.includes(t))&&!box.textContent.includes(NOT_TRACKED))box.append(el('small','','* '+NOT_TRACKED));return box;}if(r.untracked?.length){const box=lineTime({...r,untracked:null,marks:r.untracked}),shown=r.times.slice(0,3).filter((t,i)=>!i||minutesTo(t)<=90);if(shown.some(t=>r.untracked.includes(t)))box.append(el('small','',(r.untracked.includes(r.times[0])?'':'* ')+NOT_TRACKED));return box;}if(r.far){const box=lineTime({...r,far:false});box.classList.add('is-far');box.append(el('small','','too far to walk'));return box;}const [first,...later]=r.times;if(!r.every&&!first)return el('span','dep-time',el('strong','','–'),el('small','','none this week'));return r.every?el('span','dep-time',el('strong','','Every '+r.every+' min'),el('small','','until '+clock(r.until))):el('span','dep-time'+(r.live?' is-live':''),...(minutesTo(first)>90&&dayOf(first)!==dayOf(Date.now())?[el('strong','',clock(first)),el('small','',dayOf(first))]:[el('strong','',until(first))]),later.length&&minutesTo(later[0])<=90?el('small','','then '+later.filter(t=>minutesTo(t)<=90).slice(0,2).map(t=>Math.max(1,minutesTo(t))+(r.marks?.includes(t)&&!r.marks.includes(r.times[0])?'*':'')).join(', ')):r.live?liveTag():null);};
 const stopOf=r=>({name:r.stop,xy:r.xy,stopId:r.stopId,kind:r.kind});
 // Tapping a line shows where it goes. Lines without a list of stops open the stop instead.
 const openLine=r=>{if(!r.ref){openStop(stopOf(r));return;}line={...r,city};go('line');};
@@ -670,7 +670,7 @@ function byLine(rows){const lines=new Map();for(const r of rows){const k=r.liste
 const starred=(r,row)=>el('div','fav-row',row,star(r));
 const firstDue=r=>r.every?Date.now()+60000*(parseInt(r.every)||8)/2:r.times[0]??Infinity;
 // A far stop leads with the first run you can walk to; sooner ones stay listed under it.
-const reachable=r=>{const cost=r.listed?lineCost(r):0;if(!(cost>600))return r;const from=Date.now()+(cost-60)*1000,i=r.times.findIndex(t=>t>=from);return i===0?r:i<0?{...r,far:true}:{...r,times:r.times.slice(i),sooner:r.times.slice(0,i),live:false};};
+const reachable=r=>{const cost=r.listed?lineCost(r):0;if(!(cost>600))return r;const from=Date.now()+(cost-60)*1000,i=r.times.findIndex(t=>t>=from);return i===0?r:i<0?{...r,far:true}:{...r,times:r.times.slice(i),sooner:r.times.slice(0,i),live:r.liveTimes?r.liveTimes.includes(r.times[i]):!!r.live&&!r.untracked?.includes(r.times[i])};};
 function lineBlock(g){
  const head=lineChip(g.find(r=>!variant(r.name))||g[0]);head.group=g;if(variant(head.line.name)){head.lastChild.textContent=parentName(head.line.name);}
  const row=r=>starred(r,button('dep',()=>openLine(r),el('span','dep-main',el('strong','',(variant(r.name)?plainName(r.name)+' · ':'')+towardText(r)),el('small','',[r.stop,typeof r.foot==='number'&&screen==='place'?footText(r.foot):r.listed&&meters(here().xy,r.xy)>=2000?distance(meters(here().xy,r.xy))+' away':walkLabel(screen==='place'?place.xy:here()?.xy,r.xy)].filter(Boolean).join(' · '))),lineTime(reachable(r))));
@@ -796,9 +796,15 @@ function calendarHelp(){
 // Where a street address can be typed without its town.
 const usRegion=(c,near)=>{const state={sf:'CA',la:'CA',lv:'NV'}[c];return state?{state,near,inside:xy=>inside(xy,c)}:null;};
 // A pin you moved stays where you put it, on this phone.
-const pinKey=p=>nameKey(p.label)+'|'+(p.orig||p.xy).map(v=>v.toFixed(3)).join(',');
-function ownPin(p){const f=(store.get('pinfix')||{})[pinKey(p)];return f?{...p,orig:p.orig||p.xy,xy:f,sub:[p.sub,'your pin'].filter(Boolean).join(' · ')}:p;}
-const addressLike=q=>/^\s*\d+[a-z]?\s+.*\b(st|street|ave?|avenue|blvd|boulevard|rd|road|dr|drive|way|ln|lane|ct|court|pl|place|ter|terrace|cir|hwy|highway|broadway)\b/i.test(q)||/\d\s*號/.test(q.normalize('NFKC'));
+function pinKey(p){return nameKey(p.label)+'|'+(p.orig||p.xy).map(v=>v.toFixed(3)).join(',');}
+function ownPin(p){const f=(store.get('pinfix')||{})[pinKey(p)];return f?{...p,orig:p.orig||p.xy,xy:f,sub:[String(p.sub||'').replace(/(^| · )your pin$/,''),'your pin'].filter(Boolean).join(' · ')}:p;}
+// Recent places and Home or Office follow a moved pin too.
+function moveKept(p,fixed){
+ const old=p.orig||p.xy,same=r=>meters(r.xy,old)<30||meters(r.xy,p.xy)<30||r.label===p.label&&meters(r.xy,old)<150;
+ store.put('recent.'+city,(store.get('recent.'+city)||[]).map(r=>r?.xy&&same(r)?{...r,xy:fixed.xy,orig:r.orig||r.xy,sub:fixed.label===r.label?fixed.sub:r.sub}:r));
+ for(const k of slots()){const s=saved(k);if(s&&same({...s,label:s.sub}))savePlace(k,{label:s.sub,xy:fixed.xy});}
+}
+const addressLike=q=>/(^|[\s,])no\.\s*\d+|^\s*no\s+\d+/i.test(q)||/\b(road|rd|street|st|avenue|ave|boulevard|blvd)\b\.?(,?\s*(section|sec\.?)\s*\d+)?,?\s+(no\.?\s*)?\d+\s*(,|$)/i.test(q)||/^\s*\d+[a-z]?\s+.*\b(st|street|ave?|avenue|blvd|boulevard|rd|road|dr|drive|way|ln|lane|ct|court|pl|place|ter|terrace|cir|hwy|highway|broadway)\b/i.test(q)||/\d\s*號/.test(q.normalize('NFKC'));
 // A house number comes from the city's own address file where there is one. Anything else says how sure it is.
 async function placesIn(c,q,mid){
  const [official,list]=await Promise.all([addressLike(q)||/^\s*\d{1,5}\s+[a-z]{3,}/i.test(q)?officialAddresses(c,q).catch(()=>[]):[],lookIn(c,q,mid).catch(e=>e)]);
@@ -808,14 +814,26 @@ async function placesIn(c,q,mid){
  if(titled&&!list.length){const found=await lookIn(c,titled,mid).catch(()=>[]);if(found.length)return found.map(ownPin);}
  if(!addressLike(q)&&!official.length)return list.map(ownPin);
  if(official.length){
-  const other=list.find(p=>p.us&&meters(p.xy,official[0].xy)>150);if(other&&official.length===1)official[0].sub+=' · other map data is '+distance(meters(other.xy,official[0].xy))+' off';
+  const home=official[0].sub.split(',')[0],other=list.find(p=>p.us&&p.sub.startsWith(home+',')&&meters(p.xy,official[0].xy)>150);if(other&&official.length===1)official[0].sub+=' · other map data is '+distance(meters(other.xy,official[0].xy))+' off';
   return [...official,...list.filter(p=>p.type!=='address'&&!official.some(o=>meters(o.xy,p.xy)<200))].map(ownPin);
  }
- const no=q.normalize('NFKC').match(/^\s*(\d+)/)?.[1]||q.normalize('NFKC').match(/(\d+)\s*號/)?.[1];
- return list.map(p=>ownPin(p.tc?p:{...p,sub:[p.sub,p.us?'approximate position':no&&p.label.normalize('NFKC').includes(no)?'approximate, check the pin':'approximate, street only'].filter(Boolean).join(' · ')}));
+ if(!list.length&&c!=='w'){const street=await streetOnly(c,q);if(street.length)return street.map(ownPin);}
+ return list.map(p=>ownPin(flagged(q,p)));
+}
+// No city record: say how sure the spot is.
+function flagged(q,p){
+ if(p.tc||p.official||/approximate/.test(p.sub||''))return p;
+ const t=q.normalize('NFKC'),no=(t.match(/\bno\.?\s*(\d+)/i)||t.match(/(\d+)\s*號/)||t.match(/^\s*(\d+)/)||t.match(/\s(\d+)\s*(,|$)/))?.[1];
+ return {...p,sub:[p.sub,p.us?'approximate position':no&&p.label.normalize('NFKC').includes(no)?'approximate, check the pin':'approximate, street only'].filter(Boolean).join(' · ')};
+}
+// A Chinese address whose door isn't listed still finds its street.
+async function streetOnly(c,q){
+ const m=q.normalize('NFKC').replace(/\s+/g,'').replace(/^\d{3,6}/,'').replace(/^[臺台]灣/,'').match(/^(?:\p{Script=Han}{2}[市縣])?(\p{Script=Han}{1,3}?[區鄉鎮市])(?:\p{Script=Han}{1,3}里)?(\p{Script=Han}+?(?:路|街|大道)(?:[一二三四五六七八九\d]段)?).*號/u);
+ if(!m)return [];const got=await globe.lookup(m[2]+' '+m[1],cities[c].start).catch(()=>[]);
+ return got.filter(p=>p.label===m[2]&&p.sub.includes(m[1])&&inside(p.xy,c)).slice(0,1).map(p=>({...p,sub:[p.sub,'approximate, street only'].join(' · ')}));
 }
 // The same check in Google Maps, one tap. Only a link: nothing from Google comes into the app.
-const googleText=p=>(/^\d|號/.test(p.label)?p.label+', '+String(p.sub||'').split(' · ')[0]:p.xy.map(v=>v.toFixed(6)).join(','));
+const googleText=p=>(!p.orig&&/^\d|號/.test(p.label)?p.label+', '+String(p.sub||'').split(' · ')[0]:p.xy.map(v=>v.toFixed(6)).join(','));
 const googlePlace=p=>link('Check in Google Maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(googleText(p)),'second');
 const googleTrip=()=>link('Check this trip in Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+encodeURIComponent(googleText(to))+(from?'&origin='+encodeURIComponent(googleText(from)):''),'second wide');
 let fixing=null;
@@ -933,7 +951,7 @@ function enterSearch(){
   // An exact airport code/name does not need a network request or a possibly unrelated city/station.
   const known=airports.some(p=>p.asked&&p.match<=1.3),there=!named||known?null:near&&meters(named.town.xy,mid)<30000?near:area.around(named.town.xy,1600),lists=known?[]:[near,there].filter(Boolean);
   let hood=null,looked=false;const part=known||!mid&&!named?null:area.inHoods(q,mid,{named}).then(h=>hood=h,()=>{}).finally(()=>looked=true);
-  const [spots]=await Promise.all([known?[]:globe.lookup(q,mid).catch(()=>null),Promise.race([Promise.allSettled([...lists.map(l=>l.first),part]),pause(2500)])]);if(!live())return;
+  const [spots]=await Promise.all([known?[]:globe.lookup(q,mid).then(l=>addressLike(q)?l.map(p=>p.kind==='pin'?flagged(q,p):p):l).catch(()=>null),Promise.race([Promise.allSettled([...lists.map(l=>l.first),part]),pause(2500)])]);if(!live())return;
   const pick=p=>pickPlace(p,side==='to'&&!saveAs&&!cameFromRoutes),n=p=>el('span','away',distance(meters(p.xy,here().xy))),line=p=>Object.assign(row(glyph(p),p.label,p.sub,()=>pick(p),here()?n(p):null),{place:p});
   const wider=everywhere(q,mid,list,pick,xy=>here()?el('span','away',distance(meters(xy,here().xy))):null);
   let shown,fits=false;const full=()=>lists.every(l=>l.done)&&(!part||looked),draw=done=>{
@@ -977,7 +995,7 @@ function directions(p){paused=null;how='transit';remember(p);to=p;from=null;when
 function editEnd(which){cameFromRoutes=true;openSearch(which);}
 function enterPick(){
  if(fixing){const p=fixing;map.setRoute(null);map.setPath(null);map.setFocus([]);map.setPin(null);$('top').replaceChildren(header('Move the map','Put the marker on the door of '+p.label));
-  $('body').replaceChildren(button('primary wide',()=>{const xy=map.center(),all=store.get('pinfix')||{},orig=p.orig||p.xy;all[pinKey(p)]=xy;store.put('pinfix',all);const fixed={...p,orig,xy,sub:[String(p.sub||'').replace(/ · your pin$/,''),'your pin'].filter(Boolean).join(' · ')};if(p.end){delete fixed.end;to=fixed;result=null;}else place=fixed;fixing=null;toast('Pin saved on this phone');back();},'Set pin here'));setSnap('peek',true);map.near(p.xy);return;}
+  $('body').replaceChildren(button('primary wide',()=>{const xy=map.center(),all=store.get('pinfix')||{},orig=p.orig||p.xy;all[pinKey(p)]=xy;if(['Home','Office','Hotel'].includes(p.label)&&p.sub)all[pinKey({label:p.sub.split(' · ')[0],xy:orig})]=xy;store.put('pinfix',all);const fixed={...p,orig,xy,sub:[String(p.sub||'').replace(/ · your pin$/,''),'your pin'].filter(Boolean).join(' · ')};delete fixed.door;moveKept(p,fixed);if(p.end){delete fixed.end;to=fixed;result=null;}else place=fixed;fixing=null;toast('Pin saved on this phone');back();},'Set pin here'));setSnap('peek',true);map.near(p.xy);return;}
  map.setRoute(null);map.setPath(null);map.setFocus([]);map.setPin(null);const what=saveAs?slotName(saveAs):side==='from'?'starting point':'destination';
  $('top').replaceChildren(header('Move the map','Put the marker on your '+what));
  $('body').replaceChildren(button('primary wide',()=>{const xy=map.center();if(!inside(xy,city)||!map.covers(xy)){toast('Pick a spot inside the map area');return;}choose({label:'Dropped pin',sub:'Chosen on the map',xy});},'Set '+what));setSnap('peek',true);
