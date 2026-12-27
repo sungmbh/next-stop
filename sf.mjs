@@ -69,11 +69,13 @@ export async function nearbyLines(xy){
  const rows=await linesWithin(xy,0),all=oneWay(rows).size?addReturns(rows,await linesWithin(xy,400)):rows;
  return {rows:all.sort((a,b)=>a.distance-b.distance||a.times[0]-b.times[0]),note:''};
 }
-async function linesWithin(xy,extra){
+// A saved line always has a next time, however far off: look a day and a half ahead in the timetable.
+export async function nextRuns(xy){return linesWithin(xy,0,129600);}
+async function linesWithin(xy,extra,horizon=5400){
  const all=await indexes(),now=Math.floor(Date.now()/1000),rows=new Map(),rt=await predictions();
  for(const {provider,index} of all){const max=(provider==='SF'?500:1200)+extra,wanted=new Map(),info=new Map();
   index.patterns.forEach(([route,,to,stops],pi)=>{let best=null;for(let i=0;i<stops.length-1;i++){if(!stops[i][1])continue;const s=index.stops[stops[i][0]];if(!s)continue;const d=meters(xy,s.slice(1,3));if(d<=max&&(!best||d<best.d))best={d,i,s};}if(best){wanted.set(pi,best.i);info.set(pi,{...best,route,to,pi,id:stops[best.i][0]});}});
-  for(const [pi,found] of upcoming(index,wanted,now,5400,rt?.trips[provider])){const times=[...found.keys()].sort((a,b)=>a-b),live=found.get(times[0]);const x=info.get(pi),[label,mode]=index.routes[x.route]||[x.route,3],key=provider+'|'+label.replace(/-[NSEW]$/,'')+'|'+x.to,old=rows.get(key),d=Math.round(x.d);
+  for(const [pi,found] of upcoming(index,wanted,now,horizon,rt?.trips[provider])){const times=[...found.keys()].sort((a,b)=>a-b),live=found.get(times[0]);const x=info.get(pi),[label,mode]=index.routes[x.route]||[x.route,3],key=provider+'|'+label.replace(/-[NSEW]$/,'')+'|'+x.to,old=rows.get(key),d=Math.round(x.d);
    if(old&&old.distance<d-1)continue;const same=old&&Math.abs(old.distance-d)<=1,merged=same?new Set([...old.all,...times]):new Set(times);
    rows.set(key,{...look(provider,label,mode),...(provider==='SF'?{dir:index.patterns[x.pi][1]}:{}),toward:x.to||'',stop:x.s[0],xy:x.s.slice(1,3),stopId:x.id,distance:d,ref:{provider,pattern:x.pi,from:x.i},all:merged,live:same?old.live||live:live});}}
  return [...rows.values()].map(({all,...x})=>({...x,times:[...all].sort((a,b)=>a-b).slice(0,12).map(t=>t*1000)}));

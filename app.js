@@ -28,8 +28,8 @@ import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible,catchable} from './trips.mjs?v=98';
 import {canSpeak,say,hush,cue} from './voice.mjs?v=93';
-import * as sf from './sf.mjs?v=93';
-import * as bay from './bay.mjs?v=93';
+import * as sf from './sf.mjs?v=103';
+import * as bay from './bay.mjs?v=103';
 import {feedAt,feedStop} from './live.mjs?v=4';
 import * as la from './la.mjs?v=86';
 import * as vegas from './vegas.mjs?v=86';
@@ -85,7 +85,7 @@ const minutesTo=t=>Math.floor((t-Date.now())/60000);
 // The day too, when it isn't today.
 const dayOf=t=>new Intl.DateTimeFormat('en-US',{timeZone:cities[city].tz,weekday:'short',month:'short',day:'numeric'}).format(new Date(t));
 const stamp=t=>(dayOf(t)===dayOf(Date.now())?'':dayOf(t)+', ')+clock(t);
-const until=t=>{const m=minutesTo(t);return m<1?'Now':m>90?clock(t):m+' min';};
+const until=t=>{const m=minutesTo(t);return m<1?'Now':m>90?stamp(t):m+' min';};
 const mins=n=>n<60?n+' min':Math.floor(n/60)+' hr'+(n%60?' '+n%60+' min':'');
 const duration=t=>Math.max(1,Math.round((t.arrive-Math.max(t.leaveBy,Date.now()))/60000));
 // With a time picked, it's either when you leave or when you want to be there.
@@ -549,11 +549,13 @@ function quickest(s){
 async function loadMine(s){
  const c=city,key=entryKey(s),old=myTimes.get(key),engine=cities[c].engine;if(!engine||old&&(old.busy||Date.now()-old.at<(net()?240000:60000)))return;
  const job={at:Date.now(),busy:true,rows:old?.rows||null};myTimes.set(key,job);
- try{const got=await engine.nearbyLines(s.xy);if(got.online)await engine.retime?.(got.rows);job.rows=got.rows.filter(r=>sameLine(s,r)&&atStop(s,r));job.failed=false;}catch{job.failed=true;}
+ try{const got=await engine.nearbyLines(s.xy);if(got.online)await engine.retime?.(got.rows);job.rows=got.rows.filter(r=>sameLine(s,r)&&atStop(s,r));
+  // Nothing in the next 90 minutes is not "no departure": find the next one in the timetable.
+  if(engine.nextRuns&&!soonest(job.rows).length){const far=(await engine.nextRuns(s.xy)).filter(r=>sameLine(s,r)&&atStop(s,r));if(far.length)job.rows=far;}job.failed=false;}catch{job.failed=true;}
  job.busy=false;if(city===c)redrawStops();
 }
 // What is leaving for this saved stop. What's already on screen nearby is used before asking again.
-function stopRows(s){const q=quickest(s);if(q)return [q];const own=(near?.rows||[]).filter(r=>sameLine(s,r)&&atStop(s,r));if(own.length&&s.line)return own;loadMine(s);return myTimes.get(entryKey(s))?.rows||(own.length?own:null);}
+function stopRows(s){const q=quickest(s);if(q)return [q];const own=(near?.rows||[]).filter(r=>sameLine(s,r)&&atStop(s,r));if(soonest(own).length&&s.line)return own;loadMine(s);return myTimes.get(entryKey(s))?.rows||(own.length?own:null);}
 const soonest=rows=>(rows||[]).flatMap(r=>r.times.filter(t=>t>Date.now()-30000).map(t=>({r,t}))).sort((a,b)=>a.t-b.t);
 // Seconds on foot along the mapped way, stairs counted as slower.
 useStreets(async(a,b)=>{const c=walkable(a);if(!c||walkable(b)!==c)return null;const w=await walkPath(c,a,b);return w&&(w.meters+.5*w.steps.reduce((sum,x)=>sum+(x.icon==='stairs'?x.meters:0),0))/74*60;});
