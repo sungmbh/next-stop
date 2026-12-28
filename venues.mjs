@@ -1,6 +1,6 @@
 // Restaurants, cafés, shops and other named venues, searched on the device.
 import {places,crossStreet} from './entry.mjs?v=116';
-import {trad,otherSpelling} from './waypoints.mjs?v=119';
+import {trad,otherSpelling} from './waypoints.mjs?v=124';
 import {loadMarks,loadFar,matchMarks,judge,fold as plain} from './marks.mjs?v=123';
 import {townAt} from './names.mjs?v=117';
 const cache=new Map();
@@ -60,7 +60,8 @@ const checked=p=>p.kind==='landmark'||p.kind==='airport',sure=p=>checked(p)&&p.s
 // One of a kind: the exact name counts more than how far away it is.
 const landmarkType=/park|historic|geographic|beach|museum|stadium|zoo|aquarium|college|university|education|hospital|hotel|resort|casino|shopping mall|^arts|theat|music venue|library|monument|pier|travel|transport|station|terminal|attraction|viewpoint|marina|campus|event|garden|sports and recreation|government|civic|community|airport|^place$|landmark|plaza|bridge/i,single=new Set(['attraction','museum','university','college','stadium','station','zoo','theme_park','hospital','theatre','townhall','arts_centre','aquarium','ferry_terminal','monument','mall','hotel']);
 // A listing with no street address, named exactly like a well-known landmark that is somewhere else.
-const wrongPin=(marked,p)=>{const name=norm(p.label),same=marked.filter(m=>m.fame>=20&&m.names.includes(name));return same.length>0&&same.every(m=>apart(m.xy,p.xy)>2500);};
+// "Golden Gate Bridge, San Francisco, California" borrows the name the same way.
+const wrongPin=(marked,p)=>{const names=[norm(p.label),norm(p.label.split(',')[0])],same=marked.filter(m=>m.fame>=20&&m.names.some(n=>names.includes(n)));return same.length>0&&same.every(m=>apart(m.xy,p.xy)>2500);};
 export async function findPlaces(city,raw,near,addressSearch){
  const q=norm(raw),parts=q.split(' ');if(q.length<1)return [];
  const [known,all,marked]=await Promise.all([places(city,trad(raw),addressSearch).catch(()=>null),files(city).first.then(()=>files(city).done,()=>null),loadMarks(city)]);if(!known&&!all)throw Error('Search unavailable');
