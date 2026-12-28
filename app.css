@@ -230,3 +230,5 @@ h2{font-size:1rem;font-weight:750;letter-spacing:-.015em;margin-top:20px}
 .your-line>small{color:var(--muted);font-weight:700}.your-line>strong{font-size:1.9rem;letter-spacing:-.03em;line-height:1.1}.your-line .then-times{color:var(--muted);font-size:.9rem}
 .rescue{margin:0 0 14px}.rescue h2{margin:4px 0}.rescue .second.wide{margin-top:8px}
 .back-here{margin:0 0 10px}
+.all-lines{margin:10px 0}.line-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:8px;margin:8px 0 14px}.line-pick{min-height:44px;border:0;border-radius:10px;color:#fff;font:inherit;font-weight:800;padding:0 4px}.near-line{scroll-margin-top:8px}.stops li.keep{flex-wrap:wrap}.stops li .stop-deps{flex:0 0 100%;display:grid;gap:4px;font-weight:400;cursor:default}.stop-dep{display:flex;gap:10px;align-items:baseline}.stop-dep strong{min-width:64px}.stop-dep.is-live strong{color:var(--live)}.stop-deps .second{justify-self:start;margin-top:4px}
+.stops li.keep[aria-expanded=true]:after{top:16px}

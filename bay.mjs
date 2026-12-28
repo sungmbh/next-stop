@@ -1,10 +1,10 @@
 // Bay Area engine: live departures and trips for every operator from the worldwide planner, with the
 // timetables built into the app (Muni, BART, Caltrain) for the map, station lists and when that can't load.
 import * as globe from './globe.mjs?v=124';
-import * as sf from './sf.mjs?v=127';
+import * as sf from './sf.mjs?v=131';
 import {latestPlan} from './arrive.mjs?v=1';
 import {predictions,feedTrip,feedStop} from './live.mjs?v=4';
-export const indexes=sf.indexes,findStops=sf.findStops,board=sf.board,linesAt=sf.linesAt,nextRuns=sf.nextRuns,everyLine=sf.everyLine,timetableEnds=sf.timetableEnds,traced=sf.traced;
+export const indexes=sf.indexes,findStops=sf.findStops,board=sf.board,linesAt=sf.linesAt,nextRuns=sf.nextRuns,everyLine=sf.everyLine,timetableEnds=sf.timetableEnds,traced=sf.traced,allStops=sf.allStops,stopTimes=sf.stopTimes;
 import {withFerries} from './ferries.mjs?v=1';
 export const mapData=()=>withFerries(sf.mapData());
 // The trip service's answer for a stop can leave out runs (see bothAnswers() in globe.mjs). For Muni, BART and Caltrain

@@ -128,6 +128,19 @@ export async function departures(asks){
    seq.forEach(([at,board],pos)=>{if(at!==stop||!board||pos===seq.length-1)return;for(const day of days){if(!runs(index,service,day))continue;const x=tripTimes(index,id,day,rt.trips[provider]),t=x?.at(pos,1);if(t>=now-30&&t<=now+14400)out.push({at:t*1000,live:x.live,trip:id});}});}
   return out.length?out.sort((a,b)=>a.at-b.at):null;});
 }
+// Every stop of the run you're looking at, also the ones before yours, so any of them can be picked.
+export async function allStops(ref){
+ const {index}=(await indexes()).find(x=>x.provider===ref.provider);
+ return index.patterns[ref.pattern][3].map(([id])=>{const s=index.stops[id];return {name:s[0],xy:s.slice(1,3)};});
+}
+// The next departures of one line, one way, at one stop on it (short turns included). Live where the feed has them.
+export async function stopTimes(ref,pos){
+ const {provider,index}=(await indexes()).find(x=>x.provider===ref.provider),[route,dir,,seq]=index.patterns[ref.pattern],id=seq[pos][0],wanted=new Map();
+ index.patterns.forEach(([r,d,,stops],pi)=>{if(r!==route||d!==dir)return;const i=stops.findIndex(([x,on])=>on&&x===id);if(i>=0&&i<stops.length-1)wanted.set(pi,i);});
+ const rt=(await predictions())?.trips[provider],out=new Map();
+ for(const [,times] of upcoming(index,wanted,Math.floor(Date.now()/1000),5400,rt))for(const [t,live] of times)if(!out.get(t)?.live)out.set(t,{at:t*1000,live:!!live,untracked:live===null});
+ return [...out.values()].sort((a,b)=>a.at-b.at).slice(0,4);
+}
 // Where a line near you goes, with the times of the next one.
 export async function onward(r){
  const {provider,pattern,from}=r.ref,{index}=(await indexes()).find(x=>x.provider===provider),seq=index.patterns[pattern][3],first=Math.round(r.times[0]/1000),rt=(await predictions())?.trips[provider];let run=null;
