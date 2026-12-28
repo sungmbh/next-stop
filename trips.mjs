@@ -16,6 +16,13 @@ export const broken=t=>!t.walkOnly&&!t.flex&&(!t.legs?.length||t.arrive<t.leaveB
 const cab=t=>!!(t.taxiIn||t.taxiOut);
 // A taxi is only offered when going on foot to the ride would get you there much later, or not at all.
 const needless=(t,trips)=>cab(t)&&trips.some(u=>u!==t&&!cab(u)&&!broken(u)&&u.arrive<=t.arrive+120*MIN);
+// The first `room` of a sorted list, except that a ride with no change arriving within half an hour of the
+// earliest is never left out for one more way with a change.
+export function withDirect(sorted,room){
+ const top=sorted.slice(0,room),first=Math.min(...top.map(t=>t.arrive)),lone=t=>!t.walkOnly&&t.legs?.length===1;
+ for(const t of sorted.slice(room)){if(!lone(t)||t.arrive-first>30*MIN)continue;let i=top.length-1;while(i>0&&(lone(top[i])||top[i].walkOnly))i--;if(i>0)top[i]=t;}
+ return top.sort((a,b)=>sorted.indexOf(a)-sorted.indexOf(b));
+}
 export function sensible(trips,now=Date.now()){
  // Half an hour in a taxi just to reach a bus or train is no transit route.
  trips=trips.filter(t=>!broken(t)&&(t.taxiIn||0)+(t.taxiOut||0)<=30);trips=trips.filter(t=>!needless(t,trips));

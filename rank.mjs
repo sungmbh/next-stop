@@ -3,6 +3,14 @@ const radians=x=>x*Math.PI/180;
 const distance=(a,b)=>{const y=radians(b[0]-a[0]),x=radians(b[1]-a[1]);return 12742000*Math.asin(Math.sqrt(Math.sin(y/2)**2+Math.cos(radians(a[0]))*Math.cos(radians(b[0]))*Math.sin(x/2)**2));};
 const walk=m=>Math.ceil(m*1.22/1.28);
 const nearby=(stops,xy,max)=>new Map(Object.entries(stops).map(([id,s])=>[id,distance(xy,s.slice(1,3))]).filter(([,m])=>m<=max).map(([id,m])=>[id,walk(m)]));
+// The list is short, so what goes in it matters. A ride with no change is its own way to go, not one more variant:
+// every one that arrives within half an hour of the best is in. Changes that start on the same line share three
+// places until there is room to spare, so they can't push everything else out.
+export function shortList(rides,fastest,room=12){
+ const direct=rides.filter(r=>r.legs.length===1&&r.seconds-fastest.seconds<=1800).slice(0,room),picked=[],spare=[],starts=new Map();
+ for(const r of rides){if(direct.includes(r))continue;const k=r.legs[0].provider+'|'+r.legs[0].label,n=starts.get(k)||0;starts.set(k,n+1);(n<3?picked:spare).push(r);}
+ return [...direct,...picked,...spare].slice(0,room);
+}
 export function optionsForSF(sources,origin,destination,now,accept=()=>true,maxWalk=850){
  const best=new Map(),arrivals=[],departures=[],byMode=new Set();
  // Keep only the best version of each distinct route.
@@ -16,7 +24,8 @@ export function optionsForSF(sources,origin,destination,now,accept=()=>true,maxW
    const leg=(i,j,s,e)=>({provider,trip:trip.id,i,j,from:live.stops[i][0],to:live.stops[j][0],label,mode,headsign:live.headsign,stopsRidden:j-i,start:s,end:e,board:index.stops[live.stops[i][0]],alight:index.stops[live.stops[j][0]]});
    for(const [i,e] of live.events){const [sid,canBoard]=live.stops[i];if(!canBoard||e.departure===null||e.departure<now||e.departure>now+5400)continue;
     for(const [j,f] of live.events){const [tid,,canExit]=live.stops[j];if(!canExit||i>=j||f.arrival===null||f.arrival<=e.departure||f.arrival>now+7200)continue;
-     const wi=start.get(sid),wo=finish.get(tid),canCatch=wi!==undefined&&e.departure>=now+wi+30;
+     // Standing at the stop, the one pulling out within the minute is still yours to board.
+     const wi=start.get(sid),wo=finish.get(tid),canCatch=wi!==undefined&&e.departure>=now+(wi<=45?0:wi+30);
      if(!canCatch&&wo===undefined)continue;
      const l=leg(i,j,e.departure,f.arrival);
      if(canCatch){if(wo!==undefined)keep({legs:[l],walkIn:wi,walkOut:wo,transferWalk:0,walk:wi+wo,seconds:l.end+wo-now,changes:0});arrivals.push({l,wi,trip:trip.id});}
@@ -46,7 +55,8 @@ export function optionsForSF(sources,origin,destination,now,accept=()=>true,maxW
  // the first to arrive leads and the others are named with it.
  const rides=[],shared=new Map();
  for(const r of [...byLines.values()].map(x=>x.r).sort(order)){const ride=r.legs.at(-1),before=r.legs.length>1?r.legs[0]:null;
-  const k=[before&&[before.provider,before.label,before.from,before.to],ride.provider,ride.mode,ride.from,ride.to].join('|'),at=shared.get(k);
+  // The F runs on the street, not through the subway, so it is never named together with another line.
+  const k=[before&&[before.provider,before.label,before.from,before.to],ride.provider,ride.mode,ride.from,ride.to,ride.provider==='SF'&&ride.label==='F'?'F':''].join('|'),at=shared.get(k);
   if(at===undefined){shared.set(k,rides.length);rides.push(r);continue;}
   const head=rides[at];if(r.seconds-head.seconds>180){rides.push(r);continue;}
   const last=head.legs.at(-1);rides[at]={...head,legs:[...head.legs.slice(0,-1),{...last,also:[...last.also||[],ride]}]};}
@@ -58,5 +68,5 @@ export function optionsForSF(sources,origin,destination,now,accept=()=>true,maxW
  const fewestStops=fastest?[...rides].sort((a,b)=>a.legs.reduce((n,l)=>n+l.stopsRidden,0)-b.legs.reduce((n,l)=>n+l.stopsRidden,0)||a.seconds-b.seconds)[0]:null;
  // Nothing within an easy walk: accept a longer one rather than show no route at all.
  if(!fastest&&maxWalk===850)return optionsForSF(sources,origin,destination,now,accept,1800);
- return {fastest,recommended,leastWalking,fewestStops,alternatives:rides.slice(0,12),seenModes:[...byMode]};
+ return {fastest,recommended,leastWalking,fewestStops,alternatives:fastest?shortList(rides,fastest).sort(order):[],seenModes:[...byMode]};
 }
