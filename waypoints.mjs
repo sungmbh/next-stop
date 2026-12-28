@@ -5,7 +5,7 @@ const pairs=new Map([...simple].map((c,i)=>[c,[...full][i]]).filter(([a,b])=>a!=
 export const trad=s=>s.replace(anySimple,c=>pairs.get(c));
 export const key=s=>trad(String(s??'').normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/[.'’]/g,'').replace(/臺/g,'台')).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 // Short and long ways to write the same word. "Salt and Straw" is also "Salt & Straw", which reads as "salt straw".
-const longShort={mr:'mister',mister:'mr',mt:'mount',mount:'mt',ft:'fort',fort:'ft'};
+const longShort={mr:'mister',mister:'mr',sf:'san francisco',mt:'mount',mount:'mt',ft:'fort',fort:'ft'};
 export const otherSpelling=s=>s.replace(/(?<=\S) and (?=\S)/g,' ').split(' ').map(w=>longShort[w]||w).join(' ');
 const words=s=>s.split(' ').filter(Boolean);
 // Compare complete name tokens first. Distance never turns a partial name into an exact match.

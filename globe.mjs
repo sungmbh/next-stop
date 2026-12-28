@@ -2,7 +2,7 @@
 // It gets the start and destination of a trip, and nothing else. Inside Taipei the app's own planner does the first or last part.
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {latestPlan} from './arrive.mjs?v=1';
-import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=119';
+import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=124';
 import {predictions,fix} from './live.mjs?v=4';
 import {usAddresses} from './usaddr.mjs?v=2';
 import * as tp from './tp.mjs?v=82';
