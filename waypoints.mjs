@@ -23,7 +23,7 @@ function match(a,q){
  return Infinity;
 }
 const airportWord=/\b(?:airport|aerodrome|aeropuerto|aeroporto|aeroport|flughafen|luchthaven|flygplats|havalimani)\b|機場|空港|공항/u;
-const transitWord=/\b(?:mrt|metro|subway|train|rail|railway|station|bus stop|shuttle)\b|捷運|地鐵|車站|역$/u;
+const transitWord=/\b(?:mrt|metro|bart|caltrain|subway|train|rail|railway|station|bus stop|shuttle)\b|捷運|地鐵|車站|역$/u;
 const facilityWord=/\b(?:parking|hotel|lounge|cargo|hangar|restaurant|museum|viewing|observation|rental|car hire|office)\b|飯店|停車|觀景/u;
 export const airportIntent=s=>airportWord.test(key(s));
 export const transitIntent=s=>transitWord.test(key(s));

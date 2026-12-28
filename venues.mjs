@@ -1,6 +1,6 @@
 // Restaurants, cafés, shops and other named venues, searched on the device.
 import {places,crossStreet} from './entry.mjs?v=116';
-import {trad,otherSpelling} from './waypoints.mjs?v=134';
+import {trad,otherSpelling} from './waypoints.mjs?v=135';
 import {loadMarks,loadFar,matchMarks,judge,fold as plain} from './marks.mjs?v=123';
 import {townAt} from './names.mjs?v=117';
 const cache=new Map();
@@ -95,9 +95,10 @@ export async function findPlaces(city,raw,near,addressSearch){
 // "Space Needle" typed in San Francisco means the one in Seattle, unless a place near you has that very name.
 async function famousFar(kept,raw,near){
  const q=plain(raw).replace(/^the /,'');if(q.length<6||/^\d+ /.test(q))return;
- const all=await loadFar(),bare=n=>n.replace(/^the /,''),main=all.find(m=>bare(plain(m.label))===q),m=main||all.find(m=>m.names.some(n=>bare(n)===q));if(!m||apart(m.xy,near)<50000||kept.some(p=>apart(p.xy,m.xy)<3000&&plain(p.label).includes(q)))return;
+ const all=await loadFar(),bare=n=>n.replace(/^the /,''),main=all.find(m=>bare(plain(m.label))===q),named=all.filter(m=>m.names.some(n=>bare(n)===q)),m=main||named[0];if(!m||apart(m.xy,near)<50000||kept.some(p=>apart(p.xy,m.xy)<3000&&plain(p.label).includes(q)))return;
  // Another name for a far place ("City Hall" for Linnahall in Tallinn) never outranks what's near you with those words in its name.
- if(!main&&kept.some(p=>apart(p.xy,near)<50000&&(' '+plain(p.label)+' ').includes(' '+q+' ')))return;
+ // Nor does a name several famous places share (Union Station is in Toronto, Chicago and Washington).
+ if((!main||named.length>1)&&kept.some(p=>apart(p.xy,near)<50000&&(' '+plain(p.label)+' ').includes(' '+q+' ')))return;
  let at=0;kept.forEach((p,i)=>{if(plain(p.label).replace(/^the /,'')===q&&apart(p.xy,near)<30000)at=i+1;});
  const town=await townAt(m.xy).catch(()=>'');
  kept.splice(at,0,{label:m.label,xy:m.xy,kind:'pin',type:m.type,sub:[m.type,town&&'near '+town].filter(Boolean).join(' · '),address:'',match:0,known:true,mark:true,world:true,lead:!at,cost:-1,away:apart(m.xy,near)});
