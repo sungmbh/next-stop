@@ -62,8 +62,10 @@ const landmarkType=/park|historic|geographic|beach|museum|stadium|zoo|aquarium|c
 // A listing with no street address, named exactly like a well-known landmark that is somewhere else.
 // "Golden Gate Bridge, San Francisco, California" borrows the name the same way.
 const wrongPin=(marked,p)=>{const names=[norm(p.label),norm(p.label.split(',')[0])],same=marked.filter(m=>m.fame>=20&&m.names.some(n=>names.includes(n)));return same.length>0&&same.every(m=>apart(m.xy,p.xy)>2500);};
+// What people call a place when the maps spell it out.
+const nicknames={'sf state':'san francisco state university','sfsu':'san francisco state university','sf state university':'san francisco state university'};
 export async function findPlaces(city,raw,near,addressSearch){
- const q=norm(raw),parts=q.split(' ');if(q.length<1)return [];
+ raw=nicknames[norm(raw)]||raw;const q=norm(raw),parts=q.split(' ');if(q.length<1)return [];
  const [known,all,marked]=await Promise.all([places(city,trad(raw),addressSearch).catch(()=>null),files(city).first.then(()=>files(city).done,()=>null),loadMarks(city)]);if(!known&&!all)throw Error('Search unavailable');
  const cost=(t,xy)=>t*2.2+Math.min(12,apart(xy,near)/1000)*.35,out=[];
  for(const p of known||[]){const xy=[p.lat,p.lon],street=p.kind==='address'||p.kind==='intersection';out.push({label:p.label,xy,kind:'pin',type:p.kind==='landmark'?'':p.kind,address:p.address||'',cross:p.cross,match:street?(p.score<1?0:2):p.score,known:!street&&(checked(p)||single.has(p.kind)||p.kind==='park'),cost:street&&p.score<1?-1:sure(p)?-.6:checked(p)&&p.score<=1&&q.length>3?.2:p.score===0&&single.has(p.kind)?Math.min(.4,cost(0,xy)):cost(p.score+(p.kind==='address'?1:0),xy)});}
@@ -86,12 +88,16 @@ export async function findPlaces(city,raw,near,addressSearch){
  for(const p of kept){const by=p.kind==='venue'||p.mark?await crossStreet(city,p.xy).catch(()=>null):p.cross;
   p.sub=p.mark?[p.type,by&&'near '+by].filter(Boolean).join(' · '):p.kind==='venue'?[p.english,p.type,p.address,by&&'near '+by].filter(Boolean).join(' · '):p.type==='intersection'?'Intersection':[p.address!==p.label&&p.address,by&&'near '+by].filter(Boolean).join(' · ')||(p.type==='address'?'Address':'');p.away=apart(p.xy,near);}
  await famousFar(kept,raw,near);
+ // "City Hall" in San Francisco means San Francisco City Hall.
+ const own={sf:'san francisco',la:'los angeles',lv:'las vegas'}[city],main=own?kept.findIndex(p=>norm(p.label)===own+' '+q):-1;if(main>=0){const [p]=kept.splice(main,1);kept.unshift({...p,match:0,cost:-1,known:true,mark:true});}
  return kept;
 }
 // "Space Needle" typed in San Francisco means the one in Seattle, unless a place near you has that very name.
 async function famousFar(kept,raw,near){
  const q=plain(raw).replace(/^the /,'');if(q.length<6||/^\d+ /.test(q))return;
- const m=(await loadFar()).find(m=>m.names.some(n=>n.replace(/^the /,'')===q));if(!m||apart(m.xy,near)<50000||kept.some(p=>apart(p.xy,m.xy)<3000&&plain(p.label).includes(q)))return;
+ const all=await loadFar(),bare=n=>n.replace(/^the /,''),main=all.find(m=>bare(plain(m.label))===q),m=main||all.find(m=>m.names.some(n=>bare(n)===q));if(!m||apart(m.xy,near)<50000||kept.some(p=>apart(p.xy,m.xy)<3000&&plain(p.label).includes(q)))return;
+ // Another name for a far place ("City Hall" for Linnahall in Tallinn) never outranks what's near you with those words in its name.
+ if(!main&&kept.some(p=>apart(p.xy,near)<50000&&(' '+plain(p.label)+' ').includes(' '+q+' ')))return;
  let at=0;kept.forEach((p,i)=>{if(plain(p.label).replace(/^the /,'')===q&&apart(p.xy,near)<30000)at=i+1;});
  const town=await townAt(m.xy).catch(()=>'');
  kept.splice(at,0,{label:m.label,xy:m.xy,kind:'pin',type:m.type,sub:[m.type,town&&'near '+town].filter(Boolean).join(' · '),address:'',match:0,known:true,mark:true,world:true,lead:!at,cost:-1,away:apart(m.xy,near)});
