@@ -21,19 +21,19 @@ import * as tp from './tp.mjs?v=82';
 import * as globe from './globe.mjs?v=124';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
 import {officialAddresses} from './officialaddr.mjs?v=110';
-import * as tc from './tc.mjs?v=126';
+import * as tc from './tc.mjs?v=127';
 import {usAddresses,startsWithNumber} from './usaddr.mjs?v=2';
 import {street} from './street.mjs?v=124';
 import * as bikes from './bikes.mjs?v=110';
 import {mixed,worthIt} from './mix.mjs?v=124';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
-import {sensible,catchable} from './trips.mjs?v=98';
+import {sensible,catchable,withDirect} from './trips.mjs?v=127';
 import {canSpeak,say,hush,cue} from './voice.mjs?v=121';
-import * as sf from './sf.mjs?v=126';
-import * as bay from './bay.mjs?v=126';
+import * as sf from './sf.mjs?v=127';
+import * as bay from './bay.mjs?v=127';
 import {feedAt,feedStop} from './live.mjs?v=4';
-import * as la from './la.mjs?v=126';
+import * as la from './la.mjs?v=127';
 import * as vegas from './vegas.mjs?v=124';
 import * as ces from './ces.mjs?v=31';
 import * as apps from './ride-apps.mjs?v=3';
@@ -487,6 +487,12 @@ for(const k of ['mystops.sf','rode.sf']){const list=store.get(k);if(!Array.isArr
  const next=list.map(x=>{if(!x||!/^BART /.test(x.line||'')||x.dir!=null&&x.toward===signText(x.toward))return x;const dir=x.dir??bartDir(x),toward=signText(x.toward);if(dir==null&&toward===x.toward)return x;changed=true;return {...x,toward,...(dir!=null?{dir}:{})};});
  if(changed)store.put(k,next);}
 const sameStop=(a,b)=>a.name===b.name&&meters(a.xy,b.xy)<40&&sameWay(a,b);
+// The every-line favorite at the 17th & Castro street stop meant the F: once, it becomes the F inbound there,
+// with the F back from the 4th Street corner beside it. Both are public Muni stops.
+{const list=store.get('mystops.sf'),f=(name,xy,toward,dir)=>({name,xy,kind:'rail',line:'F',toward,color:'#8a6d1c',dir,muni:true,pinned:true});
+ const two=[f('17th St & Castro St',[37.762576,-122.434979],'Fisherman`s Wharf',1),f('Market St & Stockton St',[37.785777,-122.405859],'Castro',0)];
+ const whole=x=>x&&!x.line&&x.name===two[0].name&&Array.isArray(x.xy)&&meters(x.xy,two[0].xy)<60;
+ if(Array.isArray(list)&&list.some(whole)&&!store.get('fav.f'))if(store.put('mystops.sf',[...list.filter(x=>x&&!whole(x)),...two.filter(n=>!list.some(x=>x&&x.line==='F'&&wayOf(x)===n.dir&&meters(x.xy,n.xy)<900))]))store.put('fav.f',1);}
 // Boarded twice or more: it joins your stops without saving it.
 const oftenStops=()=>(store.get('rode.'+city)||[]).filter(x=>x&&x.n>1&&inside(x.xy,city)).map(x=>({...x,often:true}));
 const once=list=>list.filter((s,i)=>!s.line||s.pinned||!list.slice(0,i).some(o=>o.line===s.line&&sameWay(o,s)&&meters(o.xy,s.xy)<900));
@@ -522,7 +528,10 @@ const tabs=()=>{if(!cities[city].engine)return null;const tab=(on,fn,...kids)=>{
 const myTimes=new Map();
 const redrawStops=()=>{if(!idle())return;if(screen==='home')drawHome();else if(screen==='stops')drawStops();};
 const entryKey=s=>city+s.name+s.xy.join()+(s.line||'')+(s.dir??s.toward??'');
-const atStop=(s,r)=>meters(r.xy,s.xy)<(s.kind==='rail'?220:45);
+// In San Francisco a street stop and the station under it are different places, even a few steps apart:
+// the F at 17th & Castro doesn't board in Castro Station.
+const apart=(a,b)=>city==='sf'&&(/ & /.test(a||'')&&!!b&&!/ & /.test(b)||/\bStation\b/.test(a||'')&&/ & /.test(b||''));
+const atStop=(s,r)=>meters(r.xy,s.xy)<(s.kind==='rail'?220:45)&&!apart(s.name,r.stop);
 const sameLine=(s,r)=>(r.kind==='rail')===(s.kind==='rail')&&(!s.line||r.name===s.line&&sameWay(s,{line:r.name,dir:r.dir,toward:r.toward}));
 const fits=(s,r)=>sameLine(s,r)&&(s.line?meters(r.xy,s.xy)<900:atStop(s,r));
 const stopChoices=r=>[r,...(r.alts||[]).map(a=>({...r,...a,alts:null}))];
@@ -565,7 +574,7 @@ function stopLines(s){if(s.line)return [];if(s.lines?.length)return s.lines;load
 async function loadLines(s){
  const c=city,key=entryKey(s),old=lineJobs.get(key),engine=cities[c].engine;if(!engine||old&&(old.busy||Date.now()-old.at<60000))return;
  const job={at:Date.now(),busy:true,lines:[]};lineJobs.set(key,job);const rail=s.kind==='rail',list=[],seen=new Set();
- const add=(rows,fresh)=>{const had=new Set(list.map(l=>l.name));for(const r of rows){const k=r.name+'|'+(dirOf(r)??r.toward);if(seen.has(k)||fresh&&had.has(r.name))continue;seen.add(k);list.push({name:r.name,kind:r.kind,color:r.color,...(r.ferry?{ferry:true}:{}),...(r.dark?{dark:true}:{}),toward:r.toward||'',...(dirOf(r)!==null?{dir:dirOf(r)}:{}),...(r.muni||muni(r)?{muni:true}:{}),stop:r.stop,xy:r.xy,stopId:r.stopId});}};
+ const add=(rows,fresh)=>{const had=new Set(list.map(l=>l.name));for(const r of rows){const k=r.name+'|'+(dirOf(r)??r.toward);if(apart(s.name,r.stop)||seen.has(k)||fresh&&had.has(r.name))continue;seen.add(k);list.push({name:r.name,kind:r.kind,color:r.color,...(r.ferry?{ferry:true}:{}),...(r.dark?{dark:true}:{}),toward:r.toward||'',...(dirOf(r)!==null?{dir:dirOf(r)}:{}),...(r.muni||muni(r)?{muni:true}:{}),stop:r.stop,xy:r.xy,stopId:r.stopId});}};
  add(await engine.linesAt?.(s.xy,rail).catch(()=>[])||[]);
  // Other operators, like AC Transit at a Muni stop, and cities without their own list.
  if(!list.length||c!=='tp'&&c!=='tc')add(await globe.linesAt(s.xy,rail).catch(()=>[]),true);
@@ -574,7 +583,7 @@ async function loadLines(s){
  store.put('mystops.'+c,(store.get('mystops.'+c)||[]).map(x=>x&&!x.line&&sameStop(x,s)?{...x,lines:list}:x));if(city===c)redrawStops();
 }
 function savedEntry(s){
- const at=stopLines(s),one=at.length===1?at[0]:null,rows=stopRows(s),next=soonest(rows),r=next[0]?.r||rows?.[0],q=quickest(s),from=q?{name:q.stop,xy:q.xy}:s,x={...s,dir:s.dir??r?.dir,muni:s.muni||!!r&&muni(r),...(/^BART /.test(s.line||'')&&next[0]?{toward:r.toward}:{})};
+ const at=stopLines(s).filter(l=>!apart(s.name,l.stop)),one=at.length===1?at[0]:null,rows=stopRows(s),next=soonest(rows),r=next[0]?.r||rows?.[0],q=quickest(s),from=q?{name:q.stop,xy:q.xy}:s,x={...s,dir:s.dir??r?.dir,muni:s.muni||!!r&&muni(r),...(/^BART /.test(s.line||'')&&next[0]?{toward:r.toward}:{})};
  const badge=l=>lineChip({kind:l.kind,ferry:l.ferry,name:l.name.replace(/^Caltrain /,''),color:l.color||'#22443a',dark:l.dark}),names=[...new Map(at.map(l=>[l.name,l])).values()];
  const chip=s.line?badge({kind:s.kind,name:s.line,color:r?.color||s.color}):names.length?el('span','stop-lines',...names.slice(0,6).map(l=>badge(one&&r?.name===l.name&&r.color?{...l,color:r.color}:l)),names.length>6?el('small','','+'+(names.length-6)):null):el('span','mine-pin',icon(s.kind==='rail'?'rail':'bus'));
  const way=s.line?towardText(x):one?towardText(one):s.name;
@@ -1082,7 +1091,7 @@ const covers=(a,b)=>!a.walkOnly&&!b.walkOnly&&a.legs.length===b.legs.length&&b.l
 let moreRoutes=false;
 function ranked(){
  if(!result)return [];const base=t=>by()?when-t.leaveBy:t.arrive-result.now,cost={best:t=>wet()?base(t)/60000+2*t.walk:bestCost(t,base(t)),fast:base,walk:t=>Math.round(t.walk)*1e6+base(t)/1000,stops:t=>(t.walkOnly?1e4:t.stops)*1e6+base(t)/1000}[pref];
- const seen=new Set(),kept=[];return result.trips.map(slide).filter(running).filter(t=>(canMake(t))&&(!by()||t.arrive<=when)).sort((a,b)=>cost(a)-cost(b)||a.arrive-b.arrive).filter(t=>{const k=t.walkOnly?'walk':t.legs.map(l=>l.name+l.toward+(l.long?l.depart:'')).join('>');if(seen.has(k)||kept.some(x=>covers(x,t)))return false;seen.add(k);kept.push(t);return true;}).slice(0,moreRoutes?24:8);
+ const seen=new Set(),kept=[];const all=result.trips.map(slide).filter(running).filter(t=>(canMake(t))&&(!by()||t.arrive<=when)).sort((a,b)=>cost(a)-cost(b)||a.arrive-b.arrive).filter(t=>{const k=t.walkOnly?'walk':t.legs.map(l=>l.name+l.toward+(l.long?l.depart:'')).join('>');if(seen.has(k)||kept.some(x=>covers(x,t)))return false;seen.add(k);kept.push(t);return true;});return withDirect(all,moreRoutes?24:8);
 }
 function shape(t){const end=to.xy,a=result.a;if(t.walkOnly)return [{walk:true,points:[a,end]}];
  const w=(i,points,x)=>{const k=t.walks?.[i];return {walk:true,points:k?.points||points,...(k?.way?{way:k.way,streets:k.way.streets}:{}),taxi:!!k?.taxi,...x};};
@@ -1865,7 +1874,7 @@ async function fillPlace(p,list){
   const special=await cities[c].engine.stopInfo?.(p);if(!ok())return;
   if(special){list.replaceChildren(...(special.loop?loopStop(special):special.rail?[el('h2','','Las Vegas Monorail'),note(special.where+(special.open?.open?', until '+clock(special.open.until)+'.':'. Closed right now, opens at '+clock(special.open?.from)+'.')),note('$6.25 a ride at the station, less online.'),link('Tickets and hours','https://www.lvmonorail.com/')]:shuttleStop(special)));return;}
   if(cities[c].net){const got=await cities[c].engine.nearbyLines(p.xy);if(!ok())return;const mine=got.rows.filter(r=>p.ferry?r.ferry&&meters(r.xy,p.xy)<250:r.stop===p.name&&meters(r.xy,p.xy)<60);list.replaceChildren(el('h2','','Departures'),...mine.map(nearRow),...(mine.length?[]:[note('Nothing is due to leave here soon.')]),credit());return;}
-  if(c==='sf'){if(!p.live||Date.now()-p.live.at>240000)p.live={at:Date.now(),got:await bay.nearbyLines(p.xy)};const got=p.live.got;if(got.online)await bay.retime(got.rows);if(!ok())return;const mine=got.online?got.rows.filter(r=>p.kind==='rail'?r.kind==='rail'&&meters(r.xy,p.xy)<220:meters(r.xy,p.xy)<45):[];if(mine.length){list.replaceChildren(el('h2','','Departures'),...mine.map(nearRow),credit());return;}}
+  if(c==='sf'){if(!p.live||Date.now()-p.live.at>240000)p.live={at:Date.now(),got:await bay.nearbyLines(p.xy)};const got=p.live.got;if(got.online)await bay.retime(got.rows);if(!ok())return;const mine=got.online?got.rows.filter(r=>p.kind==='rail'?r.kind==='rail'&&meters(r.xy,p.xy)<220&&!apart(p.name,r.stop):meters(r.xy,p.xy)<45):[];if(mine.length){list.replaceChildren(el('h2','','Departures'),...mine.map(nearRow),credit());return;}}
   const all=await cities[c].locations(),simple=p.name.toLowerCase(),points=all.filter(s=>s.name.toLowerCase()===simple&&meters(s.xy,p.xy)<(railMode(s)?170:380)&&(railMode(s)===(p.kind==='rail')||c==='sf')).sort((a,b)=>meters(a.xy,p.xy)-meters(b.xy,p.xy));
   const rail=points.filter(railMode).slice(0,1),groups=[...rail,...points.filter(s=>s.mode==='Bus'||s.mode==='Muni').slice(0,6)],nodes=[];
   const boards=await Promise.all(groups.map(s=>cities[c].engine.board(s).catch(()=>null)));if(!ok())return;

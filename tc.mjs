@@ -2,7 +2,7 @@
 // with live bus predictions through the app's own relay. TDX only publishes when buses leave their first stop, so
 // times at later stops are estimates unless they're live.
 import * as globe from './globe.mjs?v=124';
-import {optionsForSF} from './rank.mjs?v=126';
+import {optionsForSF} from './rank.mjs?v=127';
 import {sfRouteMode} from './entry.mjs?v=116';
 let job=null,held=null,pending=null;
 const data=()=>job||=fetch('/poi-tc-bus.bin?v=1').then(r=>{if(!r.ok||!r.body)throw Error('Schedule unavailable');return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(d=>{

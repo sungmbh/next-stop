@@ -1,7 +1,7 @@
 // Bus lines in the Los Angeles and Santa Barbara area that the worldwide planner doesn't have, from each
 // operator's own GTFS timetable (built by tools/ingest-timetables.py). Published times only, no live data.
 import {oneWay,addReturns} from './both.mjs?v=1';
-import {optionsForSF} from './rank.mjs?v=126';
+import {optionsForSF} from './rank.mjs?v=127';
 import {sfRouteMode} from './entry.mjs?v=116';
 import {timetableFeed,serviceDays,runs} from './sf-schedule.mjs?v=5';
 
