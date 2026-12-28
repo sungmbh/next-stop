@@ -128,10 +128,21 @@ export async function departures(asks){
    seq.forEach(([at,board],pos)=>{if(at!==stop||!board||pos===seq.length-1)return;for(const day of days){if(!runs(index,service,day))continue;const x=tripTimes(index,id,day,rt.trips[provider]),t=x?.at(pos,1);if(t>=now-30&&t<=now+14400)out.push({at:t*1000,live:x.live,trip:id});}});}
   return out.length?out.sort((a,b)=>a.at-b.at):null;});
 }
-// Every stop of the run you're looking at, also the ones before yours, so any of them can be picked.
+// Every stop of the run you're looking at, also the ones before yours, and the path it takes.
 export async function allStops(ref){
- const {index}=(await indexes()).find(x=>x.provider===ref.provider);
- return index.patterns[ref.pattern][3].map(([id])=>{const s=index.stops[id];return {name:s[0],xy:s.slice(1,3)};});
+ const {index}=(await indexes()).find(x=>x.provider===ref.provider),[route,,,seq]=index.patterns[ref.pattern],ids=seq.map(x=>x[0]),stops=ids.map(id=>{const s=index.stops[id];return {name:s[0],xy:s.slice(1,3)};});
+ return {stops,line:await traced({way:{route,ids},stops}).catch(()=>null)};
+}
+// A line's two directions near one spot. The two sides usually board at different stops, so each gets its own.
+export async function directions(name,xy){
+ const out=new Map();
+ for(const {provider,index} of await indexes()){const trips=new Map();for(const [pi] of Object.values(index.tripIndex))trips.set(pi,(trips.get(pi)||0)+1);
+  index.patterns.forEach(([route,dir,,stops],pi)=>{const [label,mode]=index.routes[route]||[route,3],v=look(provider,label,mode);if(v.name!==name)return;
+   let best=null;for(let i=0;i<stops.length-1;i++){if(!stops[i][1])continue;const s=index.stops[stops[i][0]];if(!s)continue;const d=meters(xy,s.slice(1,3));if(!best||d<best.d)best={d,i,s,id:stops[i][0]};}
+   // The usual run of that direction, unless only a variant comes by here.
+   if(!best)return;const rank=best.d<40?2:best.d<=400?1:0,n=trips.get(pi)||0,old=out.get(dir);if(old&&(old.rank>rank||old.rank===rank&&old.n>=n))return;
+   out.set(dir,{rank,n,row:{...v,dir:Number(dir),...(provider==='SF'?{muni:true}:{}),toward:sign(index,provider,pi),stop:best.s[0],xy:best.s.slice(1,3),stopId:best.id,distance:Math.round(best.d),ref:{provider,pattern:pi,from:best.i}}});});}
+ return [...out.values()].map(x=>x.row).sort((a,b)=>b.dir-a.dir);
 }
 // The next departures of one line, one way, at one stop on it (short turns included). Live where the feed has them.
 export async function stopTimes(ref,pos){
