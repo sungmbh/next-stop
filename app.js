@@ -30,8 +30,8 @@ import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible,catchable,withDirect} from './trips.mjs?v=127';
 import {canSpeak,say,hush,cue} from './voice.mjs?v=121';
-import * as sf from './sf.mjs?v=131';
-import * as bay from './bay.mjs?v=131';
+import * as sf from './sf.mjs?v=132';
+import * as bay from './bay.mjs?v=132';
 import {feedAt,feedStop} from './live.mjs?v=4';
 import * as la from './la.mjs?v=127';
 import * as vegas from './vegas.mjs?v=124';
@@ -515,30 +515,37 @@ function keepStop(p,on,exact=!!p.pinned){
  toast(on?'Added to Favorites':'Removed from Favorites');
 }
 // Any stop along a line can be a favorite, for that line in that direction.
-function stopRow(r,s,i,last,pos=null){
- const li=el('li',i?'':'on',el('span','',s.name),s.at?el('small','',clock(s.at)):null);if(last||!s.xy)return li;
+function stopRow(r,s,i,last,pos=null,from=0){
+ const li=el('li',i===from?'on':'',el('span','',s.name,i===from&&from?el('em','nearest','closest to you'):null),s.at?el('small','',clock(s.at)):null);if(last||!s.xy)return li;
  const e={name:s.name,xy:s.xy,kind:r.kind,line:r.name,toward:r.toward||'',color:r.color,pinned:true,...(dirOf(r)!==null?{dir:dirOf(r)}:{}),...(muni(r)?{muni:true}:{})};
  const on=keptStops().some(x=>x.line===e.line&&sameStop(x,e)),toggle=()=>{keepStop(e,!on,true);drawLine();},b=button('mine-side star'+(on?' on':''),toggle,icon('star'));
  b.setAttribute('aria-label',(on?'Remove from Favorites':'Add to Favorites'));b.setAttribute('aria-pressed',String(on));
  li.classList.add('keep');li.append(b);
  // Where the timetable is built in, tapping a stop drops down its own next departures.
  const engine=cities[city].engine;if(pos===null||!engine?.stopTimes){li.onclick=x=>{if(!x.target.closest('button'))b.click();};return li;}
- li.onclick=x=>{if(x.target.closest('button,.stop-deps'))return;r.openPos=r.openPos===pos?null:pos;r.deps=null;if(r.openPos!==null)loadStop(r);drawLine();};
+ li.onclick=x=>{if(x.target.closest('button,.stop-deps'))return;r.openPos=r.openPos===pos?null:pos;r.deps=null;map.setPin(r.openPos===null?null:s.xy);if(r.openPos!==null)loadStop(r);drawLine();};
  li.setAttribute('aria-expanded',String(r.openPos===pos));
  if(r.openPos===pos){const d=r.deps,soon=d&&d.filter(t=>t.at>Date.now()-30000);
   li.append(el('div','stop-deps',...(!d?[el('small','','Checking departures…')]:d==='failed'?[el('small','','Departures couldn’t load. Tap the stop to try again.')]:!soon.length?[el('small','','None in the next 90 minutes.')]:soon.map(t=>el('span','stop-dep'+(t.live?' is-live':''),el('strong','',until(t.at)),el('small','',clock(t.at)+(t.live?' · Live':t.untracked?' · '+NOT_TRACKED:' · timetable'))))),
    button('second'+(on?' star-on':''),toggle,icon('star'),on?'Remove from Favorites':'Add this stop to Favorites')));}
  return li;
 }
-// The line's stops, yours first. The ones before yours fold away above them, so any stop can be picked.
+// The whole route in one list, the stop nearest you marked, so any of them can be picked.
 function stopList(r,stops){
- const all=r.all,from=all?.ref.from,picks=!!(all&&cities[city].engine?.stopTimes);
- const list=picks?all.stops.slice(from).map((s,i)=>({...s,at:stops?.[i]?.name===s.name?stops[i].at:null})):stops;
+ const all=r.all,picks=!!(all&&cities[city].engine?.stopTimes);
+ const from=picks?all.ref.from:0,list=picks?all.stops.map((x,i)=>({...x,at:stops?.[i-from]?.name===x.name?stops[i-from].at:null})):stops;
  if(!list)return [skeleton()];if(!list.length)return [note('The list of stops couldn’t load.')];
- const before=picks?all.stops.slice(0,from):[];
- const earlier=before.length?el('details','line-later',el('summary','','Earlier stops ('+before.length+')'),el('ol','stops',...before.map((s,i)=>stopRow(r,s,i,false,i)))):null;
- if(earlier){earlier.open=!!r.showEarlier;earlier.ontoggle=()=>{r.showEarlier=earlier.open;};}
- return [list.length>1?note(picks?'Tap a stop for its departures. ☆ adds it to Favorites.':'Tap a stop to add it to Favorites.'):null,earlier,el('ol','stops',...list.map((s,i)=>stopRow(r,s,i,i===list.length-1,picks?from+i:null)))];
+ return [list.length>1?note(picks?'Tap your stop for its departures. ☆ adds it to Favorites.':'Tap a stop to add it to Favorites.'):null,from>3?button('second wide to-closest',()=>document.querySelector('#body ol.stops li.on')?.scrollIntoView({block:'center',behavior:'smooth'}),icon('me'),'Jump to the stop closest to you'):null,el('ol','stops',...list.map((x,i)=>stopRow(r,x,i,i===list.length-1,picks?i:null,from)))];
+}
+// Inbound and outbound as two buttons: the route, the map and the stops follow the one picked.
+function directionChips(r){
+ if(!r.pair||r.pair.length<2)return null;
+ return el('div','dirs',...r.pair.map(d=>{const on=d.dir===Number(r.dir),b=button('chip',()=>{if(!on)openDirection(d,true);},towardText(d));b.setAttribute('aria-pressed',String(on));return b;}));
+}
+const asRow=(d,times)=>({...d,times:times.map(t=>t.at),liveTimes:times.filter(t=>t.live).map(t=>t.at),untracked:times.filter(t=>t.untracked).map(t=>t.at),live:!!times[0]?.live});
+async function openDirection(d,swap=false){
+ const times=await cities[city].engine.stopTimes(d.ref,d.ref.from).catch(()=>[]);
+ if(!swap){openLine(asRow(d,times));return;}if(screen!=='line')return;line={...asRow(d,times),city};show('line');
 }
 function loadStop(r){
  const pos=r.openPos;cities[city].engine.stopTimes(r.ref,pos).then(d=>{if(r.openPos!==pos)return;r.deps=d;if(line===r&&screen==='line')drawLine();}).catch(()=>{if(r.openPos===pos){r.deps='failed';if(line===r&&screen==='line')drawLine();}});
@@ -610,7 +617,30 @@ async function loadLines(s){
  job.busy=false;job.lines=list;if(!list.length)return;
  store.put('mystops.'+c,(store.get('mystops.'+c)||[]).map(x=>x&&!x.line&&sameStop(x,s)?{...x,lines:list}:x));if(city===c)redrawStops();
 }
+const pairs=new Map();
+const pairKey=(name,xy)=>city+name+xy.join();
+function pairOf(s){
+ const c=city,key=pairKey(s.line,s.xy),engine=cities[c].engine;let job=pairs.get(key);
+ if(job&&(job.busy||Date.now()-job.at<30000))return job.rows;
+ job={at:Date.now(),busy:true,rows:job?.rows||null,failed:false};pairs.set(key,job);
+ (async()=>{try{
+  // Each saved side keeps its own stop.
+  const saved=keptStops().filter(x=>x.line===s.line&&meters(x.xy,s.xy)<300),found=await engine.directions(s.line,s.xy);
+  for(const x of saved){const own=x.dir===undefined?null:(await engine.directions(s.line,x.xy)).find(d=>d.dir===Number(x.dir));if(own){const i=found.findIndex(d=>d.dir===own.dir);if(i>=0)found[i]=own;}}
+  job.rows=await Promise.all(found.map(async d=>asRow(d,await engine.stopTimes(d.ref,d.ref.from))));
+ }catch{job.failed=true;}job.busy=false;if(city===c)redrawStops();})();
+ return job.rows;
+}
+// Two favorites of one line across the street from each other are one card.
+const onePerPair=list=>{const seen=[];return list.filter(s=>{if(!s.line||!cities[city].engine?.directions)return true;if(seen.some(x=>x.line===s.line&&meters(x.xy,s.xy)<300))return false;seen.push(s);return true;});};
+function pairCard(s){
+ const rows=pairOf(s),kept=keptStops().filter(x=>x.line===s.line&&meters(x.xy,s.xy)<300),badge=lineChip({kind:s.kind,name:s.line,color:s.color||'#22443a'});
+ const off=button('mine-side star on',()=>{for(const x of kept.length?kept:[s])keepStop(x,false,true);if(screen==='stops')drawStops();else drawHome();},icon('star'));off.setAttribute('aria-label','Remove from Favorites');off.setAttribute('aria-pressed','true');
+ if(!rows?.length){const job=pairs.get(pairKey(s.line,s.xy));return el('div','pair',el('div','pair-head',badge,off),note(job?.busy?'Checking both directions…':'Departures couldn’t load.'));}
+ return el('div','pair',el('div','pair-head',badge,off),...rows.map(d=>{const next=soonest([d]),main=button('pair-way',()=>openDirection(d),el('span','dep-main',el('strong','',towardText(d)),el('small','',d.stop+walkNote(d.xy))),el('span','dep-time',el('strong','',next[0]?until(next[0].t):'–'),el('small','',next[1]?'then '+until(next[1].t):next[0]?'':'none in 90 min'),next[0]?liveTag(liveAt(d,next[0].t)):null));return main;}),el('small','pair-tip','Tap a direction for its route and stops.'));
+}
 function savedEntry(s){
+ if(s.line&&cities[city].engine?.directions&&s.dir!==undefined)return pairCard(s);
  const at=stopLines(s).filter(l=>!apart(s.name,l.stop)),one=at.length===1?at[0]:null,rows=stopRows(s),next=soonest(rows),r=next[0]?.r||rows?.[0],q=quickest(s),from=q?{name:q.stop,xy:q.xy}:s,x={...s,dir:s.dir??r?.dir,muni:s.muni||!!r&&muni(r),...(/^BART /.test(s.line||'')&&next[0]?{toward:r.toward}:{})};
  const badge=l=>lineChip({kind:l.kind,ferry:l.ferry,name:l.name.replace(/^Caltrain /,''),color:l.color||'#22443a',dark:l.dark}),names=[...new Map(at.map(l=>[l.name,l])).values()];
  const chip=s.line?badge({kind:s.kind,name:s.line,color:r?.color||s.color}):names.length?el('span','stop-lines',...names.slice(0,6).map(l=>badge(one&&r?.name===l.name&&r.color?{...l,color:r.color}:l)),names.length>6?el('small','','+'+(names.length-6)):null):el('span','mine-pin',icon(s.kind==='rail'?'rail':'bus'));
@@ -642,7 +672,7 @@ const byDistance=list=>{const at=here()?.xy;return at?[...list].sort((a,b)=>walk
 function myStopsBlock(){
  if(!cities[city].engine)return null;const list=byDistance(myStops());
  if(!list.length)return here()?el('p','note fav-hint','Tap ☆ next to a line to add it to Favorites.'):null;
- return el('div','my-stops',el('div','head-row',el('h2','','Favorites'),button('text',()=>go('stops'),'All favorites')),...list.slice(0,3).map(s=>savedEntry(s)));
+ return el('div','my-stops',el('div','head-row',el('h2','','Favorites'),button('text',()=>go('stops'),'All favorites')),...onePerPair(list).slice(0,3).map(s=>savedEntry(s)));
 }
 function enterStops(){
  map.setPin(null);map.setRoute(null);map.setPath(null);$('top').replaceChildren(header('Favorites','Closest first'));setSnap('tall',true);drawStops();loadWide();if(here()&&(!near||Date.now()-near.at>60000))loadNear();
@@ -651,7 +681,8 @@ function enterStops(){
 function drawStops(){
  const list=byDistance(myStops()),others=boarding().slice(0,30),way=s=>{if(!s.line&&s.lines?.length>1)return '';const r=stopRows(s)?.[0],one=!s.line&&s.lines?.length===1?s.lines[0]:s;return dirName({...one,dir:one.dir??r?.dir,muni:one.muni||!!r&&muni(r)});};
  const group=(title,items)=>items.length?[title?el('h2','',title):null,el('div','my-stops',...items.map(s=>savedEntry(s)))]:[];
- const inbound=list.filter(s=>way(s)==='Inbound'),outbound=list.filter(s=>way(s)==='Outbound'),rest=list.filter(s=>!way(s));
+ // Where the timetable knows both directions, each card shows the two itself. Elsewhere they are grouped by direction.
+ const both=!!cities[city].engine?.directions,inbound=both?[]:list.filter(s=>way(s)==='Inbound'),outbound=both?[]:list.filter(s=>way(s)==='Outbound'),rest=both?onePerPair(list):list.filter(s=>!way(s));
  fill(...[tabs(),...(list.length?[...group('Inbound',inbound),...group('Outbound',outbound),...group(inbound.length||outbound.length?'Other':'',rest)]:[note('Tap ☆ next to a line to add it to Favorites.')]),
   el('h2','','Other lines near you'),...(!here()?[note('Turn on location to see stops near you.')]:!near?[skeleton()]:others.length?[el('div','my-stops',...others.map(nearEntry))]:[note('Nothing is due to leave near you soon.')])].filter(Boolean));
 }
@@ -744,7 +775,8 @@ function drawNear(){
 function enterLine(){
  const r=line,c=city,ok=()=>line===r&&screen==='line'&&c===city;map.setPin(null);map.setPath(null);map.setFocus([]);map.setRoute(null);
  $('top').replaceChildren(header(towardText(r),'from '+r.stop));setSnap('half',true);map.near(r.xy);drawLine();
- const whole=cities[c].engine,ref=r.ref;if(!r.all&&whole?.allStops&&ref?.provider&&ref.from!==undefined)whole.allStops(ref).then(list=>{r.all={ref,stops:list};if(ok())drawLine();}).catch(()=>{});
+ const whole=cities[c].engine,ref=r.ref;if(!r.all&&whole?.allStops&&ref?.provider&&ref.from!==undefined)whole.allStops(ref).then(got=>{r.all={ref,...got};if(ok()){drawLine();mapLine();}}).catch(()=>{});
+ if(!r.pair&&whole?.directions)whole.directions(r.name,r.xy).then(pair=>{r.pair=pair;if(ok())drawLine();}).catch(()=>{});
  const load=()=>(cities[c].engine||globe).onward(r).then(w=>{r.way=w;if(ok()){drawLine();mapLine();}}).catch(()=>{r.way||={stops:[]};if(ok())drawLine();});if(!r.way)load();else mapLine();
  const own=here()?.xy,far=own?meters(own,r.xy):0;if(own&&footSeconds(own,r.xy)===undefined)askWalks(own,[r.xy]).then(()=>{if(ok())drawLine();});
  if(!r.walk&&far>=40&&far<2500)walkPath(c,own,r.xy).then(w=>{if(!w)return;r.walk=w;if(ok()){drawLine();mapLine();}}).catch(()=>{});
@@ -755,16 +787,16 @@ function enterLine(){
  timer=setInterval(()=>{if(!idle())return;if(r.openPos!=null)loadStop(r);if(near?.online)freshNear(tick);else tick();},15000);
 }
 function mapLine(){
- const r=line,stops=r.way?.stops||[],walk=r.walk?[{walk:true,points:r.walk.points}]:[];if(stops.length<2){if(walk.length){map.setPath(r.walk.points);if(follow==='off')map.fit(r.walk.points);}return;}
- const points=r.way.line||stops.map(s=>s.xy);map.setPath(null);map.setRoute([...walk,{color:r.color,points,dots:stops.map(s=>s.xy),ends:[stops[0].name,stops.at(-1).name]}]);if(follow==='off')map.fit([...(r.walk?.points||[]),...points]);
+ const r=line,stops=r.all?.stops||r.way?.stops||[],walk=r.walk?[{walk:true,points:r.walk.points}]:[];if(stops.length<2){if(walk.length){map.setPath(r.walk.points);if(follow==='off')map.fit(r.walk.points);}return;}
+ const points=(r.all?r.all.line:r.way.line)||stops.map(s=>s.xy);map.setPath(null);map.setRoute([...walk,{color:r.color,points,dots:stops.map(s=>s.xy),ends:[stops[0].name,stops.at(-1).name]}]);if(follow==='off')map.fit([...(r.walk?.points||[]),...points]);
 }
 function drawLine(){
  const r=line,times=r.times.filter(t=>t>Date.now()-30000),away=here()?meters(here().xy,r.xy):null,stop=stopOf(r),stops=r.way?.stops;
- fill(el('div','line-next',lineChip(r),times.length?lineTime({...r,times}):el('span','','This one has left')),
+ fill(directionChips(r),el('div','line-next',lineChip(r),times.length?lineTime({...r,times}):el('span','',r.times.length?'This one has left':'None in the next 90 minutes')),
   note([clocks(times),away===null?'':walkLabel(here().xy,r.xy)].filter(Boolean).join(' · ')),
   r.walk?.streets?.length?note('Walk along '+r.walk.streets.slice(0,3).join(', then ')+'.'):null,
   el('div','acts',away!==null&&away>=40&&away<2500?button('primary',()=>guideTo({...stop,stop:true}),icon('walk'),'Walk there'):null,button('second',()=>openStop(stop),icon(r.kind),'All departures here'),star(r)),
-  el('h2','','Where it goes'),...stopList(r,stops),
+  el('h2','','Route and stops'),...stopList(r,stops),
   stops?.length&&!stops[1]?.at?note('Live times cover your stop only.'):null);
 }
 const clocks=times=>times.length?'Leaves at '+times.slice(0,3).map(clock).join(', '):'';
