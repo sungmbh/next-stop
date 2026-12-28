@@ -1,6 +1,6 @@
 // San Francisco Bay timetables: Muni, BART and Caltrain, routing and departures. No screen code here.
 import {oneWay,addReturns} from './both.mjs?v=1';
-import {optionsForSF} from './rank.mjs?v=13';
+import {optionsForSF} from './rank.mjs?v=126';
 import {sfRouteMode,sfLegType} from './entry.mjs?v=116';
 import {timetableFeed,tripTimes,serviceDays,runs} from './sf-schedule.mjs?v=6';
 import {predictions,SOON} from './live.mjs?v=4';
@@ -9,7 +9,7 @@ let indexesJob,worker,serial=0;
 const pending=new Map();
 function planSF(indexes,when,origin,destination,modes,rt){
  if(!globalThis.Worker)return Promise.resolve(optionsForSF(indexes.map(x=>({...x,feed:timetableFeed(x.index,when,rt?.trips[x.provider])})),origin,destination,when,x=>modes.includes(sfRouteMode(x))));
- if(!worker){worker=new Worker(new URL('./sf-router-worker.mjs?v=116',import.meta.url),{type:'module'});worker.onmessage=e=>{const mark=pending.get(e.data.id);if(mark){pending.delete(e.data.id);clearTimeout(mark.timer);if(e.data.error)mark.error(Error('Route calculation failed'));else mark.done(e.data.trips);}};worker.onerror=()=>{for(const x of pending.values()){clearTimeout(x.timer);x.error(Error('Route calculation failed'));}pending.clear();worker.terminate();worker=null;};worker.postMessage({type:'init',indexes});}
+ if(!worker){worker=new Worker(new URL('./sf-router-worker.mjs?v=126',import.meta.url),{type:'module'});worker.onmessage=e=>{const mark=pending.get(e.data.id);if(mark){pending.delete(e.data.id);clearTimeout(mark.timer);if(e.data.error)mark.error(Error('Route calculation failed'));else mark.done(e.data.trips);}};worker.onerror=()=>{for(const x of pending.values()){clearTimeout(x.timer);x.error(Error('Route calculation failed'));}pending.clear();worker.terminate();worker=null;};worker.postMessage({type:'init',indexes});}
  return new Promise((done,error)=>{const id=++serial,timer=setTimeout(()=>{pending.delete(id);error(Error('Routing timed out'));},18000);pending.set(id,{done,error,timer});worker.postMessage({type:'plan',id,when,origin,destination,modes,rt});});
 }
 async function indexes(){if(indexesJob)return indexesJob; indexesJob=Promise.all([['SF','sf-muni.bin'],['BA','sf-ba.bin'],['CT','sf-ct.bin?v=1']].map(async ([provider,url])=>{const r=await fetch('/'+url);if(!r.ok||!r.body)throw Error('Schedule unavailable');const i=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();return {provider,index:i};})).catch(e=>{indexesJob=null;throw e;});return indexesJob;}
@@ -33,7 +33,9 @@ export async function traced(l){
 function legView(all,l,rt){
  const index=all.find(x=>x.provider===l.provider).index,pattern=index.patterns[index.tripIndex[l.trip][0]];
  const ids=pattern[3].slice(l.i,l.j+1).map(x=>x[0]),stops=ids.map(id=>({name:index.stops[id][0],xy:index.stops[id].slice(1,3)}));
- return {...look(l.provider,l.label,l.mode),toward:l.headsign||'',from:stops[0],to:stops.at(-1),stops,way:{route:pattern[0],ids},count:l.stopsRidden,depart:l.start*1000,arrive:l.end*1000,live:!!rt?.trips[l.provider]?.[l.trip]};
+ return {...look(l.provider,l.label,l.mode),toward:l.headsign||'',from:stops[0],to:stops.at(-1),stops,way:{route:pattern[0],ids},count:l.stopsRidden,depart:l.start*1000,arrive:l.end*1000,live:!!rt?.trips[l.provider]?.[l.trip],
+  // Other lines that make the same ride from the same stop.
+  ...(l.also?{lines:[l,...l.also].map(x=>({...look(x.provider,x.label,x.mode),times:[{at:x.start*1000,live:!!rt?.trips[x.provider]?.[x.trip]}]}))}:{})};
 }
 export async function plan(from,to,modes,when=null){
  const all=await indexes(),now=Math.floor((when||Date.now())/1000),wanted=[...modes];if(modes.has('bus')&&modes.has('metro'))wanted.push('mixed');

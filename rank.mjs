@@ -37,11 +37,26 @@ export function optionsForSF(sources,origin,destination,now,accept=()=>true,maxW
    keep({legs:[a.l,b.l],walkIn:a.wi,walkOut:b.wo,transferWalk:w,walk:a.wi+w+b.wo,seconds:b.l.end+b.wo-now,changes:1});}
  }
  const order=(a,b)=>a.seconds-b.seconds||a.walk-b.walk||a.changes-b.changes,unique=[...best.values()].sort(order);
- const fastest=unique[0]||null;
- const recommended=fastest?unique.filter(x=>x.seconds-fastest.seconds<=180).sort((a,b)=>(a.seconds+.75*a.walk+60*a.changes)-(b.seconds+.75*b.walk+60*b.changes))[0]:null;
- const leastWalking=fastest?[...unique].sort((a,b)=>a.walk-b.walk||a.seconds-b.seconds)[0]:null;
- const fewestStops=fastest?[...unique].sort((a,b)=>a.legs.reduce((n,l)=>n+l.stopsRidden,0)-b.legs.reduce((n,l)=>n+l.stopsRidden,0)||a.seconds-b.seconds)[0]:null;
+ // One answer for each set of lines. The same two lines from other nearby stops would otherwise fill the
+ // whole list, and a line a few minutes behind (the M after the 48) would never be seen.
+ const byLines=new Map(),score=r=>r.seconds+.75*r.walk,lineSet=r=>r.legs.map(l=>l.provider+'|'+l.label).join(';');
+ // unique is earliest first: a later way of riding the same lines only wins if it is close behind and saves walking.
+ for(const r of unique){const k=lineSet(r),old=byLines.get(k);if(!old)byLines.set(k,{first:r.seconds,r});else if(r.seconds-old.first<=120&&score(r)<score(old.r))old.r=r;}
+ // Lines that share both stops on the last ride, such as K, L and M from Castro to Civic Center, are one choice:
+ // the first to arrive leads and the others are named with it.
+ const rides=[],shared=new Map();
+ for(const r of [...byLines.values()].map(x=>x.r).sort(order)){const ride=r.legs.at(-1),before=r.legs.length>1?r.legs[0]:null;
+  const k=[before&&[before.provider,before.label,before.from,before.to],ride.provider,ride.mode,ride.from,ride.to].join('|'),at=shared.get(k);
+  if(at===undefined){shared.set(k,rides.length);rides.push(r);continue;}
+  const head=rides[at];if(r.seconds-head.seconds>180){rides.push(r);continue;}
+  const last=head.legs.at(-1);rides[at]={...head,legs:[...head.legs.slice(0,-1),{...last,also:[...last.also||[],ride]}]};}
+ // The earliest arrival and the shortest walk are always offered, merged with their lines when nothing is lost by it.
+ const same=(r,by)=>rides.find(x=>lineSet(x)===lineSet(r)&&x[by]<=r[by])||r;
+ const fastest=unique.length?same(unique[0],'seconds'):null;
+ const recommended=fastest?[fastest,...rides].filter(x=>x.seconds-fastest.seconds<=180).sort((a,b)=>(a.seconds+.75*a.walk+60*a.changes)-(b.seconds+.75*b.walk+60*b.changes))[0]:null;
+ const leastWalking=fastest?same([...unique].sort((a,b)=>a.walk-b.walk||a.seconds-b.seconds)[0],'walk'):null;
+ const fewestStops=fastest?[...rides].sort((a,b)=>a.legs.reduce((n,l)=>n+l.stopsRidden,0)-b.legs.reduce((n,l)=>n+l.stopsRidden,0)||a.seconds-b.seconds)[0]:null;
  // Nothing within an easy walk: accept a longer one rather than show no route at all.
  if(!fastest&&maxWalk===850)return optionsForSF(sources,origin,destination,now,accept,1800);
- return {fastest,recommended,leastWalking,fewestStops,alternatives:unique.slice(0,12),seenModes:[...byMode]};
+ return {fastest,recommended,leastWalking,fewestStops,alternatives:rides.slice(0,12),seenModes:[...byMode]};
 }
