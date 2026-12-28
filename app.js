@@ -7,7 +7,7 @@ import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxS
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
 import {languages,lang,setLanguage,tr} from './i18n.mjs?v=121';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=110';
-import * as gcal from './calendar.mjs?v=93';
+import * as gcal from './calendar.mjs?v=128';
 import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=124';
 import {findNames,townAt,baseName} from './names.mjs?v=117';
 import {corners,trails} from './corners.mjs?v=1';
@@ -38,9 +38,9 @@ import * as vegas from './vegas.mjs?v=124';
 import * as ces from './ces.mjs?v=31';
 import * as apps from './ride-apps.mjs?v=3';
 import * as cesData from './cesdata.mjs?v=91';
-import {syncCes,fixed} from './cessync.mjs?v=93';
-import {dayPlanner,redrawPlanner} from './cesmap.mjs?v=93';
-import {cesGuide,mark} from './cesguide.mjs?v=124';
+import {syncCes,fixed} from './cessync.mjs?v=128';
+import {dayPlanner,redrawPlanner} from './cesmap.mjs?v=128';
+import {cesGuide,mark} from './cesguide.mjs?v=128';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -68,7 +68,7 @@ const inside=(xy,c)=>{const b=cities[c].bounds;return xy?.length===2&&xy.every(N
 const meters=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180));
 // A saved-Home link stores the place on this device, then disappears from the address bar.
 let launch=null;const signedBack=gcal.finishSignIn(location.hash);
-const readLaunch=()=>{const p=new URLSearchParams(location.hash.slice(1)),go=p.get('go'),key=p.get('do');if(key==='home'||key==='22nd'||key==='ces'){launch={key};return;}if(go===null)return;const at=Date.parse(p.get('at')||'');launch={text:go,title:(p.get('title')||'').slice(0,80),at:Number.isFinite(at)&&Math.abs(at-Date.now())<864e5?at:null};};
+const readLaunch=()=>{const p=new URLSearchParams(location.hash.slice(1)),go=p.get('go'),key=p.get('do');if(key==='home'||key==='22nd'||key==='ces'){launch={key};return;}const stay=p.get('stay');if(stay){launch={stay:stay.slice(0,60)};return;}if(go===null)return;const at=Date.parse(p.get('at')||'');launch={text:go,title:(p.get('title')||'').slice(0,80),at:Number.isFinite(at)&&Math.abs(at-Date.now())<864e5?at:null};};
 try{readLaunch();const h=new URLSearchParams(location.hash.slice(1)).get('home');if(h){const data=JSON.parse(atob(h));for(const c of ['tp','sf'])if(Array.isArray(data[c])&&inside(data[c],c))store.put('home.'+c,['Home','Saved on this device',...data[c]]);}}catch{}
 if(location.hash)history.replaceState(null,'',location.pathname+location.search);
 
@@ -337,6 +337,8 @@ function eventCard(){
  if(!events)return button('event tap quiet',()=>loadCalendar(true),icon('calendar'),el('span','row-text',el('strong','','Checking your calendar…')));
  const list=gcal.upNext(events);if(list.length)return list[0].where?eventRow(list[0]):findRow(list[0],t=>{openSearch('to');const box=$('search').querySelector('input');box.value=t;box.dispatchEvent(new Event('input'));});
  const later=events.find(e=>e.at>Date.now());
+ // The CES card below already has it, with directions.
+ if(later&&!later.where&&cesSoon()?.title===later.title&&cesSoon().at===later.at)return null;
  return button('event tap quiet',()=>{toast('Checking your calendar…');loadCalendar(true);},icon('calendar'),el('span','row-text',el('strong','',later?'Next: '+later.title:'Nothing coming up on your calendar'),el('small','',later?clock(later.at)+' · No address, so no directions':'Checked the next 12 hours')));
 }
 const eventDay=t=>new Intl.DateTimeFormat('en-US',{timeZone:cities[city].tz,weekday:'short',month:'short',day:'numeric'}).format(new Date(t));
@@ -628,9 +630,14 @@ function drawStops(){
   el('h2','','Other lines near you'),...(!here()?[note('Turn on location to see stops near you.')]:!near?[skeleton()]:others.length?[el('div','my-stops',...others.map(nearEntry))]:[note('Nothing is due to leave near you soon.')])].filter(Boolean));
 }
 // The next thing in your CES day, with the time to leave from where you are now.
+function cesSoon(){
+ if(city!=='lv'||!ces.on(Date.now()))return null;const now=Date.now();return (store.get('ces.day')||[]).filter(x=>x.at>now-10*60000&&x.at<now+6*36e5).sort((a,b)=>a.at-b.at)[0]||null;
+}
 function cesNext(){
- if(city!=='lv'||!ces.on(Date.now()))return null;const now=Date.now(),x=(store.get('ces.day')||[]).filter(x=>x.at>now-10*60000&&x.at<now+6*36e5).sort((a,b)=>a.at-b.at)[0];if(!x)return null;
-  return button('event tap ces',()=>directions({label:x.title,sub:x.sub,xy:x.xy,event:{title:x.title,at:x.at}}),icon('clock'),el('span','row-text',el('strong','',clock(x.at)+' '+x.title),el('small','',x.sub)),el('span','event-go','Go'));
+ const x=cesSoon();if(!x)return null;
+ // A flight is timed by when to be at the airport: an hour and a half before.
+ const flight=x.kind==='flight',at=flight?x.at-54e5:x.at;
+  return button('event tap ces',()=>directions({label:flight?'Harry Reid airport':x.title,sub:x.sub,xy:x.xy,event:{title:x.title,at}}),icon('clock'),el('span','row-text',el('strong','',clock(x.at)+' '+x.title),el('small','',flight?'Be at the airport by '+clock(at):x.sub)),el('span','event-go','Go'));
 }
 const NOT_TRACKED='scheduled, not tracked';
 const lineTime=r=>{if(r.sooner){const box=lineTime({...r,sooner:null}),early=r.sooner.filter(t=>minutesTo(t)<=90).slice(-2);if(early.length)box.append(el('small','is-early','likely to miss: '+early.map(t=>Math.max(1,minutesTo(t))+(r.untracked?.includes(t)?'*':'')).join(', ')+' min'));if(early.some(t=>r.untracked?.includes(t))&&!box.textContent.includes(NOT_TRACKED))box.append(el('small','','* '+NOT_TRACKED));return box;}if(r.untracked?.length){const box=lineTime({...r,untracked:null,marks:r.untracked,live:!!r.live&&!r.untracked.includes(r.times[0])}),shown=r.times.slice(0,3).filter((t,i)=>!i||minutesTo(t)<=90);if(shown.some(t=>r.untracked.includes(t)))box.append(el('small','',(r.untracked.includes(r.times[0])?'':'* ')+NOT_TRACKED));return box;}if(r.far){const box=lineTime({...r,far:false});box.classList.add('is-far');box.append(el('small','','too far to walk'));return box;}const [first,...later]=r.times;if(!r.every&&!first)return el('span','dep-time',el('strong','','–'),el('small','','none this week'));return r.every?el('span','dep-time',el('strong','','Every '+r.every+' min'),el('small','','until '+clock(r.until)),liveTag(false)):el('span','dep-time'+(r.live?' is-live':''),...(minutesTo(first)>90&&dayOf(first)!==dayOf(Date.now())?[el('strong','',clock(first)),el('small','',dayOf(first))]:[el('strong','',until(first))]),later.length&&minutesTo(later[0])<=90?el('small','','then '+later.filter(t=>minutesTo(t)<=90).slice(0,2).map(t=>Math.max(1,minutesTo(t))+(r.marks?.includes(t)&&!r.marks.includes(r.times[0])?'*':'')).join(', ')):null,liveTag(!!r.live));};
@@ -1904,6 +1911,15 @@ function openCes(){cesGuide({planner:{open:openPlanner,sync:runSync},m:$('menu')
  calendar:{available:gcal.available,signedIn:gcal.signedIn,connected:gcal.connected,signIn:connectCalendar,range:gcal.loadEvents}});}
 // ---------- My CES days ----------
 const cesLocate=async t=>{const p=readLocation(t);if(p.online)return null;if(p.xy)return inside(p.xy,'lv')?{xy:p.xy}:null;for(const [i,x] of p.tries.entries()){const f=await placesIn('lv',x,cities.lv.start)||[],hit=i<p.address?f.find(o=>sameAddress(x,o)):f[0]?.match<=.4?f[0]:null;if(hit)return hit;}return null;};
+async function stayFromLink(name){
+ if(city!=='lv'){cityChosen=true;setCity('lv');}
+ let p=null;try{p=cesData.lodgings(await placesIn('lv',name,cities.lv.start)||[]).find(x=>x.label.toLowerCase().includes(name.toLowerCase()));}catch{}
+ const h=ces.hotels.find(q=>q.name.toLowerCase()===name.toLowerCase());
+ if(!p&&!h){toast('That hotel wasn’t found. Choose it in the CES guide.');return;}
+ store.put('ces.hotel',h?h.name:'none');store.put('ces.stay',h?null:{label:p.label,sub:p.sub||'',xy:p.xy});
+ const at=h?cesData.HOTELS[h.name]:p.xy,v=store.get('home.lv');if(at&&(!v||store.get('home.lv.ces')))if(store.put('home.lv',['Hotel',h?h.name:p.label,...at]))store.put('home.lv.ces',true);
+ toast('CES hotel set: '+(h?h.name:p.label));if(screen==='home')drawHome();
+}
 const cesStay=()=>{const name=store.get('ces.hotel'),h=ces.hotels.find(q=>q.name===name),any=store.get('ces.stay');if(h&&cesData.HOTELS[h.name])return {label:h.name,xy:cesData.HOTELS[h.name]};return any||null;};
 let syncing=null;
 function runSync(){return syncing||=syncCes({calendar:{range:gcal.loadEvents},ces,data:cesData,meters,locate:cesLocate,store,own:gcal.account()}).finally(()=>{syncing=null;});}
@@ -1921,8 +1937,9 @@ function openPlanner(){
 }
 function plannerCard(){
  if(!ces.on(Date.now()))return null;const now=Date.now(),list=[...(store.get('ces.day')||[]),...(store.get('ces.miss')||[])].filter(x=>(x.end||x.at+18e5)>now&&x.at>=ces.vegasMoment('2027-01-04',0)&&x.at<ces.vegasMoment('2027-01-09',0)).sort((a,b)=>a.at-b.at);
- if(city!=='lv'&&!list.length)return null;const next=list[0],day=next?ces.vegasTime(next.at).date:null,there=list.filter(x=>ces.vegasTime(x.at).date===day),m=there.filter(fixed).length;
- return button('event tap ces',openPlanner,icon('calendar'),el('span','row-text',el('strong','','My CES days'),el('small','',next?dayOf(next.at)+': '+m+(m===1?' meeting, ':' meetings, ')+(there.length-m)+(there.length-m===1?' party':' parties'):'Meetings, parties, map and timeline')),el('span','event-go','Open'));
+ if(city!=='lv'&&!list.length)return null;// Something that began yesterday and is still open, like a two-day showcase, belongs to today.
+ const onDay=x=>ces.vegasTime(Math.max(x.at,now)).date,short=list.filter(x=>!x.end||x.end-x.at<=12*36e5),day=list.length?(short.length?short:list).map(onDay).sort()[0]:null,there=list.filter(x=>onDay(x)===day),m=there.filter(fixed).length;
+ return button('event tap ces',openPlanner,icon('calendar'),el('span','row-text',el('strong','','My CES days'),el('small','',day?dayOf(ces.vegasMoment(day,720))+': '+m+(m===1?' meeting, ':' meetings, ')+(there.length-m)+(there.length-m===1?' party':' parties'):'Meetings, parties, map and timeline')),el('span','event-go','Open'));
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')freshCes(60000);});
 setInterval(()=>{if(document.visibilityState==='visible')freshCes();},60000);
@@ -1979,6 +1996,6 @@ function openShortcut(key){
  if(key==='22nd'){directions({label:'22nd Street Caltrain',sub:'San Francisco',xy:[37.75757,-122.39246]});return;}
  const home=saved('home');if(home)directions(home);else{openSearch('to','home');toast('Set your home once');}
 }
-function openLaunch(){if(!launch)return;launchedAt=Date.now();const l=launch;launch=null;if(l.key){openShortcut(l.key);return;}goToText(l.text,{title:l.title,at:l.at});}
+function openLaunch(){if(!launch)return;launchedAt=Date.now();const l=launch;launch=null;if(l.stay){stayFromLink(l.stay);return;}if(l.key){openShortcut(l.key);return;}goToText(l.text,{title:l.title,at:l.at});}
 addEventListener('hashchange',()=>{readLaunch();if(location.hash)history.replaceState({s:'home',d:0},'',location.pathname+location.search);openLaunch();});openLaunch();
 if(store.get('geo'))locate();else navigator.permissions?.query({name:'geolocation'}).then(p=>{if(p.state==='granted')locate();}).catch(()=>{});

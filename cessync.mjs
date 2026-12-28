@@ -24,7 +24,7 @@ export async function syncCes({calendar,ces,data,meters,locate,store,own=''}){
   let p=(w&&data.placeIn(w))||data.placeIn(e.title);if(!p&&w&&(/las vegas|nevada|\bNV\b|paradise/i.test(w)||!w.includes(',')))p=await locate(w).catch(()=>null);return p&&meters(VEGAS,p.xy)<30000?p:null;};
  const gone=new Set(store.get('ces.gone')||[]),open=got.map(e=>({...e,kind:kindOf(e),w:ONLINE.test(e.where)?'':e.where.trim()})).filter(e=>!gone.has(e.title+'|'+e.at)&&(e.where||e.kind!=='party'||data.placeIn(e.title)));
  const found=await Promise.all(open.map(e=>spot(e,e.w,e.kind))),cal=[],miss=[];
- open.forEach((e,i)=>{const x={title:e.title,sub:e.where.replace(/\s+/g,' ').slice(0,90),at:e.at,end:e.end,kind:e.kind,meet:e.kind!=='party',link:e.link||'',doms:domainsOf(e,own)};
+ open.forEach((e,i)=>{const x={title:e.title,sub:e.where.replace(/\s+/g,' ').slice(0,90),at:e.at,end:e.end,kind:e.kind,meet:e.kind!=='party',link:e.link||'',doms:domainsOf(e,own),...(e.kind==='party'?{}:{who:(e.who||[]).filter(w=>!SYSTEM.test(w.email)).slice(0,20).map(w=>(w.name||w.email)+(w.optional?' (optional)':''))})};
   if(found[i])cal.push({...x,xy:found[i].xy,id:'c'+e.at+'.'+i,cal:true});else if(!ONLINE.test(e.where)||e.kind!=='party'&&e.w)miss.push(x);});
  const manual=(store.get('ces.day')||[]).filter(x=>!x.cal&&!/^c\d/.test(x.id)&&!cal.some(c=>c.title===x.title&&c.at===x.at));
  store.put('ces.day',[...manual,...cal].sort((a,b)=>a.at-b.at).slice(0,150));store.put('ces.miss',miss.slice(0,60));store.put('ces.synced',Date.now());
