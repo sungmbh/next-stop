@@ -335,10 +335,11 @@ function eventCard(){
  if(!gcal.signedIn()){events=null;return button('event tap',connectCalendar,icon('calendar'),el('span','row-text',el('strong','','Check my next event'),el('small','','Google needs a quick sign-in again')));}
  if(calendarError&&!events)return button('event tap',()=>loadCalendar(true),icon('calendar'),el('span','row-text',el('strong','','Your calendar couldn’t load'),el('small','','Tap to try again')));
  if(!events)return button('event tap quiet',()=>loadCalendar(true),icon('calendar'),el('span','row-text',el('strong','','Checking your calendar…')));
- const list=gcal.upNext(events);if(list.length)return list[0].where?eventRow(list[0]):findRow(list[0],t=>{openSearch('to');const box=$('search').querySelector('input');box.value=t;box.dispatchEvent(new Event('input'));});
+ // One card for one meeting: when the CES card below has it, with its place on the map, that's the one.
+ const ours=cesSoon(),twice=e=>!!ours&&!!e&&ours.title===e.title&&ours.at===e.at;
+ const list=gcal.upNext(events);if(list.length)return twice(list[0])?null:list[0].where?eventRow(list[0]):findRow(list[0],t=>{openSearch('to');const box=$('search').querySelector('input');box.value=t;box.dispatchEvent(new Event('input'));});
  const later=events.find(e=>e.at>Date.now());
- // The CES card below already has it, with directions.
- if(later&&!later.where&&cesSoon()?.title===later.title&&cesSoon().at===later.at)return null;
+ if(twice(later))return null;
  return button('event tap quiet',()=>{toast('Checking your calendar…');loadCalendar(true);},icon('calendar'),el('span','row-text',el('strong','',later?'Next: '+later.title:'Nothing coming up on your calendar'),el('small','',later?clock(later.at)+' · No address, so no directions':'Checked the next 12 hours')));
 }
 const eventDay=t=>new Intl.DateTimeFormat('en-US',{timeZone:cities[city].tz,weekday:'short',month:'short',day:'numeric'}).format(new Date(t));
@@ -637,7 +638,7 @@ function cesNext(){
  const x=cesSoon();if(!x)return null;
  // A flight is timed by when to be at the airport: an hour and a half before.
  const flight=x.kind==='flight',at=flight?x.at-54e5:x.at;
-  return button('event tap ces',()=>directions({label:flight?'Harry Reid airport':x.title,sub:x.sub,xy:x.xy,event:{title:x.title,at}}),icon('clock'),el('span','row-text',el('strong','',clock(x.at)+' '+x.title),el('small','',flight?'Be at the airport by '+clock(at):x.sub)),el('span','event-go','Go'));
+  return button('event tap ces',()=>directions({label:flight?'Harry Reid airport':x.title,sub:x.sub,xy:x.xy,event:{title:x.title,at}}),icon('clock'),el('span','row-text',el('strong','',clock(x.at)+' '+x.title),el('small','',flight?'Be at the airport by '+clock(at):eventTime(x)+' · '+x.sub)),el('span','event-go','Go'));
 }
 const NOT_TRACKED='scheduled, not tracked';
 const lineTime=r=>{if(r.sooner){const box=lineTime({...r,sooner:null}),early=r.sooner.filter(t=>minutesTo(t)<=90).slice(-2);if(early.length)box.append(el('small','is-early','likely to miss: '+early.map(t=>Math.max(1,minutesTo(t))+(r.untracked?.includes(t)?'*':'')).join(', ')+' min'));if(early.some(t=>r.untracked?.includes(t))&&!box.textContent.includes(NOT_TRACKED))box.append(el('small','','* '+NOT_TRACKED));return box;}if(r.untracked?.length){const box=lineTime({...r,untracked:null,marks:r.untracked,live:!!r.live&&!r.untracked.includes(r.times[0])}),shown=r.times.slice(0,3).filter((t,i)=>!i||minutesTo(t)<=90);if(shown.some(t=>r.untracked.includes(t)))box.append(el('small','',(r.untracked.includes(r.times[0])?'':'* ')+NOT_TRACKED));return box;}if(r.far){const box=lineTime({...r,far:false});box.classList.add('is-far');box.append(el('small','','too far to walk'));return box;}const [first,...later]=r.times;if(!r.every&&!first)return el('span','dep-time',el('strong','','–'),el('small','','none this week'));return r.every?el('span','dep-time',el('strong','','Every '+r.every+' min'),el('small','','until '+clock(r.until)),liveTag(false)):el('span','dep-time'+(r.live?' is-live':''),...(minutesTo(first)>90&&dayOf(first)!==dayOf(Date.now())?[el('strong','',clock(first)),el('small','',dayOf(first))]:[el('strong','',until(first))]),later.length&&minutesTo(later[0])<=90?el('small','','then '+later.filter(t=>minutesTo(t)<=90).slice(0,2).map(t=>Math.max(1,minutesTo(t))+(r.marks?.includes(t)&&!r.marks.includes(r.times[0])?'*':'')).join(', ')):null,liveTag(!!r.live));};
