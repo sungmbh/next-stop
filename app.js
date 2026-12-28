@@ -12,7 +12,7 @@ import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=124
 import {findNames,townAt,baseName} from './names.mjs?v=117';
 import {corners,trails} from './corners.mjs?v=1';
 import {far,setWhere} from './units.mjs?v=121';
-import * as area from './area.mjs?v=124';
+import * as area from './area.mjs?v=125';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=110';
 import {bindMic,stopDictation} from './entry.mjs?v=116';
@@ -850,7 +850,7 @@ function everywhere(q,mid,list,pick,away,live){
   // Its main name, or a longer other name: one-word nicknames are too often a shop.
   const is=m=>m.names.some((n,i)=>(!i||n.includes(' '))&&n.replace(/^the /,'')===key);
   if((await loadMarks(city)).some(m=>m.fame>=5&&is(m))||(await loadFar()).some(m=>m.fame>=25&&is(m)))return;
-  const dc=q.match(/^(.{3,}?)[\s,]+(?:in\s+)?(?:washington(?:[\s,]+d\.?\s?c\.?)?|d\.?c\.?)$/i),named=dc?{town:{label:'Washington, D.C.',xy:[38.9,-77.04]},rest:dc[1]}:await area.inCity(q).catch(()=>null);
+  const dc=q.match(/^(.{3,}?)[\s,]+(?:in\s+)?(?:washington(?:[\s,]+d\.?\s?c\.?)?|d\.?c\.?)$/i),named=dc?{town:{label:'Washington, D.C.',xy:[38.9,-77.04]},rest:dc[1]}:await area.inCity(q,mid).catch(()=>null);
   if(named)named.rest=named.rest.replace(/\s+(in|near)$/i,'');
   // "Lombard and Hyde" is a street corner, not "Hyde" in a town called Lombard.
   const corner=String.raw`\s*(?:&|@|/|\band\b|\bat\b|\bx\b)\s*`,town=named?.town.label.split(',')[0].replace(/[^\p{L}\p{N} ]/gu,'');
@@ -939,7 +939,7 @@ function enterSearch(){
  // Three places to look: the list of places around you, the list for a city you named, and Transitous for the rest of the world.
  const worldSearch=async(q,id)=>{
   list.replaceChildren(note('Searching worldwide…'));const mid=here()?.xy||from?.xy,live=()=>id===job&&screen==='search',pause=ms=>new Promise(r=>setTimeout(r,ms));
-  const near=mid&&(c==='w'||!inside(mid,c))?area.around(mid):null,[towns,airports,named]=await Promise.all([findCities(q).catch(()=>[]),findAirports(q,mid,x=>c==='w'?!!mid&&meters(x,mid)<120000:inside(x,c)).catch(()=>[]),area.inCity(q).catch(()=>null)]);if(!live())return;
+  const near=mid&&(c==='w'||!inside(mid,c))?area.around(mid):null,[towns,airports,named]=await Promise.all([findCities(q).catch(()=>[]),findAirports(q,mid,x=>c==='w'?!!mid&&meters(x,mid)<120000:inside(x,c)).catch(()=>[]),area.inCity(q,mid).catch(()=>null)]);if(!live())return;
   // An exact airport code/name does not need a network request or a possibly unrelated city/station.
   const known=airports.some(p=>p.asked&&p.match<=1.3),there=!named||known?null:near&&meters(named.town.xy,mid)<30000?near:area.around(named.town.xy,1600),lists=known?[]:[near,there].filter(Boolean);
   let hood=null,looked=false;const part=known||!mid&&!named?null:area.inHoods(q,mid,{named}).then(h=>hood=h,()=>{}).finally(()=>looked=true);
