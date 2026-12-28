@@ -1,6 +1,6 @@
 // Restaurants, cafés, shops and other named venues, searched on the device.
 import {places,crossStreet} from './entry.mjs?v=116';
-import {trad,otherSpelling} from './waypoints.mjs?v=124';
+import {trad,otherSpelling} from './waypoints.mjs?v=134';
 import {loadMarks,loadFar,matchMarks,judge,fold as plain} from './marks.mjs?v=123';
 import {townAt} from './names.mjs?v=117';
 const cache=new Map();

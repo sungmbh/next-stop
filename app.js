@@ -1,46 +1,46 @@
 import {loadMarks,loadFar,fold,judge} from './marks.mjs?v=123';
-import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets} from './foot.mjs?v=124';
+import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets} from './foot.mjs?v=134';
 import * as wake from './wake.mjs?v=81';
 import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
-import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=124';
+import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=134';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
 import {languages,lang,setLanguage,tr} from './i18n.mjs?v=121';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=110';
 import * as gcal from './calendar.mjs?v=128';
-import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=133';
+import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=134';
 import {findNames,townAt,baseName} from './names.mjs?v=117';
 import {corners,trails} from './corners.mjs?v=1';
 import {far,setWhere} from './units.mjs?v=121';
-import * as area from './area.mjs?v=133';
+import * as area from './area.mjs?v=134';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=110';
 import {bindMic,stopDictation} from './entry.mjs?v=116';
 import {createMap} from './map.mjs?v=121';
 import * as tp from './tp.mjs?v=82';
-import * as globe from './globe.mjs?v=124';
+import * as globe from './globe.mjs?v=134';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
 import {officialAddresses} from './officialaddr.mjs?v=110';
-import * as tc from './tc.mjs?v=127';
+import * as tc from './tc.mjs?v=134';
 import {usAddresses,startsWithNumber} from './usaddr.mjs?v=2';
-import {street} from './street.mjs?v=124';
+import {street} from './street.mjs?v=134';
 import * as bikes from './bikes.mjs?v=110';
-import {mixed,worthIt} from './mix.mjs?v=124';
+import {mixed,worthIt} from './mix.mjs?v=134';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible,catchable,withDirect} from './trips.mjs?v=127';
 import {canSpeak,say,hush,cue} from './voice.mjs?v=121';
 import * as sf from './sf.mjs?v=133';
-import * as bay from './bay.mjs?v=133';
+import * as bay from './bay.mjs?v=134';
 import {feedAt,feedStop} from './live.mjs?v=4';
-import * as la from './la.mjs?v=127';
-import * as vegas from './vegas.mjs?v=124';
+import * as la from './la.mjs?v=134';
+import * as vegas from './vegas.mjs?v=134';
 import * as ces from './ces.mjs?v=31';
 import * as apps from './ride-apps.mjs?v=3';
 import * as cesData from './cesdata.mjs?v=91';
 import {syncCes,fixed} from './cessync.mjs?v=128';
 import {dayPlanner,redrawPlanner} from './cesmap.mjs?v=128';
-import {cesGuide,mark} from './cesguide.mjs?v=128';
+import {cesGuide,mark} from './cesguide.mjs?v=134';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -924,7 +924,8 @@ function everywhere(q,mid,list,pick,away,live){
   top=!typed&&!(corner&&(corner.lead||corner.sub==='Intersection'))&&(box.dataset.top==='1'||!!mid&&found.have.some(xy=>meters(xy,mid)<60000)||!near());
   // The same business from the other search: one row per spot, and the number at the top always matches the rows.
   for(const row of list.querySelectorAll('.row')){const p=row.place;if(!p||p.lead||p.world||box.contains(row))continue;const b=baseName(p.label);if(b!==found.base&&!(b.includes(' ')&&found.base.startsWith(b+' '))){if(found.listed.some(o=>o.key===nameKey(p.label)&&meters(o.xy,p.xy)<150))row.remove();continue;}if(!found.have.some(xy=>meters(xy,p.xy)<700)){if(found.town&&meters(p.xy,found.town)>40000){row.remove();continue;}found.have.push(p.xy);found.extra++;found.head.after(row);found.title();}else row.remove();}if(top)list.prepend(box);else{const end=list.querySelector(':scope>.missing');end?end.before(box):list.append(box);}list.querySelector(':scope>h2.others')?.remove();if(top&&box.nextElementSibling?.matches('.row'))box.after(el('h2','others','Other matches'));};
- if(!/[a-z]{2}/i.test(q))return {place};
+ // A BART or Caltrain search wants the station, not offices and lookalike names across the country.
+ if(!/[a-z]{2}/i.test(q)||/\b(bart|caltrain)\b/i.test(q))return {place};
  (async()=>{
   // A landmark is one place, not a chain: listings that only borrow its name are wrong pins.
   const key=fold(q).replace(/^the /,'');
