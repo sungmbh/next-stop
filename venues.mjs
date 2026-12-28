@@ -1,7 +1,7 @@
 // Restaurants, cafés, shops and other named venues, searched on the device.
 import {places,crossStreet} from './entry.mjs?v=116';
 import {trad,otherSpelling} from './waypoints.mjs?v=119';
-import {loadMarks,loadFar,matchMarks,judge,fold as plain} from './marks.mjs?v=122';
+import {loadMarks,loadFar,matchMarks,judge,fold as plain} from './marks.mjs?v=123';
 import {townAt} from './names.mjs?v=117';
 const cache=new Map();
 const fold=s=>trad(s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/臺/g,'台')).replace(/['’.]/g,'');
@@ -59,6 +59,8 @@ function searchPart(p,q,parts,kinds,near,cost,loose){
 const checked=p=>p.kind==='landmark'||p.kind==='airport',sure=p=>checked(p)&&p.score===0;
 // One of a kind: the exact name counts more than how far away it is.
 const landmarkType=/park|historic|geographic|beach|museum|stadium|zoo|aquarium|college|university|education|hospital|hotel|resort|casino|shopping mall|^arts|theat|music venue|library|monument|pier|travel|transport|station|terminal|attraction|viewpoint|marina|campus|event|garden|sports and recreation|government|civic|community|airport|^place$|landmark|plaza|bridge/i,single=new Set(['attraction','museum','university','college','stadium','station','zoo','theme_park','hospital','theatre','townhall','arts_centre','aquarium','ferry_terminal','monument','mall','hotel']);
+// A listing with no street address, named exactly like a well-known landmark that is somewhere else.
+const wrongPin=(marked,p)=>{const name=norm(p.label),same=marked.filter(m=>m.fame>=20&&m.names.includes(name));return same.length>0&&same.every(m=>apart(m.xy,p.xy)>2500);};
 export async function findPlaces(city,raw,near,addressSearch){
  const q=norm(raw),parts=q.split(' ');if(q.length<1)return [];
  const [known,all,marked]=await Promise.all([places(city,trad(raw),addressSearch).catch(()=>null),files(city).first.then(()=>files(city).done,()=>null),loadMarks(city)]);if(!known&&!all)throw Error('Search unavailable');
@@ -79,7 +81,7 @@ export async function findPlaces(city,raw,near,addressSearch){
  // A far, little-known place matched only by part of its name ranks below results that start with what was typed.
  if(out.some(p=>!p.weak&&(norm(p.label)+' ').startsWith(q+' ')))for(const p of out)if(p.weak)p.cost+=1.5;
  out.sort((a,b)=>a.cost-b.cost||a.label.length-b.label.length);const kept=[],marks=(known||[]).filter(sure).map(p=>({name:norm(p.label),xy:[p.lat,p.lon]})),one=(known||[]).filter(p=>p.score===0&&single.has(p.kind)),only=one.length&&one.every(p=>apart([p.lat,p.lon],[one[0].lat,one[0].lon])<1200)?norm(one[0].label):null,near1k=(known||[]).filter(checked).map(p=>({name:norm(p.label),xy:[p.lat,p.lon]}));
- for(const p of out){if(p.kind==='venue'){const verdict=judge(marked,p.label,p.xy,p.type,apart);if(verdict==='wrong'||famous.some(m=>m.names.includes(norm(p.label))&&apart(m.xy,p.xy)<2500))continue;}if(!p.mark&&famous.some(m=>norm(m.label)===norm(p.label)&&apart(m.xy,p.xy)<600))continue;if(only&&p.kind==='venue'&&(norm(p.label)===only||norm(p.label)===q||p.english&&norm(p.english)===only)&&landmarkType.test(p.type))continue;if(p.kind==='venue'&&marks.some(m=>(norm(p.label)===q||norm(p.label)===m.name)&&(marks.length===1||p.type==='Airport'||apart(m.xy,p.xy)<600))||p.kind==='venue'&&near1k.some(m=>norm(p.label)===m.name&&apart(m.xy,p.xy)<1200))continue;if(kept.some(k=>apart(k.xy,p.xy)<120&&(norm(k.label)===norm(p.label)||p.english&&norm(k.label)===norm(p.english)||k.english&&norm(k.english)===norm(p.label))))continue;kept.push(p);if(kept.length===20)break;}
+ for(const p of out){if(p.kind==='venue'){const verdict=judge(marked,p.label,p.xy,p.type,apart);if(verdict==='wrong'||!p.address&&wrongPin(marked,p)||famous.some(m=>m.names.includes(norm(p.label))&&apart(m.xy,p.xy)<2500))continue;}if(!p.mark&&famous.some(m=>norm(m.label)===norm(p.label)&&apart(m.xy,p.xy)<600))continue;if(only&&p.kind==='venue'&&(norm(p.label)===only||norm(p.label)===q||p.english&&norm(p.english)===only)&&landmarkType.test(p.type))continue;if(p.kind==='venue'&&marks.some(m=>(norm(p.label)===q||norm(p.label)===m.name)&&(marks.length===1||p.type==='Airport'||apart(m.xy,p.xy)<600))||p.kind==='venue'&&near1k.some(m=>norm(p.label)===m.name&&apart(m.xy,p.xy)<1200))continue;if(kept.some(k=>apart(k.xy,p.xy)<120&&(norm(k.label)===norm(p.label)||p.english&&norm(k.label)===norm(p.english)||k.english&&norm(k.english)===norm(p.label))))continue;kept.push(p);if(kept.length===20)break;}
  for(const p of kept){const by=p.kind==='venue'||p.mark?await crossStreet(city,p.xy).catch(()=>null):p.cross;
   p.sub=p.mark?[p.type,by&&'near '+by].filter(Boolean).join(' · '):p.kind==='venue'?[p.english,p.type,p.address,by&&'near '+by].filter(Boolean).join(' · '):p.type==='intersection'?'Intersection':[p.address!==p.label&&p.address,by&&'near '+by].filter(Boolean).join(' · ')||(p.type==='address'?'Address':'');p.away=apart(p.xy,near);}
  await famousFar(kept,raw,near);
