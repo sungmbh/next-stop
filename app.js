@@ -74,6 +74,7 @@ if(location.hash)history.replaceState(null,'',location.pathname+location.search)
 
 let city=Object.hasOwn(cities,store.get('city'))?store.get('city'):'tp',screen='home';
 let me=null,geoState='idle',watch=null,cityChosen=false;
+const CITY_HOLD=2*60000;
 let from=null,to=null;                    // from===null means "my current location"
 let result=null,trip=null,when=null,arriveBy=false,pref='best',modes=new Set(['bus','metro']),planJob=0,planState='idle',planned='';
 let how='transit',direct={};               // how you're getting there: transit, bike, walk or car
@@ -373,7 +374,9 @@ function drawHome(){
  }
  const guide=city==='lv'&&ces.on(Date.now())?button('event tap ces',openCes,icon('ces'),el('span','row-text',el('strong','','CES® 2027 guide'),el('small','','Companies, events, shuttles')),el('span','event-go','Open')):null;
  // Opening the app isn't going anywhere: departures first, no "leave in" until you pick a destination.
- fill(...[tabs(),homeButton(),plannerCard(),rainLine(),alertsBlock(),resumeCard(),eventCard(),cesNext(),guide].filter(Boolean),quick,list,...[myStopsBlock()].filter(Boolean));
+ // Looking at another city (picked, or opened from a link): the way back to your own departures is the first thing here.
+ const back=me&&me.city!==city&&city!=='w'&&cities[me.city]?.engine?button('primary wide back-here',()=>{cityChosen=false;pauseFollow(true);setCity(me.city);loadNear();},icon('me'),'Show '+cities[me.city].name+' departures'):null;
+ fill(...[tabs(),back,homeButton(),plannerCard(),rainLine(),alertsBlock(),resumeCard(),eventCard(),cesNext(),guide].filter(Boolean),quick,list,...[myStopsBlock()].filter(Boolean));
 }
 // ---------- get me home ----------
 // One tap home, with the last good connection of the night worked out from the Bay Area timetable.
@@ -1976,7 +1979,7 @@ $('locate').onclick=()=>{
  const last=here();if(last){guide?map.moveTo(last.xy,zoomFor(guide)):map.near(last.xy);}toast(last?'Your last known position. Waiting for better GPS to follow you…':'Finding your location…');locate();
  if(follow==='waiting')followTimer=setTimeout(()=>{pauseFollow();toast(here()?'GPS is weak here, so the map isn’t following you.':geoMessage());},15000);
 };
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){hiddenAt=Date.now();keepTrip();pauseFollow();if(!watching())stopWatch();else{watchTick();postStatus();}return;}pannedAt=0;clearStatus();store.drop('trip');const reset=reopen();if(store.get('geo'))locate();checkVersion();loadCalendar();if($('menu').open)sheetNow?.();if(screen==='home'&&!reset||screen==='near')loadNear();if(screen==='routes'||screen==='trip'&&!trip.rode&&!trip.bike)runPlan();});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){hiddenAt=Date.now();keepTrip();pauseFollow();if(!watching())stopWatch();else{watchTick();postStatus();}return;}pannedAt=0;clearStatus();store.drop('trip');if(hiddenAt&&Date.now()-hiddenAt>CITY_HOLD)cityChosen=false;const reset=reopen();if(!cityChosen&&screen==='home'&&me&&me.city!==city&&Date.now()-me.at<60000)setCity(me.city);if(store.get('geo'))locate();checkVersion();loadCalendar();if($('menu').open)sheetNow?.();if(screen==='home'&&!reset||screen==='near')loadNear();if(screen==='routes'||screen==='trip'&&!trip.rode&&!trip.bike)runPlan();});
 // A fix has to reach a session that's already open, even mid-trip: look every minute and on return, and load it as soon as
 // nothing would be lost. A trip under way is kept and picked up again after the reload.
 let newer=false,checked=0;
