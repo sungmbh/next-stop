@@ -129,7 +129,7 @@ export function rankWaypoints(raw,rows,near=null){
   return true;
  }).map((p,i)=>{
   const exact=p.known&&p.match===0?0:Math.min(nameMatch(p.label,q),nameMatch(p.english,q));
-  const band=exactAddress(p)?-.5:p.waypoint==='airport'?(p.asked?0:p.local?2.5:3.5):p.waypoint==='station'?1:found&&airportLike(p)?6:exact===0?(askingStation&&station(p)?1.8:2):exact<=1.3?3:p.match<=.4?4:5;
+  const band=exactAddress(p)?-.5:p.waypoint==='airport'?(p.asked?0:p.local?2.5:3.5):p.waypoint==='station'?1:found&&airportLike(p)?6:askingStation&&station(p)&&exact<=1.3?(exact?1.9:1.8):exact===0?2:exact<=1.3?3:p.match<=.4?4:5;
   if(near&&!p.waypoint&&band>=0){
    const far=meters(p.xy,near)>100000,rail=p.kind==='rail'&&!askingStation;
    return {p,i,exact,band:(exact>1.3?(p.kind==='venue'&&p.match<=.6?2.8:5):far?(exact===0?3.2:4.2):exact===0?(p.kind==='venue'&&meters(p.xy,near)>25000?2.75:2):exact<=.9?2.7:3)+(p.minor?.4:0),later:far?0:(rail?3000:0)+(stray.has(p)?14000:0)+(p.loose?1000:0)+(namesake.has(p)?3000:0)+(exact===0?meters(p.xy,near):0)};
