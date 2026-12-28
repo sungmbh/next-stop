@@ -1,6 +1,6 @@
 // The CES day planner: meetings as fixed points, the open time between them, parties in the gaps, a map and a timeline.
 // Events come from this device (the calendar and "My CES day"). Nothing about them is in this file.
-import {fixed} from './cessync.mjs?v=92';
+import {fixed} from './cessync.mjs?v=128';
 const AREAS=[['North Strip','#d6336c'],['Resorts World','#c96a00'],['Convention Center side','#0f8a80'],['Venetian / Caesars','#2563c9'],['Paris to MGM','#7b3fc4'],['Off the Strip','#4f7a0d']];
 export const areaOf=([la,lo])=>AREAS[lo>-115.140||lo<-115.185||la>36.155||la<36.095?5:la>36.143?0:lo>-115.160&&la>36.120?2:la>36.130?1:la>36.114?3:4];
 let shown=null;
@@ -16,6 +16,10 @@ export function dayPlanner({el,button,note,icon,createMap,store,ces,meters,walk,
  const times=x=>!x.end?clock(x.at):long(x)?clock(x.at)+' until '+tab(x.end)+', '+clock(x.end):clock(x.at)+'–'+clock(x.end);
  const venue=x=>x.kind==='flight'?'Harry Reid airport':(x.sub||(x.xy?'':'No place on the calendar')).split(/,| - /)[0];
  const all=()=>[...(store.get('ces.day')||[]),...(store.get('ces.miss')||[])].filter(x=>x.at>=ces.vegasMoment('2027-01-04',0)&&x.at<ces.vegasMoment('2027-01-09',0));
+ // A meeting of three hours or more with other meetings inside it, like a walk through the halls, is time you can step out of.
+ const loose=x=>fixed(x)&&x.kind!=='keynote'&&x.kind!=='flight'&&x.end-x.at>=3*36e5&&rows.some(y=>fixed(y)&&y.at>x.at&&y.at<x.end);
+ // For a flight, what matters is when to be at the airport: an hour and a half before.
+ const due=x=>x.kind==='flight'?x.at-54e5:x.at;
  const picks=()=>new Set(store.get('ces.pick')||[]),inRoute=(x,p)=>fixed(x)||p.has(key(x));
  let day=null,view='day',rows=[],chosen=null,turn=0;
  const d=el('dialog','pm'),days=el('div','pm-days'),views=el('div','pm-views'),stamp=el('p','pm-stamp',''),canvas=el('canvas','pm-canvas'),list=el('div','pm-list'),pins=el('div','pm-pins'),flatButton=button('pm-flat',()=>{tilted=!tilted;draw();},''),mapBox=el('div','pm-map',canvas,pins,flatButton);let tilted=true;
@@ -27,7 +31,7 @@ export function dayPlanner({el,button,note,icon,createMap,store,ces,meters,walk,
  map.setPad({top:26,bottom:14,left:14,right:14});
  // Meetings are A1, A2…; parties are 1, 2…, both in time order.
  const label=()=>{let a=0,n=0;rows=all().filter(x=>date(x.at)===day).sort((x,y)=>x.at-y.at||until(x)-until(y)).map(x=>({...x,tag:fixed(x)?'A'+(++a):String(++n)}));};
- const go_=x=>{shut();go(x);};
+ const go_=x=>{shut();go(x.kind==='flight'?{...x,at:due(x)}:x);};
  const img=(src,fallback,cls='')=>{const i=el('img',cls);i.alt='';i.loading='lazy';i.decoding='async';i.onerror=()=>{if(fallback){i.src=fallback;fallback='';}else{const box=i.closest('.pm-art');i.remove();if(box&&!box.querySelector('img'))box.remove();}};i.src=src;return i;};
  const photo=x=>{if(!x.xy)return '';const p=PHOTOS.map(([n,la,lo])=>[meters(x.xy,[la,lo]),n]).sort((a,b)=>a[0]-b[0])[0];return p[0]<350?'/venue-'+p[1]+'.jpg?v=1':'';};
  const logo=d=>'/api/logo?d='+encodeURIComponent(d);
@@ -37,9 +41,9 @@ export function dayPlanner({el,button,note,icon,createMap,store,ces,meters,walk,
  const star=x=>{const k=key(x),p=picks(),b=button('pm-star',()=>{const s=picks();s.has(k)?s.delete(k):s.add(k);store.put('ces.pick',[...s].slice(-200));draw(false);},'★');b.setAttribute('aria-pressed',String(p.has(k)));b.setAttribute('aria-label',(p.has(k)?'Remove from my plan: ':'Add to my plan: ')+x.title);return b;};
  const select=x=>{chosen=key(x);if(view==='map'&&x.xy){draw(false);map.moveTo(x.xy,Math.max(map.scale(),.3));}else draw(false);};
  const card=(x,extra)=>{
-  const m=fixed(x),p=picks(),area=x.xy?areaOf(x.xy):null,over=!m&&!long(x)&&rows.some(y=>fixed(y)&&y.at<until(x)&&x.at<until(y)),dot=el('span','pm-n'+(m?' meet':''),x.tag);if(!m&&area)dot.style.background=area[1];
+  const m=fixed(x),p=picks(),area=x.xy?areaOf(x.xy):null,over=!m&&!long(x)&&rows.some(y=>fixed(y)&&!loose(y)&&y.at<until(x)&&x.at<until(y)),who=m&&x.who?.length?el('small','pm-who','With '+x.who.slice(0,6).join('; ')+(x.who.length>6?' and '+(x.who.length-6)+' more':'')):null,dot=el('span','pm-n'+(m?' meet':''),x.tag);if(!m&&area)dot.style.background=area[1];
   const row=el('div','pm-row'+(m?' meet':'')+(p.has(key(x))?' picked':'')+(chosen===key(x)?' on':'')+(until(x)<Date.now()?' past':''),dot,
-   button('ces-main',()=>select(x),el('strong','',times(x)),x.kind==='keynote'?el('span','pm-tag','Keynote'):x.kind==='flight'?el('span','pm-tag','Flight'):m?el('span','pm-tag','Meeting'):null,el('span','pm-title',x.title),el('small','',venue(x)+(area?' · '+area[0]:'')),over?el('small','pm-clash','Clashes with a meeting'):null),
+   button('ces-main',()=>select(x),el('strong','',times(x)),x.kind==='keynote'?el('span','pm-tag','Keynote'):x.kind==='flight'?el('span','pm-tag','Flight'):m?el('span','pm-tag',loose(x)?'Flexible':'Meeting'):null,el('span','pm-title',x.title),el('small','',venue(x)+(area?' · '+area[0]:'')),who,x.kind==='flight'?el('small','pm-clash','Be at the airport by '+clock(due(x))):null,over?el('small','pm-clash','Clashes with a meeting'):null),
    el('span','ces-acts',m?null:star(x),x.xy?button('event-go',()=>go_(x),'Go'):null));
   const pic=view==='day'?art(x):null;return extra||pic?el('div','',...[pic,row,extra].filter(Boolean)):row;
  };
@@ -48,20 +52,20 @@ export function dayPlanner({el,button,note,icon,createMap,store,ces,meters,walk,
  const travel=async(hops,job)=>{
   const p=picks(),home=stay();let prev=home?{xy:home.xy,hotel:true}:null;
   for(const x of rows.filter(x=>inRoute(x,p)&&x.xy&&!long(x))){const slot=hops.get(key(x));
-   if(prev&&slot){if(meters(prev.xy,x.xy)<=40){if(!prev.hotel)slot.replaceChildren(icon('walk'),el('span','','Same venue'));}else{const hop=await walk(prev.xy,x.xy,x.at-20*60000).catch(()=>null);if(job!==turn)return;
-     if(hop){const leave=x.at-(hop.min+5)*60000,busy=prev.meet&&leave<prev.end,tight=busy||!prev.hotel&&leave<prev.at+20*60000;slot.classList.toggle('tight',!!tight);
+   if(prev&&slot){if(meters(prev.xy,x.xy)<=40){if(!prev.hotel)slot.replaceChildren(icon('walk'),el('span','','Same venue'));}else{const hop=await walk(prev.xy,x.xy,due(x)-20*60000).catch(()=>null);if(job!==turn)return;
+     if(hop){const leave=due(x)-(hop.min+5)*60000,busy=prev.meet&&leave<prev.end,tight=busy||!prev.hotel&&leave<prev.at+20*60000;slot.classList.toggle('tight',!!tight);
       slot.replaceChildren(icon(hop.by==='walk'?'walk':hop.by==='taxi'?'car':'bus'),el('span','','About '+hop.min+' min '+(hop.by==='walk'?'on foot':hop.by==='taxi'?'by taxi':'with '+hop.name)+(prev.hotel?' from your hotel':'')+(busy?'. Your meeting runs until '+clock(prev.end)+', so you’d arrive about '+clock(prev.end+hop.min*60000):tight?'. Too tight: the one before starts at '+clock(prev.at):'. Leave by '+clock(leave))));}}}
-   prev={xy:x.xy,at:x.at,end:until(x),meet:fixed(x)};
+   prev={xy:x.xy,at:x.at,end:loose(x)?x.at:until(x),meet:fixed(x)&&!loose(x)};
   }
  };
  const dayView=job=>{
   const anchors=rows.filter(fixed),parties=rows.filter(x=>!fixed(x)),hops=new Map(rows.map(x=>[key(x),el('p','ces-hop')])),blocks=[];
-  for(const a of anchors){const b=blocks.at(-1);if(b&&a.at<=b.end){b.items.push(a);b.end=Math.max(b.end,until(a));}else blocks.push({at:a.at,end:until(a),items:[a]});}
+  for(const a of anchors){const b=blocks.at(-1);if(b&&a.at<=b.end){b.items.push(a);b.end=Math.max(b.end,until(a));}else blocks.push({at:due(a),end:until(a),items:[a]});}
   const out=[];let free=-Infinity;const between=(a,z)=>parties.filter(x=>x.at>=a&&x.at<z);
   for(const b of blocks){
    const before=between(free,b.at);if(free===-Infinity)out.push(...gap('Free until '+clock(b.at),before,hops));else out.push(...gap('Open '+clock(free)+' to '+clock(b.at),before,hops));
    out.push(...b.items.map(x=>card(x,hops.get(key(x)))));
-   const during=between(b.at,b.end);if(during.length)out.push(...gap('Starting while you’re in a meeting',during,hops));free=b.end;
+   const during=between(b.at,b.end);if(during.length)out.push(...gap(during.every(p=>b.items.every(a=>loose(a)||p.at<a.at||p.at>=until(a)))?'Starting during your longer block':'Starting while you’re in a meeting',during,hops));free=b.end;
   }
   const after=between(free,Infinity);out.push(...(blocks.length?gap('Free from '+clock(free),after,hops):gap('No meetings. Free all day',after,hops)));
   travel(hops,job);return out;
