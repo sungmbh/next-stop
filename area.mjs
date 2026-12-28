@@ -27,10 +27,11 @@ export function around(at,kb=2400){
 }
 export const searchAround=(s,q)=>searchPlaces(s.list.map(f=>f.places).filter(Boolean),q,s.at);
 // "Hotel Adlon Berlin" or "Berlin, Hotel Adlon": which city, and what's left to look for there?
-export async function inCity(text){
+// "Santa Clara" typed in the Bay Area is the one here, not the bigger one in Cuba: a town of that name near you comes first.
+export async function inCity(text,at=null){
  const w=text.replace(/[,，、]+/g,' ').trim().split(/\s+/);if(w.length<2||w.length>12)return null;const tries=[];
  for(let n=Math.min(3,w.length-1);n;n--)tries.push([w.slice(-n),w.slice(0,-n)],[w.slice(0,n),w.slice(n)]);
- const found=await Promise.all(tries.map(async([c,rest])=>{const name=c.join(' '),t=name.length>1?(await findCities(name)).find(t=>t.exact):null;return t&&{town:t,rest:rest.join(' '),words:c.length};}));
+ const found=await Promise.all(tries.map(async([c,rest])=>{const name=c.join(' '),all=name.length>1?(await findCities(name)).filter(t=>t.exact):[],t=all.find(t=>at&&t.people>=15&&apart(t.xy,at)<100000)||all[0];return t&&{town:t,rest:rest.join(' '),words:c.length};}));
  // "University of San Francisco" is one name, not "University of" in a town.
  return found.filter(f=>f&&f.rest.length>1&&f.town.people>=15&&!/(^| )(of|the|at|de|and|&)$/i.test(f.rest)).sort((a,b)=>b.words-a.words||b.town.people-a.town.people)[0]||null;
 }
