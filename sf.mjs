@@ -47,8 +47,11 @@ export async function findStops(raw){
  // Station names have slashes and plus signs in them that nobody types.
  const plain=x=>x.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(),q=plain(raw);if(q.length<2)return [];const all=await indexes(),seen=new Set(),rows=[];
  const code=/^(?:(?:muni|bus) )?stop (?:(?:id|number|no) )?(\d{5})$/.exec(q)?.[1];
+ // "Richmond BART": the station is just "Richmond" in the timetable.
+ const [,town,line]=/^(.+?) (bart|caltrain)(?: station)?$/.exec(q)||[],agency={bart:'BA',caltrain:'CT'}[line];
  for(const {provider,index} of all)if(code&&provider==='SF'&&index.stops[code]){const s=index.stops[code];return [{label:s[0],xy:s.slice(1,3),kind:'bus',code,score:0,sub:'Muni stop '+code}];}
  for(const {provider,index} of all)for(const s of Object.values(index.stops)){const name=plain(s[0]);if(!name.includes(q))continue;const key=provider+name;if(seen.has(key))continue;seen.add(key);rows.push({label:s[0],xy:s.slice(1,3),kind:provider==='SF'?'bus':'rail',score:name===q?0:name.startsWith(q)?2:5,sub:provider==='BA'?'BART station':provider==='CT'?'Caltrain station':'Muni stop'});}
+ if(agency)for(const {provider,index} of all)if(provider===agency)for(const s of Object.values(index.stops)){const name=plain(s[0]).replace(/ (bart|caltrain)(?: station)?$/,''),label=s[0].replace(/ (BART|Caltrain)( Station)?$/i,'')+(line==='bart'?' BART':' Caltrain');if(!(' '+name+' ').includes(' '+town+' ')||rows.some(x=>x.kind==='rail'&&meters(x.xy,s.slice(1,3))<400))continue;const exact=name.replace(/ (st|street)$/,'')===town;rows.push({label:exact?label.replace(/ (St|Street)(?= (BART|Caltrain)$)/,''):label,xy:s.slice(1,3),kind:'rail',score:exact?0:2,sub:provider==='BA'?'BART station':'Caltrain station'});}
  rows.sort((a,b)=>a.score-b.score||a.label.length-b.label.length);return [...rows.filter(x=>x.kind==='rail').slice(0,4),...rows.filter(x=>x.kind==='bus').slice(0,5)];
 }
 // Every line that stops at one spot, whatever the time of day, one for each way it goes. From the built-in timetables.
