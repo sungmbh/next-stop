@@ -1,4 +1,4 @@
-import {loadMarks,judge} from './marks.mjs?v=122';
+import {loadMarks,loadFar,fold,judge} from './marks.mjs?v=123';
 import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets} from './foot.mjs?v=119';
 import * as wake from './wake.mjs?v=81';
 import {lastSlack,smallHours} from './tplast.mjs?v=82';
@@ -8,11 +8,11 @@ import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
 import {languages,lang,setLanguage,tr} from './i18n.mjs?v=121';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=110';
 import * as gcal from './calendar.mjs?v=93';
-import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=122';
+import {findPlaces,readLocation,loadVenues,sameAddress} from './venues.mjs?v=123';
 import {findNames,townAt,baseName} from './names.mjs?v=117';
 import {corners,trails} from './corners.mjs?v=1';
 import {far,setWhere} from './units.mjs?v=121';
-import * as area from './area.mjs?v=122';
+import * as area from './area.mjs?v=123';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=110';
 import {bindMic,stopDictation} from './entry.mjs?v=116';
@@ -843,6 +843,11 @@ function everywhere(q,mid,list,pick,away,live){
   for(const row of list.querySelectorAll('.row')){const p=row.place;if(!p||p.lead||p.world||box.contains(row))continue;const b=baseName(p.label);if(b!==found.base&&!(b.includes(' ')&&found.base.startsWith(b+' '))){if(found.listed.some(o=>o.key===nameKey(p.label)&&meters(o.xy,p.xy)<150))row.remove();continue;}if(!found.have.some(xy=>meters(xy,p.xy)<700)){if(found.town&&meters(p.xy,found.town)>40000){row.remove();continue;}found.have.push(p.xy);found.extra++;found.head.after(row);found.title();}else row.remove();}if(top)list.prepend(box);else{const end=list.querySelector(':scope>.missing');end?end.before(box):list.append(box);}list.querySelector(':scope>h2.others')?.remove();if(top&&box.nextElementSibling?.matches('.row'))box.after(el('h2','others','Other matches'));};
  if(!/[a-z]{2}/i.test(q))return {place};
  (async()=>{
+  // A landmark is one place, not a chain: listings that only borrow its name are wrong pins.
+  const key=fold(q).replace(/^the /,'');
+  // Its main name, or a longer other name: one-word nicknames are too often a shop.
+  const is=m=>m.names.some((n,i)=>(!i||n.includes(' '))&&n.replace(/^the /,'')===key);
+  if((await loadMarks(city)).some(m=>m.fame>=5&&is(m))||(await loadFar()).some(m=>m.fame>=25&&is(m)))return;
   const dc=q.match(/^(.{3,}?)[\s,]+(?:in\s+)?(?:washington(?:[\s,]+d\.?\s?c\.?)?|d\.?c\.?)$/i),named=dc?{town:{label:'Washington, D.C.',xy:[38.9,-77.04]},rest:dc[1]}:await area.inCity(q).catch(()=>null);
   if(named)named.rest=named.rest.replace(/\s+(in|near)$/i,'');
   // "Lombard and Hyde" is a street corner, not "Hyde" in a town called Lombard.
