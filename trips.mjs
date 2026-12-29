@@ -26,9 +26,11 @@ export function withDirect(sorted,room){
 // A ride so short you'd be there on foot before the doors close: one stop, less than 200 m.
 const far=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180));
 const hop=t=>!t.walkOnly&&t.legs?.some(l=>l.kind!=='bike'&&!l.every&&l.from?.xy&&l.to?.xy&&far(l.from.xy,l.to.xy)<200);
+// A taxi to a ride of less than a kilometer: you'd stay in the taxi. A ferry may be the only way across.
+const cabHop=t=>cab(t)&&!t.legs.some(l=>l.ferry||l.kind==='bike')&&t.legs.reduce((m,l)=>m+far(l.from.xy,l.to.xy),0)<1000;
 export function sensible(trips,now=Date.now()){
  // Half an hour in a taxi just to reach a bus or train is no transit route.
- trips=trips.filter(t=>!broken(t)&&(t.taxiIn||0)+(t.taxiOut||0)<=30);trips=trips.filter(t=>!needless(t,trips));trips=trips.filter(t=>!hop(t)||!trips.some(u=>!hop(u)&&u.arrive<=t.arrive+20*MIN));
+ trips=trips.filter(t=>!broken(t)&&!cabHop(t)&&(t.taxiIn||0)+(t.taxiOut||0)<=30);trips=trips.filter(t=>!needless(t,trips));trips=trips.filter(t=>!hop(t)||!trips.some(u=>!hop(u)&&u.arrive<=t.arrive+20*MIN));
  const open=trips.filter(t=>!t.walkOnly&&t.legs?.length&&(t.flex||t.leaveBy>=now-MIN));
  const pointless=t=>{
   if(t.walkOnly||t.legs.length<2)return false;

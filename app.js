@@ -1181,6 +1181,11 @@ async function runPlan(){
 function slide(t){
  if(!t.flex||when)return t;const d=Date.now()-t.leaveBy;if(d<=0)return t;t.leaveBy+=d;t.arrive+=d;for(const l of t.legs){l.depart+=d;l.arrive+=d;}return t;
 }
+// A line's first run has left and the list is a few minutes old: go on with its next one.
+function onto(t){
+ if(by()||!t.next?.length||canMake(t))return t;const i=t.next.findIndex(x=>canMake(x));if(i<0)return t;
+ const n=t.next[i],l=t.legs[0].lines?.[0];n.next=t.next.slice(i+1);if(l)n.legs[0].lines=[{...l,times:l.times.filter(x=>x.at>=n.legs[0].depart)}];return n;
+}
 const running=t=>!t.flex||t.legs.every(l=>!l.every||l.depart<=l.until+60000);
 const often=l=>l.loop?(l.opens>(when||Date.now())?'Opens '+clock(l.opens)+'. ':'')+'No timetable: cars leave as people arrive, until about '+clock(l.until):(l.opens>(when||Date.now())?'Starts '+clock(l.opens)+', then about every ':'About every ')+l.often+' min until '+clock(l.until);
 // True when trip a already offers everything trip b does.
@@ -1188,7 +1193,7 @@ const covers=(a,b)=>!a.walkOnly&&!b.walkOnly&&a.legs.length===b.legs.length&&b.l
 let moreRoutes=false;
 function ranked(){
  if(!result)return [];const base=t=>by()?when-t.leaveBy:t.arrive-result.now,cost={best:t=>wet()?base(t)/60000+2*t.walk:bestCost(t,base(t)),fast:base,walk:t=>Math.round(t.walk)*1e6+base(t)/1000,stops:t=>(t.walkOnly?1e4:t.stops)*1e6+base(t)/1000}[pref];
- const seen=new Set(),kept=[];const all=result.trips.map(slide).filter(running).filter(t=>(canMake(t))&&(!by()||t.arrive<=when)).sort((a,b)=>cost(a)-cost(b)||a.arrive-b.arrive).filter(t=>{const k=t.walkOnly?'walk':t.legs.map(l=>l.name+l.toward+(l.long?l.depart:'')).join('>');if(seen.has(k)||kept.some(x=>covers(x,t)))return false;seen.add(k);kept.push(t);return true;});return withDirect(all,moreRoutes?24:8);
+ const seen=new Set(),kept=[];const all=result.trips.map(slide).map(onto).filter(running).filter(t=>(canMake(t))&&(!by()||t.arrive<=when)).sort((a,b)=>cost(a)-cost(b)||a.arrive-b.arrive).filter(t=>{const k=t.walkOnly?'walk':t.legs.map(l=>l.name+l.toward+(l.long?l.depart:'')).join('>');if(seen.has(k)||kept.some(x=>covers(x,t)))return false;seen.add(k);kept.push(t);return true;});return withDirect(all,moreRoutes?24:8);
 }
 function shape(t){const end=to.xy,a=result.a;if(t.walkOnly)return [{walk:true,points:[a,end]}];
  const w=(i,points,x)=>{const k=t.walks?.[i];return {walk:true,points:k?.points||points,...(k?.way?{way:k.way,streets:k.way.streets}:{}),taxi:!!k?.taxi,...x};};

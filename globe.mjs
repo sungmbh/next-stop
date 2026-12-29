@@ -38,7 +38,7 @@ export function squashed(l){
 }
 function ride(l){
  const stops=[l.from,...(l.intermediateStops||[]),l.to].map(s=>({name:label(s.name),xy:[s.lat,s.lon]}));
- return {...look(l),toward:label(l.headsign),from:stops[0],to:stops.at(-1),stops,count:stops.length-1,depart:Date.parse(l.startTime),arrive:Date.parse(l.endTime),live:!!l.realTime,long:far.has(l.mode),mode:l.mode,stop:[l.from.stopId||'',l.to.stopId||''],track:l.from.track||'',line:l.legGeometry?.points?decode(l.legGeometry.points,l.legGeometry.precision):null};
+ return {...look(l),toward:label(l.headsign),from:stops[0],to:stops.at(-1),stops,count:stops.length-1,depart:Date.parse(l.startTime),/* Timetables in whole minutes can make a short ride take none. */arrive:Math.max(Date.parse(l.endTime),Date.parse(l.startTime)+60000),live:!!l.realTime,long:far.has(l.mode),mode:l.mode,stop:[l.from.stopId||'',l.to.stopId||''],track:l.from.track||'',line:l.legGeometry?.points?decode(l.legGeometry.points,l.legGeometry.precision):null};
 }
 function view(it){
  const legs=[],gaps=[{min:0,taxi:0,parts:[]}];
@@ -126,8 +126,9 @@ export async function planBy(from,to,modes,target){
  return {...got,now:Date.now(),trips:got.trips.filter(t=>t.arrive<=target&&t.leaveBy>=Date.now()-60000)};
 }
 function together(trips,arriveBy){
- // The same ride at a later time is listed with the first one.
- const seen=new Map(),kept=[];for(const t of trips.sort((a,b)=>arriveBy?b.leaveBy-a.leaveBy:a.leaveBy-b.leaveBy)){const l=t.legs[0],k=t.legs.some(x=>x.long)?null:t.legs.map(x=>[x.name,x.from.name,x.to.name].join('|')).join('>'),old=k&&seen.get(k);if(old){if(!old.legs[0].lines[0].times.some(x=>x.at===l.depart))old.legs[0].lines[0].times.push({at:l.depart,live:l.live});continue;}if(k){l.lines=[{name:l.name,times:[{at:l.depart,live:l.live}]}];seen.set(k,t);}kept.push(t);}
+ // The same ride at a later time is listed with the first one, which hands over to it in next once it has left.
+ // next can't be enumerated, so it isn't stored with a saved trip.
+ const seen=new Map(),kept=[];for(const t of trips.sort((a,b)=>arriveBy?b.leaveBy-a.leaveBy:a.leaveBy-b.leaveBy)){const l=t.legs[0],k=t.legs.some(x=>x.long)?null:t.legs.map(x=>[x.name,x.from.name,x.to.name].join('|')).join('>'),old=k&&seen.get(k);if(old){if(!old.legs[0].lines[0].times.some(x=>x.at===l.depart))old.legs[0].lines[0].times.push({at:l.depart,live:l.live});old.next.push(t);continue;}if(k){l.lines=[{name:l.name,times:[{at:l.depart,live:l.live}]}];seen.set(k,t);Object.defineProperty(t,'next',{value:[],writable:true});}kept.push(t);}
  if(arriveBy)for(const t of kept)t.legs[0].lines?.[0].times.sort((a,b)=>a.at-b.at);
  return kept;
 }
