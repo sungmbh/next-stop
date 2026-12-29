@@ -2,10 +2,11 @@
 import {places,crossStreet} from './entry.mjs?v=116';
 import {trad,otherSpelling} from './waypoints.mjs?v=135';
 import {loadMarks,loadFar,matchMarks,judge,fold as plain} from './marks.mjs?v=123';
-import {townAt} from './names.mjs?v=117';
+import {townAt} from './names.mjs?v=136';
+import {moreFiles} from './more.mjs?v=136';
 const cache=new Map();
 const fold=s=>trad(s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/臺/g,'台')).replace(/['’.]/g,'');
-const norm=s=>fold(String(s)).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+export const norm=s=>fold(String(s)).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 // Hundreds of thousands of names stay as one long text per file, which is quick to search and light on memory.
 const index=text=>{const hay='\n '+fold(text).replace(/[^\p{L}\p{N}\n]+/gu,' ').replace(/ ?\n ?/g,' \n ')+' \n';return index1(hay);};
 const index1=hay=>{const at=[];for(let i=hay.indexOf('\n');i>=0;i=hay.indexOf('\n',i+1))at.push(i);return {hay,at:Int32Array.from(at)};};
@@ -15,7 +16,7 @@ const lineAt=(at,p)=>{let a=0,b=at.length-1;while(a<b){const m=(a+b+1)>>1;at[m]<
 // "3150 S Paradise Rd." and "3150 Paradise Road" are the same address.
 const roadWord={street:'st',avenue:'ave',boulevard:'blvd',road:'rd',drive:'dr',lane:'ln',parkway:'pkwy',highway:'hwy',place:'pl',court:'ct',circle:'cir',south:'s',north:'n',east:'e',west:'w'};
 // The compass letter goes last and unit numbers go away: "3355 S Las Vegas Blvd # 9" is "3355 las vegas blvd s".
-const road=s=>{const w=norm(String(s).replace(/(?:#|\b(?:suite|ste|unit|apt)\b).*$/i,'')).split(' ').map(x=>roadWord[x]||x),at=w.findIndex((x,i)=>i&&/^[nsew]$/.test(x));return (at>0?[...w.slice(0,at),...w.slice(at+1),w[at]]:w).join(' ');};
+export const road=s=>{const w=norm(String(s).replace(/(?:#|\b(?:suite|ste|unit|apt)\b).*$/i,'')).split(' ').map(x=>roadWord[x]||x),at=w.findIndex((x,i)=>i&&/^[nsew]$/.test(x));return (at>0?[...w.slice(0,at),...w.slice(at+1),w[at]]:w).join(' ');};
 // Street addresses, from the addresses of the places there.
 function byAddress(all,raw,near){
  const q=road(raw),no=q.split(' ')[0],out=new Map();if(!/^\d+[a-z]? \S{2}/.test(q))return [];
@@ -54,6 +55,13 @@ function searchPart(p,q,parts,kinds,near,cost,loose){
  const out=[];for(const [i,t] of best){const xy=[p.lat[i],p.lon[i]];out.push({i,t,cost:cost(t,xy)+(p.weak[i]==='1'?1:p.weak[i]==='2'?.3:0),loose:p.weak[i]!=='0'});}
  return out.sort((a,b)=>a.cost-b.cost).slice(0,60).map(({i,t,cost,loose})=>{const name=p.names[i],en=p.english[i],latin=en&&/\p{Script=Han}/u.test(name)&&!/\p{Script=Han}/u.test(q)&&!/\p{Script=Han}/u.test(en);return {label:latin?en:name,english:latin?name:en,address:p.street?.[i]||'',xy:[p.lat[i],p.lon[i]],kind:'venue',type:p.kinds[p.kind[i]],match:t,cost,loose};});
 }
+// The rest of the region's places come over the network. What's on the phone doesn't wait for them: when they're late and
+// hold a real match, the search runs again.
+let late=null;export const onLate=fn=>{late=fn;};
+function onItsWay(job,fits){
+ let missed=false;const got=job.catch(()=>[]);got.then(l=>{if(missed&&l.some(fits))late?.();});
+ return ms=>{missed=false;return Promise.race([got,new Promise(done=>setTimeout(()=>{missed=true;done([]);},ms))]).then(l=>{if(l.length)missed=false;return l;});};
+}
 // Good name matches first, and the closest branch first when several match equally well.
 // Landmarks and airports were checked by hand, so they beat other pins with the same name.
 const checked=p=>p.kind==='landmark'||p.kind==='airport',sure=p=>checked(p)&&p.score===0;
@@ -66,8 +74,10 @@ const wrongPin=(marked,p)=>{const names=[norm(p.label),norm(p.label.split(',')[0
 const nicknames={'sf state':'san francisco state university','sfsu':'san francisco state university','sf state university':'san francisco state university'};
 export async function findPlaces(city,raw,near,addressSearch){
  raw=nicknames[norm(raw)]||raw;const q=norm(raw),parts=q.split(' ');if(q.length<1)return [];
- const [known,all,marked]=await Promise.all([places(city,trad(raw),addressSearch).catch(()=>null),files(city).first.then(()=>files(city).done,()=>null),loadMarks(city)]);if(!known&&!all)throw Error('Search unavailable');
- const cost=(t,xy)=>t*2.2+Math.min(12,apart(xy,near)/1000)*.35,out=[];
+ const generic=!!words[q],cost=(t,xy)=>t*2.2+Math.min(12,apart(xy,near)/1000)*.35,number=/^\d+[a-z]? \S/i.test(raw.trim()),fits=p=>searchPart(p,q,parts,[],near,cost,false).some(x=>x.match<=1.6),
+  rest=generic?null:onItsWay(moreFiles(city,number?road(raw):raw),fits),[known,held,marked,extra]=await Promise.all([places(city,trad(raw),addressSearch).catch(()=>null),files(city).first.then(()=>files(city).done,()=>null),loadMarks(city),rest?rest(number?900:80):[]]);if(!known&&!held)throw Error('Search unavailable');
+ const all=held||extra.length?[...held||[],...extra]:null,more=new Set(extra),add=async how=>{const got=(await(how?onItsWay(moreFiles(city,raw,how),fits)(900):rest(900))).filter(p=>!more.has(p));for(const p of got)more.add(p);return got;};
+ const out=[];
  for(const p of known||[]){const xy=[p.lat,p.lon],street=p.kind==='address'||p.kind==='intersection';out.push({label:p.label,xy,kind:'pin',type:p.kind==='landmark'?'':p.kind,address:p.address||'',cross:p.cross,match:street?(p.score<1?0:2):p.score,known:!street&&(checked(p)||single.has(p.kind)||p.kind==='park'),cost:street&&p.score<1?-1:sure(p)?-.6:checked(p)&&p.score<=1&&q.length>3?.2:p.score===0&&single.has(p.kind)?Math.min(.4,cost(0,xy)):cost(p.score+(p.kind==='address'?1:0),xy)});}
  // A name typed in full always counts. A part of one only for places that are widely known or close by, and never
  // for a word like "coffee" that asks for a kind of place.
@@ -75,18 +85,23 @@ export async function findPlaces(city,raw,near,addressSearch){
  const hanName=m=>{if(!/\p{Script=Han}/u.test(raw)||/\p{Script=Han}/u.test(m.label))return null;const typed=norm(trad(raw)).replace(/臺/g,'台');return m.names.find(x=>x===typed)||m.names.find(x=>/\p{Script=Han}/u.test(x)&&x.includes(typed))?.replace(/^捷運/,'')||null;};
  for(const m of famous)out.push({label:hanName(m)||m.label,english:hanName(m)?m.label:undefined,xy:m.xy,kind:'pin',type:m.type,mark:true,address:'',match:m.score>1?2.5:m.score,known:true,weak:m.score>0&&m.fame<15&&apart(m.xy,near)>=3000,cost:(m.score>1?.6:m.score?.2:-.7)-Math.min(.3,m.fame/400)+Math.min(12,apart(m.xy,near)/1000)*.004});
  out.push(...byAddress(all||[],raw,near));const kinds=words[q]||[];
- for(const p of all||[])out.push(...searchPart(p,q,parts,kinds,near,cost,false));
- const other=otherSpelling(q);if(other!==q)for(const p of all||[])out.push(...searchPart(p,other,other.split(' '),[],near,cost,false));
- if(!/^\d/.test(q)&&!out.some(p=>p.match<=2))for(const p of all||[])out.push(...searchPart(p,q,parts,kinds,near,cost,true));
+ const look=(p,q,parts,kinds,loose)=>{for(const x of searchPart(p,q,parts,kinds,near,cost,loose)){if(more.has(p))x.more=true;out.push(x);}};
+ for(const p of all||[])look(p,q,parts,kinds,false);
+ const other=otherSpelling(q);if(other!==q)for(const p of all||[])look(p,other,other.split(' '),[],false);
+ // Nothing here has the name: now the wait is worth it.
+ if(rest&&!extra.length&&!out.some(p=>p.match<=1.4))for(const p of await add())look(p,q,parts,[],false);
+ // "powells books" is Powell's City of Books: no name has it in one piece, so look up its rarest word.
+ if(!generic&&parts.length>1&&!/^\d/.test(q)&&!out.some(p=>p.match<=1.4))for(const p of await add('words'))look(p,q,parts,[],false);
+ if(!/^\d/.test(q)&&!out.some(p=>p.match<=2)){for(const p of [...held||[],...more])look(p,q,parts,kinds,true);if(!generic&&!out.some(p=>p.match<=2.8))for(const p of await add('loose'))look(p,q,parts,[],true);}
  // "cheese board berkeley": the last word is often an area, so try once more without it.
- if(!out.length&&parts.length>1&&!/^\d/.test(q)){const shorter=(await findPlaces(city,parts.slice(0,-1).join(' '),near,addressSearch)).map(p=>({...p,match:Math.max(p.match,2)}));await famousFar(shorter,raw,near);return shorter;}
+ if(!out.length&&parts.length>1&&!/^\d/.test(q)){const left=parts.slice(0,-1);while(left.length>1&&/^(to|in|at|on|of|the|and|near|from|by)$/.test(left.at(-1)))left.pop();const shorter=(await findPlaces(city,left.join(' '),near,addressSearch)).map(p=>({...p,match:Math.max(p.match,2)}));await famousFar(shorter,raw,near);return shorter;}
  for(const p of out)if(p.kind==='venue'&&judge(marked,p.label,p.xy,p.type,apart)==='unchecked')p.cost+=1;
  // A far, little-known place matched only by part of its name ranks below results that start with what was typed.
  if(out.some(p=>!p.weak&&(norm(p.label)+' ').startsWith(q+' ')))for(const p of out)if(p.weak)p.cost+=1.5;
  out.sort((a,b)=>a.cost-b.cost||a.label.length-b.label.length);const kept=[],marks=(known||[]).filter(sure).map(p=>({name:norm(p.label),xy:[p.lat,p.lon]})),one=(known||[]).filter(p=>p.score===0&&single.has(p.kind)),only=one.length&&one.every(p=>apart([p.lat,p.lon],[one[0].lat,one[0].lon])<1200)?norm(one[0].label):null,near1k=(known||[]).filter(checked).map(p=>({name:norm(p.label),xy:[p.lat,p.lon]}));
  for(const p of out){if(p.kind==='venue'){const verdict=judge(marked,p.label,p.xy,p.type,apart);if(verdict==='wrong'||!p.address&&wrongPin(marked,p)||famous.some(m=>m.names.includes(norm(p.label))&&apart(m.xy,p.xy)<2500))continue;}if(!p.mark&&famous.some(m=>norm(m.label)===norm(p.label)&&apart(m.xy,p.xy)<600))continue;if(only&&p.kind==='venue'&&(norm(p.label)===only||norm(p.label)===q||p.english&&norm(p.english)===only)&&landmarkType.test(p.type))continue;if(p.kind==='venue'&&marks.some(m=>(norm(p.label)===q||norm(p.label)===m.name)&&(marks.length===1||p.type==='Airport'||apart(m.xy,p.xy)<600))||p.kind==='venue'&&near1k.some(m=>norm(p.label)===m.name&&apart(m.xy,p.xy)<1200))continue;if(kept.some(k=>apart(k.xy,p.xy)<120&&(norm(k.label)===norm(p.label)||p.english&&norm(k.label)===norm(p.english)||k.english&&norm(k.english)===norm(p.label))))continue;kept.push(p);if(kept.length===20)break;}
  for(const p of kept){const by=p.kind==='venue'||p.mark?await crossStreet(city,p.xy).catch(()=>null):p.cross;
-  p.sub=p.mark?[p.type,by&&'near '+by].filter(Boolean).join(' · '):p.kind==='venue'?[p.english,p.type,p.address,by&&'near '+by].filter(Boolean).join(' · '):p.type==='intersection'?'Intersection':[p.address!==p.label&&p.address,by&&'near '+by].filter(Boolean).join(' · ')||(p.type==='address'?'Address':'');p.away=apart(p.xy,near);}
+  p.sub=p.mark?[p.type,by&&'near '+by].filter(Boolean).join(' · '):p.kind==='venue'?[p.english,p.type,p.address,by?'near '+by:p.more?await townAt(p.xy).then(t=>t&&'near '+t,()=>''):''].filter(Boolean).join(' · '):p.type==='intersection'?'Intersection':[p.address!==p.label&&p.address,by&&'near '+by].filter(Boolean).join(' · ')||(p.type==='address'?'Address':'');p.away=apart(p.xy,near);}
  await famousFar(kept,raw,near);
  // "City Hall" in San Francisco means San Francisco City Hall.
  const own={sf:'san francisco',la:'los angeles',lv:'las vegas'}[city],main=own?kept.findIndex(p=>norm(p.label)===own+' '+q):-1;if(main>=0){const [p]=kept.splice(main,1);kept.unshift({...p,match:0,cost:-1,known:true,mark:true});}

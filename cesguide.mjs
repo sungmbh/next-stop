@@ -1,4 +1,4 @@
-import {far} from './units.mjs?v=121';
+import {far} from './units.mjs?v=136';
 // The CES 2027 guide: one search for companies, booths, events and hotels, a day planner, hotel shuttles, badge pickup and getting around.
 import * as data from './cesdata.mjs?v=91';
 import {said} from './cessync.mjs?v=128';
