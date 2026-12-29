@@ -115,8 +115,9 @@ and the key is made from `"poi-h|" + build + "|" + number`. `poi-h-top.bin` is a
 `more.mjs` reads `/poi-w-m-<region>-<number>.bin`: `tw` is all of Taiwan, `sf`, `la` and `lv` hold what the city's own
 list leaves out, and `st` is every train station, metro station and ferry terminal in the world. Each file is a slice of
 the names sorted by every word they can be searched from, so a search opens one or two files. The index `poi-m-<region>.bin`
-has the first key of each file, and `v` names the build: replace an index and its files together. `stations.mjs` uses `st`
-only when the text has a word like "station", "ferry" or 車站 in it. `corners.mjs` reads `/poi-w-c-<number>.bin`, the
+has the first key of each file, and `v` names the build: replace an index and its files together. On the live site, a file's
+key is the first 32 hex characters of `sha256("/" + file name + "|" + build)`. `stations.mjs` uses `st`
+only when the text has a word like "station", "ferry" or 車站 in it, and splits off a city typed after the name. `corners.mjs` reads `/poi-w-c-<number>.bin`, the
 street corners of the US and Canada by area. If one of these files can't load, search goes on without it.
 The scripts are `tools/places/12` to `14` and `tools/build-corners.py`. `starts()` in `more.mjs` is used by the build too,
 so rebuild the files if you change it.
