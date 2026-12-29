@@ -52,7 +52,7 @@ const spans=new WeakMap(),spanOf=(data,seq)=>{let s=spans.get(seq);if(!s)spans.s
 // Minutes on the bus from stop i to stop j of a line. Between two stops the feed's times differ by how long that stretch takes
 // right now. Where another bus is in between, or a time is missing, the usual pace fills in.
 function rideOf(data,live,path,i,j){
- if(!live)return busRide(spanOf(data,path[3])[j]-spanOf(data,path[3])[i],j-i);
+ if(!live||live.plan)return busRide(spanOf(data,path[3])[j]-spanOf(data,path[3])[i],j-i);
  live.pace??=new Map();let sum=live.pace.get(path);
  if(!sum){const [id,,,seq]=path,span=spanOf(data,seq);sum=[0];for(let q=1;q<seq.length;q++){const usual=busPace(span[q]-span[q-1],1),d=(live.stops[id+':'+seq[q]]-live.stops[id+':'+seq[q-1]])/60;sum[q]=sum[q-1]+(d>=0&&d<=usual*4+1?d:usual);}live.pace.set(path,sum);}
  return Math.max(1,sum[j]-sum[i]);
@@ -74,7 +74,20 @@ function withClosest(data,live,path,x,list){
  if(first===undefined||(c.back?first-c.s>300:first>45))return [{s:c.s,est:false},...list];
  return [{...list[0],s:c.back?Math.round((first+c.s)/2):0},...list.slice(1)];
 }
-const busesAt=(data,live,path,x)=>{if(!live)return [];live.known??=new Map();let rows=live.known.get(path);if(!rows)live.known.set(path,rows=[]);return rows[x]??=withClosest(data,live,path,x,countdown(data,live,path,x));};
+const busesAt=(data,live,path,x)=>{if(!live)return [];live.known??=new Map();let rows=live.known.get(path);if(!rows)live.known.set(path,rows=[]);return rows[x]??=live.plan?planned(data,live,path,x):withClosest(data,live,path,x,countdown(data,live,path,x));};
+// For a trip later on, the city's published timetable stands in for the live feed (tools/build-taipei-bus-times.py).
+// It says when a bus leaves its first stop, or how often one does. The usual pace gives the time at your stop.
+let busTimes=null;const loadBusTimes=()=>busTimes||=fetch('/poi-tp-times.bin?v=1').then(r=>{if(!r.ok)throw 0;return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).catch(()=>{busTimes=null;return null;});
+async function busPlan(date){const t=await loadBusTimes();return t?{plan:true,at:date.getTime(),stops:{},paths:t.paths,part:tpParts(date),lines:new Map(dataset.bus.paths.map((p,i)=>[p,i]))}:null;}
+function planned(data,live,path,x){
+ const {day,minutes}=live.part,ride=x?busPace(spanOf(data,path[3])[x],x):0,out=new Map();
+ for(const [start,exact,bands] of live.paths[live.lines.get(path)]||[])for(const off of [-1,0]){
+  const runs=days=>days>>((day+off+7)%7)&1,see=(m,every)=>{const at=m+off*1440+start+ride-minutes;if(at>=0&&at<=90){const k=Math.round(at);if(!out.has(k)||!every)out.set(k,{s:Math.round(at*60),est:true,...(every?{every}:{})});}};
+  for(const [days,steps] of exact)if(runs(days)){let m=0;for(const s of steps)see(m+=s);}
+  for(const [days,a,b,every] of bands)if(runs(days))for(let m=a;m<b;m+=every)see(m,every);
+ }
+ return [...out.values()].sort((a,b)=>a.s-b.s).filter((b,i,l)=>!i||b.s-l[i-1].s>=120);
+}
 function countdown(data,live,path,x){const [id,,,seq]=path,eta=i=>live.stops[id+':'+seq[i]],first=eta(x);if(!Number.isFinite(first))return [];
  const span=spanOf(data,seq),out=[{s:first,est:false}];let last=first,at=x,ride=0;
  for(let i=x-1;i>=0&&out.length<4;i--){const t=eta(i);if(!Number.isFinite(t))continue;
@@ -256,20 +269,20 @@ function legView(g,leg,start,ride,now,live){
 function view(g,x,now,feed=null){
  const legs=x.mode==='mixed'?[x.first,x.second]:x.mode==='rail'?x.legs:[{...x,mode:'bus'}];
  const start=x.mode==='bus'?(Number.isFinite(x.eta)?x.eta/60:NaN):x.depart;
- const views=legs.map((l,i)=>legView(g,l,i?x.secondDeparture:start,l.ride,now,true));
+ const views=legs.map((l,i)=>legView(g,l,i?x.secondDeparture:start,l.ride,now,!feed?.plan));
  const timed=Number.isFinite(x.total);
  if(timed&&feed)views.forEach((v,i)=>{if(v.kind!=='bus')return;const from=i?x.depart+legs[0].ride+(x.transferWalk||0)+1.5:0,wants=i?0:x.need??x.walkIn,k=legs[i].from+'|'+legs[i].to+'|'+Math.round(from*2)+'|'+Math.round(wants*2)+'|'+(i===legs.length-1);feed.rides??=new Map();if(!feed.rides.has(k))feed.rides.set(k,sameRide(g.bus,feed,legs[i],from,now,i===legs.length-1?230:0,wants));v.lines=feed.rides.get(k);});
  return {legs:views,walkIn:x.walkIn,walkOut:x.walkOut,transferWalk:x.transferWalk||0,walk:tripWalk(x),stops:views.reduce((a,l)=>a+l.count,0),changes:views.length-1,
   arrive:timed?now.getTime()+x.total*60000:null,leaveBy:Number.isFinite(start)?now.getTime()+(start-(legs[0].mode==='rail'?x.walkIn+1.5:(x.need??x.walkIn)+(x.need===0?0:.5)))*60000:null,tooSoon:!!x.tooSoon,live:views.some(l=>l.live)&&timed};
 }
 export async function plan(from,to,modes,when=null){
- const [g,live]=await Promise.all([graph(),modes.has('bus')&&!when?busLive().catch(()=>null):null,loadLast()]),now=when?new Date(when):new Date();
+ const [g,feed]=await Promise.all([graph(),modes.has('bus')&&!when?busLive().catch(()=>null):null,loadLast()]),now=when?new Date(when):new Date(),live=feed||(modes.has('bus')?await busPlan(now):null);
  const bus=modes.has('bus')?busOptions(g.bus,from,to,live):[],rail=modes.has('metro')?railOptions(g.rail,from,to,now):[],mixed=modes.has('bus')&&modes.has('metro')?mixedOptions(g,from,to,now,live):[],two=modes.has('bus')?transferOptions(g.bus,from,to,live):[];
  // Nothing within an easy walk: accept a longer walk to the MRT rather than show no route at all.
  if(modes.has('metro')&&!bus.length&&!rail.length&&!mixed.length&&!two.length)rail.push(...railOptions(g.rail,from,to,now,1800));
  const all=[...bus,...rail,...mixed.slice(0,80),...mixed.slice(80).sort((a,b)=>tripWalk(a)-tripWalk(b)).slice(0,20),...two];
  return {now:now.getTime(),trips:all.filter(x=>Number.isFinite(x.total)).map(x=>view(g,x,now,live)),untimed:[...(live?[]:bus),...rail].filter(x=>!Number.isFinite(x.total)).slice(0,6).map(x=>view(g,x,now)),
-  note:modes.has('bus')&&when?'Live bus times only cover right now, so buses can’t be timed for a later trip. MRT is from the timetable.':modes.has('bus')&&!live?'Live bus times aren’t coming through right now, so buses are listed without times.':''};
+  note:modes.has('bus')&&live?.plan?(when?'':'Live bus times aren’t coming through right now. ')+'Bus times are worked out from the city’s timetable. Allow a few extra minutes.':modes.has('bus')&&!live?'Live bus times aren’t coming through right now, so buses are listed without times.':''};
 }
 // For trips that reach or leave the MRT by bike: the stations around a point, and the trains between two sets of stations.
 export async function stationsNear(xy,max){const g=await graph();return [...nearby(g.rail.stops,xy,max)].map(([id,m])=>({id,m,name:g.rail.stops[id][0],xy:g.rail.stops[id].slice(1,3),walk:walkMinutes(m)}));}
@@ -321,11 +334,11 @@ export async function later(l,after){
   for(const p of data.paths){const i=p[2].findIndex(id=>same(id,a)),j=p[2].findIndex((id,k)=>k>i&&same(id,b));if(i<0||j<0)continue;
    const x=railLeg(data,p,i,j);add(look(x),name(x.end),departures(data,x,part,0,720).slice(0,14).map(t=>({at:now.getTime()+t*60000,arrive:now.getTime()+(t+x.ride)*60000,live:false})));}
  }else{
-  live=await busLive().catch(()=>null);const now=Date.now();
-  if(live)for(const [p,i,,j] of rides(data,a,b))add({kind:'bus',name:p[1],color:'#22443a',dark:false},p[2],busesAt(data,live,p,i).filter(x=>now+x.s*1000>=after-20000).map(x=>({at:now+x.s*1000,arrive:now+x.s*1000+rideOf(data,live,p,i,j)*60000,live:true,est:x.est})));
+  const soon=after-Date.now()<36e5;live=(soon?await busLive().catch(()=>null):null)||await busPlan(new Date(after));const now=live?.plan?live.at:Date.now();
+  if(live)for(const [p,i,,j] of rides(data,a,b))add({kind:'bus',name:p[1],color:'#22443a',dark:false},p[2],busesAt(data,live,p,i).filter(x=>now+x.s*1000>=after-20000).map(x=>({at:now+x.s*1000,arrive:now+x.s*1000+rideOf(data,live,p,i,j)*60000,live:!live.plan,est:x.est})));
  }
  const rows=[...lines.values()].filter(x=>x.times.length).map(x=>({...x,times:x.times.sort((p,q)=>p.at-q.at)}));
- return {times:rows.find(x=>x.name===l.name)?.times||[],others:rows.filter(x=>x.name!==l.name),source:rail?'timetable':live?'live':'none'};
+ return {times:rows.find(x=>x.name===l.name)?.times||[],others:rows.filter(x=>x.name!==l.name),source:rail||live?.plan?'timetable':live?'live':'none'};
 }
 export async function board(st){
  const g=await graph(),now=new Date(),out=[];

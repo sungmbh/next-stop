@@ -176,11 +176,17 @@ lined up with the order of the lists in `taipei.bin`, so if the paths or stops i
 
 ## Which trips are listed
 
-Every city's trips go through `sensible()` in `trips.mjs` before they're shown. It drops trips that change onto a line you could have stayed on, that use the same bus twice, or that add a change without saving time or walking. Put rules like these there, not in one city's planner.
+Every city's trips go through `sensible()` in `trips.mjs` before they're shown. It drops trips that change onto a line you could have stayed on, that use the same bus twice, or that add a change without saving time or walking, and trips with a ride of less than 200 m. Put rules like these there, not in one city's planner.
 
 ## Languages
 
 Write all screen text in English in the code. `i18n.mjs` swaps in the translation as text appears. When you add or change a sentence, add the same English text, with `{0}` for the parts that change, to `lang-zh-tw.mjs`, `lang-zh-cn.mjs`, `lang-de.mjs` and `lang-ko.mjs`. Text without a translation stays in English. Bump the `?v=` numbers of the language files in `i18n.mjs`, and of `i18n.mjs` in every file that imports it.
+
+For a later trip, or when the live feed is down, `planned()` in `tp.mjs` works out Taipei bus times from `poi-tp-times.bin`, the city's
+published timetable. It holds when a bus leaves its first stop, or how often one does, and the usual pace gives the time at your stop, so the
+screen says "Timetable" and never "Live". The file is lined up with the order of `bus.paths` in `taipei.bin`: rebuild it when that changes, and
+every few months, with `tools/build-taipei-bus-times.py`. `tools/taipei-bus-return.py` compares it with recordings of the live feed and writes
+the shifts for the way back.
 
 Taipei bus times come from two city files, read together in `readLive()` in `tp.mjs`: the countdown per stop, and the stop each bus last reached. The countdown jumps to the next bus the moment one pulls in, so `withClosest()` puts the bus that's really there back in front. Never drop a coming bus because of the walk to the stop. Mark it with `soon` instead, and the screen shows it in grey. After changing this, compare with a recording of both files, because a wrong guess here makes people miss their bus.
 

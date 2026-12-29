@@ -1,47 +1,47 @@
 import {loadMarks,loadFar,fold,judge} from './marks.mjs?v=123';
-import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets} from './foot.mjs?v=135';
+import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets} from './foot.mjs?v=137';
 import * as wake from './wake.mjs?v=81';
 import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=135';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=136';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=137';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=110';
 import * as gcal from './calendar.mjs?v=128';
 import {findPlaces,readLocation,loadVenues,sameAddress,onLate} from './venues.mjs?v=136';
 import {findNames,townAt,baseName} from './names.mjs?v=136';
 import {corners,trails,cornersNear,cornerParts} from './corners.mjs?v=136';
-import {findStations,poses} from './stations.mjs?v=136';
-import {far,setWhere} from './units.mjs?v=136';
+import {findStations,poses} from './stations.mjs?v=137';
+import {far,setWhere} from './units.mjs?v=137';
 import * as area from './area.mjs?v=136';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=110';
 import {bindMic,stopDictation} from './entry.mjs?v=116';
-import {createMap} from './map.mjs?v=136';
-import * as tp from './tp.mjs?v=82';
-import * as globe from './globe.mjs?v=135';
+import {createMap} from './map.mjs?v=137';
+import * as tp from './tp.mjs?v=137';
+import * as globe from './globe.mjs?v=137';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
 import {officialAddresses} from './officialaddr.mjs?v=110';
-import * as tc from './tc.mjs?v=135';
+import * as tc from './tc.mjs?v=137';
 import {usAddresses,startsWithNumber} from './usaddr.mjs?v=2';
-import {street} from './street.mjs?v=135';
+import {street} from './street.mjs?v=137';
 import * as bikes from './bikes.mjs?v=110';
-import {mixed,worthIt} from './mix.mjs?v=135';
+import {mixed,worthIt} from './mix.mjs?v=137';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
-import {sensible,catchable,withDirect} from './trips.mjs?v=127';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=136';
-import * as sf from './sf.mjs?v=133';
-import * as bay from './bay.mjs?v=135';
+import {sensible,catchable,withDirect} from './trips.mjs?v=137';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=137';
+import * as sf from './sf.mjs?v=137';
+import * as bay from './bay.mjs?v=137';
 import {feedAt,feedStop} from './live.mjs?v=4';
-import * as la from './la.mjs?v=135';
-import * as vegas from './vegas.mjs?v=135';
+import * as la from './la.mjs?v=137';
+import * as vegas from './vegas.mjs?v=137';
 import * as ces from './ces.mjs?v=31';
 import * as apps from './ride-apps.mjs?v=3';
 import * as cesData from './cesdata.mjs?v=91';
 import {syncCes,fixed} from './cessync.mjs?v=128';
 import {dayPlanner,redrawPlanner} from './cesmap.mjs?v=128';
-import {cesGuide,mark} from './cesguide.mjs?v=136';
+import {cesGuide,mark} from './cesguide.mjs?v=137';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -1116,7 +1116,8 @@ function enterRoutes(){
  const bk=button('round',back,icon('back'));bk.setAttribute('aria-label','Back');box.append(a,b);$('top').replaceChildren(el('div','trip-bar',bk,box,swap));
  setSnap('tall',true);if(planned!==planKey())result=null;if(!cities[city].engine&&how==='transit')how='walk';openWay(how);timer=setInterval(()=>{if(!idle())return;if(how!=='transit'){freshBikes();return;}if(Date.now()-(result?.fetched||0)>fresh()&&planState!=='loading')runPlan();else drawRoutes();},10000);
 }
-function walkTrip(a,b,now){const m=meters(a,b),s=footSeconds(a,b),w=m<32?1:typeof s==='number'?Math.max(1,Math.ceil(s/60)):Math.max(1,Math.ceil(m*1.24/74));return w>35?null:{walkOnly:true,legs:[],walkIn:w,walkOut:0,transferWalk:0,walk:w,stops:0,changes:0,arrive:now+w*60000,leaveBy:now,live:false,meters:Math.round(typeof s==='number'?s*1.2:m*1.24)};}
+// Up to 35 minutes, or an hour and a half when no ride gets you there sooner.
+function walkTrip(a,b,now,rides){const m=meters(a,b),s=footSeconds(a,b),w=m<32?1:typeof s==='number'?Math.max(1,Math.ceil(s/60)):Math.max(1,Math.ceil(m*1.24/74));return w>(rides.every(t=>by()?t.leaveBy<when-w*60000:t.arrive>now+w*60000)?90:35)?null:{walkOnly:true,legs:[],walkIn:w,walkOut:0,transferWalk:0,walk:w,stops:0,changes:0,arrive:now+w*60000,leaveBy:now,live:false,meters:Math.round(typeof s==='number'?s*1.2:m*1.24)};}
 // YouBike to or from the MRT, in and around Taipei. Bike counts only cover right now, so not for later trips.
 const shuttlesOn=()=>store.get('shuttles')!==false;
 const bikesOn=()=>store.get('bikes')!==false;
@@ -1124,7 +1125,7 @@ const mixes=(c,a,b)=>c==='tp'&&bikesOn()&&modes.has('metro')&&!when&&meters(a,b)
 // Taipei and San Francisco plan with their own timetables. Where those don't reach, ask the worldwide planner before saying there's no route.
 async function planFor(c,a,b){
  const search=engine=>!by()?engine.plan(a,b,modes,when):engine.planBy?engine.planBy(a,b,modes,when):latestPlan(at=>engine.plan(a,b,modes,at),when);
- const r=await search(cities[c].engine);if(cities[c].net||r.trips.length||r.untimed.length||meters(a,b)<1500)return r;
+ const r=await search(cities[c].engine);if(cities[c].net||r.trips.length||meters(a,b)<1500)return r;
  const g=await search(globe).catch(()=>null);return g?.trips.length?{...g,wide:true}:r;
 }
 // Where routes come from the trip service, Less walking runs its own searches too.
@@ -1163,7 +1164,7 @@ async function runPlan(){
  if(!from){await needLocation();if(job!==planJob)return;if(!here()){planState='nowhere';if(screen==='routes')drawRoutes();return;}}
  const a=from?from.xy:here().xy;
  try{if(meters(a,to.xy)<25){result={now:Date.now(),fetched:Date.now(),trips:[],untimed:[],note:'You’re already there.',a};}
-  else{const mix=mixes(c,a,to.xy),held=mix&&planned===key&&result?.trips.some(t=>t.bike),r=await planFor(c,a,to.xy);if(job!==planJob)return;if(!when){await fitTrips(c,a,r.trips,to.xy);if(job!==planJob)return;}await askWalks(a,[to.xy]);if(job!==planJob)return;let w=walkTrip(a,to.xy,r.now);if(w&&by()){const leave=when-(w.arrive-w.leaveBy);w=leave>=Date.now()-60000?{...w,leaveBy:leave,arrive:when}:null;}if(r.tz&&c==='w')cities.w.tz=r.tz;const trips=sensible(w?[w,...r.trips]:r.trips);
+  else{const mix=mixes(c,a,to.xy),held=mix&&planned===key&&result?.trips.some(t=>t.bike),r=await planFor(c,a,to.xy);if(job!==planJob)return;if(!when){await fitTrips(c,a,r.trips,to.xy);if(job!==planJob)return;}await askWalks(a,[to.xy]);if(job!==planJob)return;let w=walkTrip(a,to.xy,r.now,sensible(r.trips));if(w&&by()){const leave=when-(w.arrive-w.leaveBy);w=leave>=Date.now()-60000?{...w,leaveBy:leave,arrive:when}:null;}if(r.tz&&c==='w')cities.w.tz=r.tz;const trips=sensible(w?[w,...r.trips]:r.trips);
    // The first list doesn't wait for the bikes. Later ones do, so those trips don't blink out and back.
    if(held){trips.push(...worthIt(await mix,trips));if(job!==planJob)return;}const got={...r,fetched:Date.now(),trips,a,city:c};
    // Same for the short-walk routes: a list that already has them doesn't lose them while it updates.
@@ -1236,8 +1237,8 @@ function pickTime(){
  const m=$('menu'),x=button('round',()=>m.close(),icon('close')),input=el('input','time');x.setAttribute('aria-label','Close');input.type='time';let arriving=by();
  const parts=t=>Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:cities[city].tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(t)).map(p=>[p.type,+p.value||p.value])),pad=n=>String(+n||0).padStart(2,'0');
  const p=parts(when||Date.now());input.value=pad(p.hour)+':'+pad(p.minute);
- // Where routes come from online, you can also plan up to a month ahead.
- const ymd=q=>q.year+'-'+pad(q.month)+'-'+pad(q.day),date=net()||city==='sf'?el('input','time'):null;if(date){date.type='date';date.setAttribute('aria-label','Day');date.value=ymd(p);date.min=ymd(parts(Date.now()));date.max=ymd(parts(Date.now()+30*864e5));}
+ // Where there's a timetable for every weekday, or routes come from online, you can also plan up to a month ahead.
+ const ymd=q=>q.year+'-'+pad(q.month)+'-'+pad(q.day),date=net()||city==='sf'||city==='tp'?el('input','time'):null;if(date){date.type='date';date.setAttribute('aria-label','Day');date.value=ymd(p);date.min=ymd(parts(Date.now()));date.max=ymd(parts(Date.now()+30*864e5));}
  const set=t=>{when=t;arriveBy=arriving;result=null;m.close();$('sheet').focus?.();drawRoutes();runPlan();},quick=el('div','acts');for(const n of [15,30,60])quick.append(button('second',()=>set(Math.ceil((Date.now()+n*60000)/60000)*60000),'In '+mins(n)));
  const title=el('strong',''),kind=el('div','acts'),kinds=[[false,'Leave at'],[true,'Arrive by']].map(([v,name])=>button('chip',()=>{arriving=v;show();},name));kind.append(...kinds);
  const show=()=>{title.textContent=arriving?'When do you arrive?':'When are you leaving?';input.setAttribute('aria-label',arriving?'Arrive by':'Leave at');kinds.forEach((k,i)=>k.setAttribute('aria-pressed',String(!!i===arriving)));quick.hidden=arriving;};
