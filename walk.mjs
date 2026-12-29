@@ -12,6 +12,9 @@ const flat=(a,b)=>Math.hypot(a[0]-b[0],(a[1]-b[1])*Math.cos(a[0]*rad))*111195;
 export const metersApart=flat;
 // Kinds: 0 street, 1 footpath, 2 crosswalk, 3 stairs, 4 main road, 5 service lane.
 const effort=[1.05,1,1,1.5,1.3,1.15];
+// Indoor links between stations that the street map leaves out. Every point also joins the closest mapped path.
+// Taichung: the high-speed rail hall, the MRT station and Xinwuri train station share one passage.
+const passages={tc:[{name:'Station passage 連通道',p:[[24.112484,120.615967],[24.11011,120.61405],[24.10937,120.61421]]}]};
 async function network(city,a,b,room){
  const d=await info(city),cos=Math.cos((a[0]+b[0])/2*rad),px=room/M/cos,py=room/M;
  const w=Math.min(a[1],b[1])*E-px,e=Math.max(a[1],b[1])*E+px,s=Math.min(a[0],b[0])*E-py,n=Math.max(a[0],b[0])*E+py,ids=[];
@@ -25,6 +28,9 @@ async function network(city,a,b,room){
  // Only the main connected network counts, so a walk never starts on a cut-off fragment.
  const up=pts.map((_,i)=>i),top=i=>{while(up[i]!==i)i=up[i]=up[up[i]];return i;},size=new Map();for(const e of edges)up[top(e.i)]=top(e.j);
  for(const e of edges){const t=top(e.i);size.set(t,(size.get(t)||0)+e.len);}const main=[...size].sort((x,y)=>y[1]-x[1])[0]?.[0];for(const e of edges)e.ok=top(e.i)===main;
+ const street=[...new Set(edges.filter(e=>e.ok).flatMap(e=>[e.i,e.j]))],add=(i,j,name)=>{const id=edges.push({k:1,name,p:[pts[i],pts[j]],i,j,len:m(pts[i],pts[j]),ok:true})-1;links[i].push(id);links[j].push(id);};
+ for(const way of street.length&&passages[city]||[]){const q=way.p.map(([la,lo])=>[lo*E,la*E]);if(!q.every(v=>v[0]>=w&&v[0]<=e&&v[1]>=s&&v[1]<=n))continue;
+  const at=q.map(v=>{const i=node(v);links[i]||=[];return i;});at.forEach((i,k)=>{if(k)add(at[k-1],i,way.name);const near=street.reduce((x,y)=>m(pts[i],pts[y])<m(pts[i],pts[x])?y:x);if(near!==i&&m(pts[i],pts[near])<90)add(i,near,'');});}
  return {m,cos,pts,links,edges};
 }
 function nearest(g,P,max){

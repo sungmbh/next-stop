@@ -1,47 +1,47 @@
 import {loadMarks,loadFar,fold,judge,called} from './marks.mjs?v=139';
-import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets} from './foot.mjs?v=139';
+import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets} from './foot.mjs?v=140';
 import * as wake from './wake.mjs?v=81';
 import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=135';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=139';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=140';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=110';
 import * as gcal from './calendar.mjs?v=128';
 import {findPlaces,readLocation,loadVenues,sameAddress,onLate} from './venues.mjs?v=139';
 import {findNames,townAt,baseName} from './names.mjs?v=139';
 import {corners,trails,cornersNear,cornerParts} from './corners.mjs?v=139';
 import {findStations,poses} from './stations.mjs?v=139';
-import {far,setWhere} from './units.mjs?v=139';
+import {far,setWhere} from './units.mjs?v=140';
 import * as area from './area.mjs?v=139';
 import {findCities,loadWorld} from './world.mjs?v=20';
-import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=110';
+import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=140';
 import {bindMic,stopDictation} from './entry.mjs?v=139';
-import {createMap} from './map.mjs?v=139';
-import * as tp from './tp.mjs?v=139';
-import * as globe from './globe.mjs?v=139';
+import {createMap} from './map.mjs?v=140';
+import * as tp from './tp.mjs?v=140';
+import * as globe from './globe.mjs?v=140';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
 import {officialAddresses} from './officialaddr.mjs?v=110';
-import * as tc from './tc.mjs?v=139';
+import * as tc from './tc.mjs?v=140';
 import {usAddresses,startsWithNumber} from './usaddr.mjs?v=2';
-import {street} from './street.mjs?v=139';
-import * as bikes from './bikes.mjs?v=110';
-import {mixed,worthIt} from './mix.mjs?v=139';
+import {street} from './street.mjs?v=140';
+import * as bikes from './bikes.mjs?v=140';
+import {mixed,worthIt} from './mix.mjs?v=140';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible,catchable,withDirect} from './trips.mjs?v=137';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=139';
-import * as sf from './sf.mjs?v=139';
-import * as bay from './bay.mjs?v=139';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=140';
+import * as sf from './sf.mjs?v=140';
+import * as bay from './bay.mjs?v=140';
 import {feedAt,feedStop} from './live.mjs?v=4';
-import * as la from './la.mjs?v=139';
-import * as vegas from './vegas.mjs?v=139';
+import * as la from './la.mjs?v=140';
+import * as vegas from './vegas.mjs?v=140';
 import * as ces from './ces.mjs?v=31';
 import * as apps from './ride-apps.mjs?v=3';
 import * as cesData from './cesdata.mjs?v=91';
 import {syncCes,fixed} from './cessync.mjs?v=128';
 import {dayPlanner,redrawPlanner} from './cesmap.mjs?v=128';
-import {cesGuide,mark} from './cesguide.mjs?v=139';
+import {cesGuide,mark} from './cesguide.mjs?v=140';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -315,6 +315,12 @@ const header=(title,sub,fn=back)=>{const h=el('div','bar',button('round',fn,icon
 let worldwide=false,moving=false;
 function travel(c){moving=true;cityChosen=true;setCity(c);moving=false;}
 function goFar(p){const a=here()?.xy||me?.xy,own=Object.keys(cities).find(c=>c!=='w'&&cities[c].engine&&inside(p.xy,c)&&(!a||inside(a,c)));if((own||'w')!==city)travel(own||'w');directions(p);}
+// A link or a picked city can open the destination's own map while you're in a city nearby, such as Taipei to Taichung.
+// Then the trip is planned from where you are, on the map that covers both. Overseas you're asked for a starting point.
+function fromHere(){
+ if(from||!to||!me||here()||meters(me.xy,to.xy)>1e6)return false;
+ const p=to,h=how,at=when,late=arriveBy;travel('w');to=p;how=h;when=at;arriveBy=late;go('routes',true);return true;
+}
 function enterHome(){
  if(city==='w'&&!worldwide&&!moving&&me&&me.city!=='w'){cityChosen=false;setCity(me.city);return;}
  place=from=saveAs=pendingEvent=null;cameFromRoutes=false;how='transit';direct={};map.setPin(null);map.setRoute(null);
@@ -431,8 +437,10 @@ function wet(now=Date.now()){
  for(let i=0;i<d.t.length;i++){const end=d.t[i]*1000,from=end-900000;if(end<=now||from>now+3600000)continue;if(d.mm[i]>=0.1&&(from<=now||d.p[i]>=50))return {from:from<=now?0:from};}
  return null;
 }
-// In the rain, a minute on foot costs as much as two more minutes of travel.
-const wetCost=(t,arrive)=>arrive(t)+2*t.walk*60000;
+// In the rain, a minute on foot costs as much as two more minutes of travel. A short change between two trains is
+// inside the station, so it counts the same as on a dry day.
+const indoors=t=>t.walkOnly?0:t.legs.reduce((sum,l,i)=>{const m=t.between?.[i]??t.transferWalk;return sum+(i&&m<=10&&l.kind==='rail'&&t.legs[i-1].kind==='rail'?m||0:0);},0);
+const wetCost=(t,base)=>base/60000+2*t.walk-1.25*Math.min(t.walk,indoors(t));
 let rainPick=null;
 function rainLine(){
  loadRain();const w=wet();if(!w)return null;
@@ -1231,7 +1239,7 @@ async function fitTrips(c,a,trips,dest){
 const atBoarding=()=>!!trip?.legs.some(l=>l.waited&&Date.now()-l.waited<900000);
 async function runPlan(){
  if(!cities[city].engine)return;const job=++planJob,key=planKey(),c=city;planState='loading';
- if(!from){await needLocation();if(job!==planJob)return;if(!here()){planState='nowhere';if(screen==='routes')drawRoutes();return;}}
+ if(!from){await needLocation();if(job!==planJob)return;if(!here()){if(screen==='routes'&&fromHere())return;planState='nowhere';if(screen==='routes')drawRoutes();return;}}
  const a=from?from.xy:here().xy;
  try{if(meters(a,to.xy)<25){result={now:Date.now(),fetched:Date.now(),trips:[],untimed:[],note:'You’re already there.',a};}
   else{const mix=mixes(c,a,to.xy),held=mix&&planned===key&&result?.trips.some(t=>t.bike),r=await planFor(c,a,to.xy);if(job!==planJob)return;if(!when){await fitTrips(c,a,r.trips,to.xy);if(job!==planJob)return;}await askWalks(a,[to.xy]);if(job!==planJob)return;let w=walkTrip(a,to.xy,r.now,sensible(r.trips));if(w&&by()){const leave=when-(w.arrive-w.leaveBy);w=leave>=Date.now()-60000?{...w,leaveBy:leave,arrive:when}:null;}if(r.tz&&c==='w')cities.w.tz=r.tz;const trips=sensible(w?[w,...r.trips]:r.trips);
@@ -1262,7 +1270,7 @@ const often=l=>l.loop?(l.opens>(when||Date.now())?'Opens '+clock(l.opens)+'. ':'
 const covers=(a,b)=>!a.walkOnly&&!b.walkOnly&&a.legs.length===b.legs.length&&b.legs.every((l,i)=>{const k=a.legs[i];return !(l.long&&Math.abs(k.depart-l.depart)>60000)&&k.kind===l.kind&&(k.name===l.name||others(k).some(x=>x.name===l.name))&&meters(k.from.xy,l.from.xy)<(i?400:160)&&meters(k.to.xy,l.to.xy)<400;});
 let moreRoutes=false;
 function ranked(){
- if(!result)return [];const base=t=>by()?when-t.leaveBy:t.arrive-result.now,cost={best:t=>wet()?base(t)/60000+2*t.walk:bestCost(t,base(t)),fast:base,walk:t=>Math.round(t.walk)*1e6+base(t)/1000,stops:t=>(t.walkOnly?1e4:t.stops)*1e6+base(t)/1000}[pref];
+ if(!result)return [];const base=t=>by()?when-t.leaveBy:t.arrive-result.now,cost={best:t=>wet()?wetCost(t,base(t)):bestCost(t,base(t)),fast:base,walk:t=>Math.round(t.walk)*1e6+base(t)/1000,stops:t=>(t.walkOnly?1e4:t.stops)*1e6+base(t)/1000}[pref];
  const seen=new Set(),kept=[];const all=result.trips.map(slide).map(onto).filter(running).filter(t=>(canMake(t))&&(!by()||t.arrive<=when)).sort((a,b)=>cost(a)-cost(b)||a.arrive-b.arrive).filter(t=>{const k=t.walkOnly?'walk':t.legs.map(l=>l.name+l.toward+(l.long?l.depart:'')).join('>');if(seen.has(k)||kept.some(x=>covers(x,t)))return false;seen.add(k);kept.push(t);return true;});return withDirect(all,moreRoutes?24:8);
 }
 function shape(t){const end=to.xy,a=result.a;if(t.walkOnly)return [{walk:true,points:[a,end]}];
@@ -1387,7 +1395,7 @@ function openWay(h){
 async function loadDirect(force=false){
  const h=how,key=directKey(h),old=directNow(h);if(old?.data&&!force&&Date.now()-old.at<(h==='car'?120000:600000)||old?.state==='loading'){drawRoutes();if(old.data)showDirect();return;}
  const d=direct[h]={key,state:'loading',at:Date.now(),data:force?old?.data:null};drawRoutes();
- if(!from){await needLocation();if(!here())d.state='nowhere';}
+ if(!from){await needLocation();if(direct[h]!==d)return;if(!here()){if(screen==='routes'&&how===h&&fromHere())return;d.state='nowhere';}}
  const a=from?from.xy:here()?.xy;if(d.state!=='nowhere')try{d.data=meters(a,to.xy)<25?null:h==='bike'?await bikeRoute(a,to.xy):await streetRoute(h,a,to.xy);d.state=d.data?'ready':'none';}catch{d.state='error';}
  if(direct[h]!==d||screen!=='routes'||how!==h||key!==directKey(h))return;drawRoutes();showDirect();
  if(h!=='car'||!d.data||by())return;const data=d.data,live=await liveDrive(a,to.xy);if(!live)return;data.live=live;
@@ -1944,10 +1952,12 @@ function behind(w){
  const to=Math.atan2((b[1]-a[1])*Math.cos(a[0]*Math.PI/180),b[0]-a[0])*180/Math.PI;return Math.abs((to-course.deg+540)%360-180)>135;
 }
 async function findWay(a){
- const g=guide,x={points:[a||g.start,g.on?g.on.from.xy:g.end],on:g.on||(g.kind==='rail'&&city!=='sf'?{kind:'rail',name:'',from:{name:'station'}}:null),off:a?null:g.off};if(g.finding)return;g.finding=true;const foot=!g.mode||g.mode==='walk';let w=foot?await realWalk(city,x).catch(()=>null):null;
+ const g=guide,x={points:[a||g.start,g.on?g.on.from.xy:g.end],on:g.on||(g.kind==='rail'&&city!=='sf'?{kind:'rail',name:'',from:{name:'station'}}:null),off:a?null:g.off};if(g.finding)return;g.finding=true;const foot=!g.mode||g.mode==='walk';let lost=false,w=foot?await realWalk(city,x).catch(()=>null):null;
  // Rides, drives and walks outside the app's own maps are looked up online, a limited number of times.
- if(!w&&guide===g&&meters(x.points[0],x.points.at(-1))>30&&(g.asks=(g.asks||0)+1)<=15){const r=await street({walk:'WALK',bike:'BIKE',car:'CAR'}[g.mode||'walk'],...foot?await doorEnds(x,x.points[0],x.points.at(-1)):[x.points[0],x.points.at(-1)],walkable(x.points[0])).catch(()=>null);w=r?.way||null;}
+ if(!w&&guide===g&&meters(x.points[0],x.points.at(-1))>30&&(g.asks=(g.asks||0)+1)<=15){const r=await street({walk:'WALK',bike:'BIKE',car:'CAR'}[g.mode||'walk'],...foot?await doorEnds(x,x.points[0],x.points.at(-1)):[x.points[0],x.points.at(-1)],walkable(x.points[0])).catch(()=>false);w=r?.way||null;lost=r===false;}
  g.finding=false;if(guide!==g)return;
+ // The service can be busy for a moment. That isn't the same as having no way, so it's asked again, a little later each time.
+ g.failed=lost?(g.failed||0)+1:0;if(lost&&g.failed<4)setTimeout(()=>{if(guide===g&&!g.way)findWay(here()?.xy);},[4000,12000,30000][g.failed-1]);
  if(w){g.back=!!a&&foot&&behind(w);if(g.back&&w.steps[0]){const name=w.steps[0].text.match(/ along (.+)$/)?.[1];w={...w,steps:[{...w.steps[0],text:name?'Turn around onto '+name:'Turn around'},...w.steps.slice(1)]};}g.way=w;g.at=g.last=null;g.lost=false;g.strays=0;g.joined=!!a;if(!g.follow)fitGuide();}g.tried=true;moveGuide();
 }
 function moveGuide(){
@@ -1990,7 +2000,7 @@ function drawGuide(){
  if(here_){ico='flag';big=exit?'Go in at '+goal:'You’re at '+(g.kind==='place'?g.name:'the '+what);small=exit?'Follow signs for the '+(g.on?.name||'platform'):g.on?'Look for the sign: '+(g.sign||g.name):'';}
  else if(g.lost){ico='swap';big='You’re off the route';small=g.finding?'Finding a new way…':'Head back to the blue line, '+metric(g.away)+' away';}
  else if(g.back&&p&&p.done<12){ico='swap';big='Turn around';small='';}
- else if(!w){ico='ahead';big=g.tried?'Head toward the '+(g.kind==='place'?'red pin':'marked '+what):'Working out the walk…';small=g.tried?'Street details are missing here, so there are no turn-by-turn steps.':'';}
+ else if(!w){ico='ahead';big=g.tried?'Head toward the '+(g.kind==='place'?'red pin':'marked '+what):'Working out the walk…';small=g.failed?g.failed<4?'Directions couldn’t load. Trying again…':'Directions couldn’t load. Check your connection.':g.tried?'Street details are missing here, so there are no turn-by-turn steps.':'';}
  else if(p){const next=w.steps[k+1],d=(w.steps[k]?.to??w.cum.at(-1))-p.done;ico=next?next.icon:'flag';big=next?next.text:(exit?goal:g.name)+(side?side:' ahead');small='In '+metric(next?d:p.left);if(d<12&&next)small='Now';}
  else{const s=w.steps[0];ico=s?.icon||'ahead';big=(g.off&&w.out?.number?'Leave by Exit '+w.out.number+', then '+(s?s.text[0].toLowerCase()+s.text.slice(1):'walk'):s?.text)||'Walk to '+goal;small=s?'For '+metric(s.meters):'';}
  const links=g.n>=0&&g.on&&!g.station&&trip?connections(g.n,Date.now()+(here_?0:left/(g.rate||74))*60000,!!here_,Date.now()+(here_?0:left/Math.max(BRISK,g.rate||74))*60000):[],link_=worst(links);

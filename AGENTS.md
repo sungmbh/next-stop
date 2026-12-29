@@ -185,6 +185,14 @@ change; Taipei City's feed is the backup. `poi-bikes.bin` is the station list,
 made from https://apis.youbike.com.tw/json/station-min-yb2.json on Dec 24, 2026.
 Rebuild it now and then so new stations show up. `voice.mjs` decides what the spoken directions say and when.
 
+Two things to keep when changing Taiwan trips. Taichung's high-speed hall, MRT station and Xinwuri train station share an
+indoor passage that neither the trip service nor the street tiles know. It's in `passages` in both `walk.mjs` (the drawn walk) and
+`globe.mjs` (the minutes), and the two lengths must match. The minutes come from the 412 m in a straight line, not from a timed
+walk. And when two parts of a trip are joined, the walk between them counts once.
+
+`street()` can fail because the service is busy (429). `findWay()` then asks again a few times and says so, and only says that
+street details are missing when the service answered without a route. A drive that ends 100 m or more from the pin says how far.
+
 `poi-hsr.bin` holds two high-speed rail timetables, each by weekday. `trains` is
 a normal week (`from`/`to`: Dec 7-13, 2026) used for any date. `exact` is an official
 timetable for its own dates only (`exact.from` to `exact.to`), such as a holiday
