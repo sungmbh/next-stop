@@ -186,7 +186,11 @@ For a later trip, or when the live feed is down, `planned()` in `tp.mjs` works o
 published timetable. It holds when a bus leaves its first stop, or how often one does, and the usual pace gives the time at your stop, so the
 screen says "Timetable" and never "Live". The file is lined up with the order of `bus.paths` in `taipei.bin`: rebuild it when that changes, and
 every few months, with `tools/build-taipei-bus-times.py`. `tools/taipei-bus-return.py` compares it with recordings of the live feed and writes
-the shifts for the way back.
+the shifts for the way back (kept in `tools/taipei-bus-return.json`). On Dec 29, 2026 the times were within 10 minutes of the live feed for 85% of stops on the
+way out and 77% on the way back.
+
+`node tools/test-trips.mjs <sf|tp|tc> <trips> <seed> <out.json>` plans random trips and checks every option for things that can't be right. Run it
+after changing a planner or `trips.mjs`.
 
 Taipei bus times come from two city files, read together in `readLive()` in `tp.mjs`: the countdown per stop, and the stop each bus last reached. The countdown jumps to the next bus the moment one pulls in, so `withClosest()` puts the bus that's really there back in front. Never drop a coming bus because of the walk to the stop. Mark it with `soon` instead, and the screen shows it in grey. After changing this, compare with a recording of both files, because a wrong guess here makes people miss their bus.
 

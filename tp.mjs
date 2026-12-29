@@ -78,7 +78,9 @@ const busesAt=(data,live,path,x)=>{if(!live)return [];live.known??=new Map();let
 // For a trip later on, the city's published timetable stands in for the live feed (tools/build-taipei-bus-times.py).
 // It says when a bus leaves its first stop, or how often one does. The usual pace gives the time at your stop.
 let busTimes=null;const loadBusTimes=()=>busTimes||=fetch('/poi-tp-times.bin?v=1').then(r=>{if(!r.ok)throw 0;return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).catch(()=>{busTimes=null;return null;});
-async function busPlan(date){const t=await loadBusTimes();return t?{plan:true,at:date.getTime(),stops:{},paths:t.paths,part:tpParts(date),lines:new Map(dataset.bus.paths.map((p,i)=>[p,i]))}:null;}
+// Public holidays on a fixed date run like a Sunday. The ones that follow the lunar calendar aren't known here.
+const dayOff=date=>/^(01-01|02-28|04-04|10-10)$/.test(new Date(date.getTime()+288e5).toISOString().slice(5,10));
+async function busPlan(date){const t=await loadBusTimes(),part=tpParts(date);if(dayOff(date))part.day=6;return t?{plan:true,at:date.getTime(),stops:{},paths:t.paths,part,lines:new Map(dataset.bus.paths.map((p,i)=>[p,i]))}:null;}
 function planned(data,live,path,x){
  const {day,minutes}=live.part,ride=x?busPace(spanOf(data,path[3])[x],x):0,out=new Map();
  for(const [start,exact,bands] of live.paths[live.lines.get(path)]||[])for(const off of [-1,0]){
@@ -337,7 +339,7 @@ export async function later(l,after){
   const soon=after-Date.now()<36e5;live=(soon?await busLive().catch(()=>null):null)||await busPlan(new Date(after));const now=live?.plan?live.at:Date.now();
   if(live)for(const [p,i,,j] of rides(data,a,b))add({kind:'bus',name:p[1],color:'#22443a',dark:false},p[2],busesAt(data,live,p,i).filter(x=>now+x.s*1000>=after-20000).map(x=>({at:now+x.s*1000,arrive:now+x.s*1000+rideOf(data,live,p,i,j)*60000,live:!live.plan,est:x.est})));
  }
- const rows=[...lines.values()].filter(x=>x.times.length).map(x=>({...x,times:x.times.sort((p,q)=>p.at-q.at)}));
+ const rows=[...lines.values()].filter(x=>x.times.length).map(x=>({...x,times:x.times.sort((p,q)=>p.at-q.at).filter((t,i,l)=>!i||t.at-l[i-1].at>45000)}));// some lines are listed twice in the data
  return {times:rows.find(x=>x.name===l.name)?.times||[],others:rows.filter(x=>x.name!==l.name),source:rail||live?.plan?'timetable':live?'live':'none'};
 }
 export async function board(st){

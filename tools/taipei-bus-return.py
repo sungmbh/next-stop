@@ -50,8 +50,8 @@ if mode=='fit':
     out={}
     for (r,k,start),l in err.items():
         if len(l)<12:continue
-        # Only where the buses agree with each other.
+        # Only where the buses agree with each other. A longer shift may belong to the bus before or after.
         q=sorted(l);m=S.median(q);near=sum(abs(x-m)<=5 for x in l)/len(l)
-        if near>=.6 and abs(m)>=3:out[f'{r}|{k}']=round(m)
+        if near>=.6 and 3<=abs(m)<=30:out[f'{r}|{k}']=round(m)
     json.dump(out,open(name,'w'));print('lines',len(err),'shifted',len(out),sorted(out.values()))
 print(mode,len(v),'within 5',w(5),'within 10',w(10),'median',round(S.median(v),1))
