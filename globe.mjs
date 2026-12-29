@@ -1,5 +1,6 @@
 // Trips anywhere in the world, from Transitous (https://transitous.org), a free community service.
 // It gets the start and destination of a trip, and nothing else. Inside Taipei the app's own planner does the first or last part.
+import {askWalks,footSeconds} from './foot.mjs?v=141';
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {latestPlan} from './arrive.mjs?v=1';
 import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=135';
@@ -65,20 +66,28 @@ function join(a,b,gap){
  const walks=[...(a.walks||[...empty(a),null]).slice(0,-1),null,...(b.walks||[...empty(b),null]).slice(1)],walk=between.reduce((sum,m,i)=>sum+(walks[i]?.taxi?0:m||0),0);
  return {...a,legs:[...a.legs,...b.legs],walks,between,taxiOut:b.taxiOut||0,walkOut:b.walkOut,transferWalk:Math.max(gap,a.transferWalk,b.transferWalk),walk,stops:a.stops+b.stops,changes:a.legs.length+b.legs.length-1,arrive:b.arrive,tz:'Asia/Taipei',endTz:'Asia/Taipei'};
 }
-const timed=async(a,b,modes,when)=>(await tp.plan(a,b,modes,when).catch(()=>({trips:[]}))).trips.filter(t=>t.legs.length);
-// Of the ways that make the train, take the simplest one that leaves latest. A bus that only saves a short walk isn't worth it.
+// Taipei's own planner, for getting to a train (end 'out') or on from one (end 'in'). The walk between the MRT or bus and
+// the train station is the real one along the streets: a straight-line guess can be 5 minutes for a 14-minute walk.
+async function timed(a,b,modes,when,end){
+ const ways=(await tp.plan(a,b,modes,when).catch(()=>({trips:[]}))).trips.filter(t=>t.legs.length),out=end==='out',stop=w=>out?w.legs.at(-1).to.xy:w.legs[0].from.xy;
+ if(out)await Promise.all([...new Map(ways.map(w=>[stop(w).join(),stop(w)])).values()].map(xy=>askWalks(xy,[b])));else await askWalks(a,ways.map(stop));
+ return ways.map(w=>{const s=out?footSeconds(stop(w),b):footSeconds(a,stop(w));if(typeof s!=='number')return w;const more=s/60-(out?w.walkOut:w.walkIn),walk=w.walk+more;
+  return out?{...w,walk,walkOut:s/60,arrive:w.arrive+more*60000}:{...w,walk,walkIn:s/60,leaveBy:w.leaveBy-more*60000};});
+}
+// Of the ways that make the train, take the one that leaves latest, with walking and changes counted the way the list does.
+// A bus counts as 8 minutes more: it can get stuck in traffic, and there's a train to catch.
 const busy=w=>w.legs.filter(l=>l.kind==='bus').length;
-const makes=(ways,by)=>ways.filter(w=>w.arrive<=by).sort((a,b)=>a.legs.length-b.legs.length||busy(a)-busy(b)||b.leaveBy-a.leaveBy)[0]||null;
+const makes=(ways,by)=>{const cost=w=>-w.leaveBy/60000+.75*w.walk+3*w.legs.length+8*busy(w);return ways.filter(w=>w.arrive<=by).sort((a,b)=>cost(a)-cost(b))[0]||null;};
 // From Taipei: MRT or bus to the train station, then the train. Later trains get their own way there.
 async function outOfTaipei(from,to,modes,now,when){
  const hub=closest(from);if(apart(hub,from)<900)return null;
- const ways=(await timed(from,hub,modes,when)).filter(t=>t.leaveBy>now-60000).sort((a,b)=>a.arrive-b.arrive),first=ways[0];if(!first)return null;
+ const ways=(await timed(from,hub,modes,when,'out')).filter(t=>t.leaveBy>now-60000).sort((a,b)=>a.arrive-b.arrive),first=ways[0];if(!first)return null;
  const trains=(await route(hub,to,modes,first.arrive+240000,5,false,true)).slice(0,5);
- return Promise.all(trains.map(async t=>{const spare=t.legs[0].depart-first.arrive;let way=makes(ways,t.legs[0].depart-300000)||first;if(spare>15*60000){const later=(await timed(from,hub,new Set(['metro']),first.leaveBy+spare-12*60000)).filter(x=>x.arrive<=t.legs[0].depart-300000).sort((a,b)=>b.leaveBy-a.leaveBy)[0];if(later)way=later;}return join(way,t,Math.max(3,Math.min(8,t.walkIn||5)));}));
+ return Promise.all(trains.map(async t=>{const spare=t.legs[0].depart-first.arrive;let way=makes(ways,t.legs[0].depart-300000)||first;if(spare>15*60000){const later=(await timed(from,hub,new Set(['metro']),first.leaveBy+spare-12*60000,'out')).filter(x=>x.arrive<=t.legs[0].depart-300000).sort((a,b)=>b.leaveBy-a.leaveBy)[0];if(later)way=later;}return join(way,t,Math.max(3,Math.min(8,t.walkIn||5),way.walkOut));}));
 }
 async function intoTaipei(from,to,modes,now){
  const hub=closest(to);if(apart(hub,to)<900)return null;
- const trains=(await route(from,hub,modes,now,5,true,false)).slice(0,5),out=await Promise.all(trains.map(async t=>{const last=t.legs.at(-1).arrive,next=(await timed(hub,to,new Set(['metro']),last+300000)).sort((a,b)=>a.arrive-b.arrive)[0];return next?join(t,next,5):null;}));
+ const trains=(await route(from,hub,modes,now,5,true,false)).slice(0,5),out=await Promise.all(trains.map(async t=>{const last=t.legs.at(-1).arrive,next=(await timed(hub,to,new Set(['metro']),last+300000,'in')).filter(w=>w.leaveBy>=last+60000).sort((a,b)=>a.arrive-b.arrive)[0];return next?join(t,next,Math.max(5,next.walkIn)):null;}));
  return out.some(Boolean)?out.filter(Boolean):null;
 }
 // ---------- Taiwan High Speed Rail, from its own timetable on this device ----------
@@ -106,28 +115,28 @@ async function inside(a,b,modes,at){
  return (await route(out?out[1]:a,into?into[1]:b,new Set(['metro']),out?at+min*60000:at,6,false,false).catch(()=>[])).map(w=>longer(w,out?min:0,into?min:0));
 }
 // Getting between a place and a station: on foot, by the app's own planner in Taipei, by train or bus elsewhere, or by taxi.
-async function link(a,b,modes,at,when){
+async function link(a,b,modes,at,when,end){
  if(apart(a,b)<900)return {walk:onFoot(a,b)};
- if(taipei(a)&&taipei(b)){const ways=await timed(a,b,modes,when);return ways.length?{ways}:{taxi:await drive(a,b,at)};}
+ if(taipei(a)&&taipei(b)){const ways=await timed(a,b,modes,when,end);return ways.length?{ways}:{taxi:await drive(a,b,at)};}
  const [ways,taxi,short]=await Promise.all([route(a,b,modes,at,6,false,false).catch(()=>[]),drive(a,b,at),inside(a,b,modes,at)]);return {ways:[...short,...ways],taxi};
 }
 async function fast(from,to,modes,now,when){
  const d=await loadHsr(),near=xy=>d.stations.map((s,i)=>[apart([s[2],s[3]],xy),i]).sort((x,y)=>x[0]-y[0])[0],[da,a]=near(from),[db,b]=near(to),A=place(d.stations[a]).xy,B=place(d.stations[b]).xy;
  if(a===b||da>45000||db>45000||apart(A,B)<25000)return [];
- const go=await link(from,A,modes,now,when),reach=[go.walk,go.taxi].filter(Number.isFinite).map(m=>now+m*60000),ways=(go.ways||[]).filter(w=>w.leaveBy>now-60000);
+ const go=await link(from,A,modes,now,when,'out'),reach=[go.walk,go.taxi].filter(Number.isFinite).map(m=>now+m*60000),ways=(go.ways||[]).filter(w=>w.leaveBy>now-60000);
  const ready=Math.min(...reach,...ways.map(w=>w.arrive))+480000;if(!Number.isFinite(ready))return [];
  const trains=fastTrains(d,a,b,ready,5);if(!trains.length)return [];
- const off=await link(B,to,modes,trains[0].arrive+360000,taipei(B)&&taipei(to)?trains[0].arrive+360000:when);
+ const off=await link(B,to,modes,trains[0].arrive+360000,taipei(B)&&taipei(to)?trains[0].arrive+360000:when,'in');
  return (await Promise.all(trains.map(async t=>{
   const by=t.depart-480000,alone=(walkIn,taxiIn,walkOut,taxiOut)=>({legs:[fastLeg(d,t)],walks:[taxiIn?{taxi:true}:null,taxiOut?{taxi:true}:null],between:[walkIn,walkOut],taxiIn,taxiOut,walkIn,walkOut,transferWalk:0,walk:(taxiIn?0:walkIn)+(taxiOut?0:walkOut),stops:t.j/3-t.i/3,changes:0,arrive:t.arrive+walkOut*60000,leaveBy:t.depart-(walkIn+5)*60000,tooSoon:false,live:false,tz:'Asia/Taipei',endTz:'Asia/Taipei'});
   let way=makes(ways,by);
   // For a later train, leave later.
-  if(way&&by-way.arrive>900000&&taipei(from)){const later=makes(await timed(from,A,new Set(['metro']),way.leaveBy+by-way.arrive-600000),by);if(later&&later.leaveBy>way.leaveBy)way=later;}
+  if(way&&by-way.arrive>900000&&taipei(from)){const later=makes(await timed(from,A,new Set(['metro']),way.leaveBy+by-way.arrive-600000,'out'),by);if(later&&later.leaveBy>way.leaveBy)way=later;}
   if(!way&&go.walk===undefined&&!go.taxi)return null;
-  let rest=null;if(off.walk===undefined){let list=off.ways||[];if(taipei(B)&&taipei(to)&&t!==trains[0])list=await timed(B,to,new Set(['metro']),t.arrive+360000);rest=list.filter(w=>w.leaveBy>=t.arrive+180000).sort((x,y)=>x.arrive-y.arrive)[0]||null;}
+  let rest=null;if(off.walk===undefined){let list=off.ways||[];if(taipei(B)&&taipei(to)&&t!==trains[0])list=await timed(B,to,new Set(['metro']),t.arrive+360000,'in');rest=list.filter(w=>w.leaveBy>=t.arrive+180000).sort((x,y)=>x.arrive-y.arrive)[0]||null;}
   // Local trains can take far longer than a taxi for the last part, so both are offered.
   const ends=[];if(off.walk!==undefined)ends.push(['walk']);if(rest)ends.push(['ride']);if(off.taxi&&(!rest||rest.arrive-t.arrive>(off.taxi+20)*60000))ends.push(['taxi']);
-  return ends.map(([k])=>{const out=k==='walk'?off.walk:k==='taxi'?off.taxi:0,mid=alone(way?0:go.walk??go.taxi,way||go.walk!==undefined?0:go.taxi,out,k==='taxi'?out:0),one=way?join(way,mid,8):mid;return k==='ride'?join(one,rest,Math.max(3,rest.walks?rest.walkIn:5)):one;});
+  return ends.map(([k])=>{const out=k==='walk'?off.walk:k==='taxi'?off.taxi:0,mid=alone(way?0:go.walk??go.taxi,way||go.walk!==undefined?0:go.taxi,out,k==='taxi'?out:0),one=way?join(way,mid,Math.max(8,way.walkOut)):mid;return k==='ride'?join(one,rest,Math.max(rest.walks?3:5,rest.walkIn)):one;});
  }))).flat().filter(Boolean);
 }
 // Trips that get there by a time, the latest departure first. Taiwan's rail connections are only searched forwards.

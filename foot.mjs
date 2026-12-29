@@ -1,7 +1,7 @@
 // The one source of walking times, so every screen says the same. Where the phone has a street map, the walk is worked
 // out on it, sidewalks and stairs included. It keeps to paths the trip service can miss on hills, where the service sends
 // you the long way round. Elsewhere, or if the map has no way there, the trip service is asked.
-import {ask} from './globe.mjs?v=140';
+import {ask} from './globe.mjs?v=141';
 import {metersApart} from './walk.mjs?v=140';
 const known=new Map(),spot=p=>p[0].toFixed(5)+';'+p[1].toFixed(5),key=(a,b)=>a[0].toFixed(4)+';'+a[1].toFixed(4)+'>'+spot(b),seen=new Map();
 // A few steps don't change a walk, so an answer for a point within 25 m still counts while a new one is on its way.
