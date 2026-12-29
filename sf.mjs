@@ -1,15 +1,15 @@
 // San Francisco Bay timetables: Muni, BART and Caltrain, routing and departures. No screen code here.
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {optionsForSF} from './rank.mjs?v=127';
-import {sfRouteMode,sfLegType} from './entry.mjs?v=116';
+import {sfRouteMode,sfLegType} from './entry.mjs?v=139';
 import {timetableFeed,tripTimes,serviceDays,runs} from './sf-schedule.mjs?v=6';
 import {predictions,SOON} from './live.mjs?v=4';
-import {unpack} from './tp.mjs?v=137';
+import {unpack} from './tp.mjs?v=139';
 let indexesJob,worker,serial=0;
 const pending=new Map();
 function planSF(indexes,when,origin,destination,modes,rt){
  if(!globalThis.Worker)return Promise.resolve(optionsForSF(indexes.map(x=>({...x,feed:timetableFeed(x.index,when,rt?.trips[x.provider])})),origin,destination,when,x=>modes.includes(sfRouteMode(x))));
- if(!worker){worker=new Worker(new URL('./sf-router-worker.mjs?v=138',import.meta.url),{type:'module'});worker.onmessage=e=>{const mark=pending.get(e.data.id);if(mark){pending.delete(e.data.id);clearTimeout(mark.timer);if(e.data.error)mark.error(Error('Route calculation failed'));else mark.done(e.data.trips);}};worker.onerror=()=>{for(const x of pending.values()){clearTimeout(x.timer);x.error(Error('Route calculation failed'));}pending.clear();worker.terminate();worker=null;};worker.postMessage({type:'init',indexes});}
+ if(!worker){worker=new Worker(new URL('./sf-router-worker.mjs?v=139',import.meta.url),{type:'module'});worker.onmessage=e=>{const mark=pending.get(e.data.id);if(mark){pending.delete(e.data.id);clearTimeout(mark.timer);if(e.data.error)mark.error(Error('Route calculation failed'));else mark.done(e.data.trips);}};worker.onerror=()=>{for(const x of pending.values()){clearTimeout(x.timer);x.error(Error('Route calculation failed'));}pending.clear();worker.terminate();worker=null;};worker.postMessage({type:'init',indexes});}
  return new Promise((done,error)=>{const id=++serial,timer=setTimeout(()=>{pending.delete(id);error(Error('Routing timed out'));},18000);pending.set(id,{done,error,timer});worker.postMessage({type:'plan',id,when,origin,destination,modes,rt});});
 }
 async function indexes(){if(indexesJob)return indexesJob; indexesJob=Promise.all([['SF','sf-muni.bin'],['BA','sf-ba.bin'],['CT','sf-ct.bin?v=1']].map(async ([provider,url])=>{const r=await fetch('/'+url);if(!r.ok||!r.body)throw Error('Schedule unavailable');const i=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();return {provider,index:i};})).catch(e=>{indexesJob=null;throw e;});return indexesJob;}
@@ -51,7 +51,7 @@ export async function findStops(raw){
  const [,town,line]=/^(.+?) (bart|caltrain)(?: station)?$/.exec(q)||[],agency={bart:'BA',caltrain:'CT'}[line];
  for(const {provider,index} of all)if(code&&provider==='SF'&&index.stops[code]){const s=index.stops[code];return [{label:s[0],xy:s.slice(1,3),kind:'bus',code,score:0,sub:'Muni stop '+code}];}
  for(const {provider,index} of all)for(const s of Object.values(index.stops)){const name=plain(s[0]);if(!name.includes(q))continue;const key=provider+name;if(seen.has(key))continue;seen.add(key);rows.push({label:s[0],xy:s.slice(1,3),kind:provider==='SF'?'bus':'rail',score:name===q?0:name.startsWith(q)?2:5,sub:provider==='BA'?'BART station':provider==='CT'?'Caltrain station':'Muni stop'});}
- if(agency)for(const {provider,index} of all)if(provider===agency)for(const s of Object.values(index.stops)){const name=plain(s[0]).replace(/ (bart|caltrain)(?: station)?$/,''),label=s[0].replace(/ (BART|Caltrain)( Station)?$/i,'')+(line==='bart'?' BART':' Caltrain');if(!(' '+name+' ').includes(' '+town+' ')||rows.some(x=>x.kind==='rail'&&meters(x.xy,s.slice(1,3))<400))continue;const exact=name.replace(/ (st|street)$/,'')===town;rows.push({label:exact?label.replace(/ (St|Street)(?= (BART|Caltrain)$)/,''):label,xy:s.slice(1,3),kind:'rail',score:exact?0:2,sub:provider==='BA'?'BART station':'Caltrain station'});}
+ if(agency)for(const {provider,index} of all)if(provider===agency)for(const s of Object.values(index.stops)){const name=plain(s[0]).replace(/ (bart|caltrain)(?: station)?$/,''),label=s[0].replace(/ (BART|Caltrain)( Station)?$/i,'')+(line==='bart'?' BART':' Caltrain');if(!(' '+name+' ').includes(' '+town+' ')||rows.some(x=>x.kind==='rail'&&meters(x.xy,s.slice(1,3))<400))continue;const exact=name.replace(/ (st|street)$/,'')===town;rows.push({label:exact?label.replace(/ (St|Street)(?= (BART|Caltrain)$)/,''):label,xy:s.slice(1,3),kind:'rail',score:exact?0:/^downtown |city center/.test(name)?1:2,sub:provider==='BA'?'BART station':'Caltrain station'});}
  rows.sort((a,b)=>a.score-b.score||a.label.length-b.label.length);return [...rows.filter(x=>x.kind==='rail').slice(0,4),...rows.filter(x=>x.kind==='bus').slice(0,5)];
 }
 // Every line that stops at one spot, whatever the time of day, one for each way it goes. From the built-in timetables.

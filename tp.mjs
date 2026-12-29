@@ -12,7 +12,7 @@ const walkMinutes=m=>m<32?0:Math.max(1,Math.ceil(m*1.24/74));
 const spaced=l=>String(l).replace(/([0-9A-Z])(Shuttle|Express|Night|Sub|East|South|Mingde|Zhongyang|Chengde|Chongqing|Xizang|Xintaiwu)/,'$1 $2');
 function graph(){ if(dataset)return Promise.resolve(dataset);if(!load)load=fetch('/taipei.bin?v=6').then(r=>{if(!r.ok)throw 0;return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json()}).then(d=>{for(const p of d.bus.paths)p[1]=spaced(p[1]);addAirportRail(d.rail);return dataset=d;}).catch(e=>{load=null;throw e});return load;}
 const streetWords=new Set(['and','intersection','junction','crossing','road','rd','street','st','avenue','ave','section','sec','lane','ln','the','of']);
-const simplify=v=>v.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/['’]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const simplify=v=>v.normalize('NFKD').toLowerCase().replace(/臺/g,'台').replace(/\p{M}/gu,'').replace(/['’]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const tokens=v=>simplify(v).split(/\s+/).filter(w=>w&&!streetWords.has(w));
 const natural=new Intl.Collator('en',{numeric:true,sensitivity:'base'});
 let stopDirectory;

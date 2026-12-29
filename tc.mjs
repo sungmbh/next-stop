@@ -1,9 +1,9 @@
 // Taichung engine: city buses and the MRT Green Line from TDX data (poi-tc-bus.bin, tools/ingest-taichung-bus.py),
 // with live bus predictions through the app's own relay. TDX only publishes when buses leave their first stop, so
 // times at later stops are estimates unless they're live.
-import * as globe from './globe.mjs?v=138';
+import * as globe from './globe.mjs?v=139';
 import {optionsForSF} from './rank.mjs?v=127';
-import {sfRouteMode} from './entry.mjs?v=116';
+import {sfRouteMode} from './entry.mjs?v=139';
 let job=null,held=null,pending=null;
 const data=()=>job||=fetch('/poi-tc-bus.bin?v=1').then(r=>{if(!r.ok||!r.body)throw Error('Schedule unavailable');return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(d=>{
  d.serving=new Map();d.patterns.forEach((p,pi)=>p[3].forEach((id,i)=>{if(!d.serving.has(id))d.serving.set(id,[]);d.serving.get(id).push([pi,i]);}));

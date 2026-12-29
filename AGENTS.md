@@ -124,6 +124,26 @@ street corners of the US and Canada by area. If one of these files can't load, s
 The scripts are `tools/places/12` to `14`, `tools/places/15-clean.py` for cleaning, and `tools/build-corners.py`. `starts()` in `more.mjs` is used by the build too,
 so rebuild the files if you change it.
 
+### Why the search is home-made
+
+Checked in December 2026 on the same data and the same searches. Don't repeat it unless something has changed:
+
+- MiniSearch put 170 of 210 business names in the top three, the app 166. Its index took 9 to 19 seconds to build
+  and 330 to 575 MB of memory for one US region on a desktop computer, which is too much for a phone.
+- uFuzzy is light but only level with the app (252 against 253 of 298). FlexSearch and Orama found less, and Fuse.js needs
+  1.6 seconds for one search.
+- On 197 landmarks, street corners and stations, the app put 187 first and Transitous's open-source geocoder 99. The geocoder is
+  already used for places outside the app's own lists.
+
+### What a search understands besides a name
+
+- "coffee near Union Square", "台北101附近的咖啡廳": `askedNear` in `area.mjs` splits it, `nearSpot` in `app.js` finds the place
+  (`nearWorld` outside the five cities) and lists what's closest to it. "near me" is dropped, because results are around you already.
+- "Trader Joe's Castro": `inHoods` lists the ones in that part of town, or the closest ones with their distance from it.
+- "USPS Rincon Center": `besideSpot` tries the last words as a building or landmark. It only runs when nothing carries the whole text.
+- Two streets that pass each other without a mapped crossing get a corner marked "approximate position" (`passing` in `corners.mjs`).
+- Short names for hospitals and schools in Taiwan are in `shortNames` in `venues.mjs`. Each full name must be in the landmark list.
+
 ## Open source and worldwide trips
 
 This repository is meant to be public: write every commit, pull request and

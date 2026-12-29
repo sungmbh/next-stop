@@ -1,47 +1,47 @@
-import {loadMarks,loadFar,fold,judge} from './marks.mjs?v=123';
-import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets} from './foot.mjs?v=138';
+import {loadMarks,loadFar,fold,judge,called} from './marks.mjs?v=139';
+import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets} from './foot.mjs?v=139';
 import * as wake from './wake.mjs?v=81';
 import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=135';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=137';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=139';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=110';
 import * as gcal from './calendar.mjs?v=128';
-import {findPlaces,readLocation,loadVenues,sameAddress,onLate} from './venues.mjs?v=138';
-import {findNames,townAt,baseName} from './names.mjs?v=138';
-import {corners,trails,cornersNear,cornerParts} from './corners.mjs?v=138';
-import {findStations,poses} from './stations.mjs?v=138';
-import {far,setWhere} from './units.mjs?v=137';
-import * as area from './area.mjs?v=138';
+import {findPlaces,readLocation,loadVenues,sameAddress,onLate} from './venues.mjs?v=139';
+import {findNames,townAt,baseName} from './names.mjs?v=139';
+import {corners,trails,cornersNear,cornerParts} from './corners.mjs?v=139';
+import {findStations,poses} from './stations.mjs?v=139';
+import {far,setWhere} from './units.mjs?v=139';
+import * as area from './area.mjs?v=139';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=110';
-import {bindMic,stopDictation} from './entry.mjs?v=116';
-import {createMap} from './map.mjs?v=137';
-import * as tp from './tp.mjs?v=137';
-import * as globe from './globe.mjs?v=138';
+import {bindMic,stopDictation} from './entry.mjs?v=139';
+import {createMap} from './map.mjs?v=139';
+import * as tp from './tp.mjs?v=139';
+import * as globe from './globe.mjs?v=139';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
 import {officialAddresses} from './officialaddr.mjs?v=110';
-import * as tc from './tc.mjs?v=138';
+import * as tc from './tc.mjs?v=139';
 import {usAddresses,startsWithNumber} from './usaddr.mjs?v=2';
-import {street} from './street.mjs?v=138';
+import {street} from './street.mjs?v=139';
 import * as bikes from './bikes.mjs?v=110';
-import {mixed,worthIt} from './mix.mjs?v=138';
+import {mixed,worthIt} from './mix.mjs?v=139';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible,catchable,withDirect} from './trips.mjs?v=137';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=137';
-import * as sf from './sf.mjs?v=138';
-import * as bay from './bay.mjs?v=138';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=139';
+import * as sf from './sf.mjs?v=139';
+import * as bay from './bay.mjs?v=139';
 import {feedAt,feedStop} from './live.mjs?v=4';
-import * as la from './la.mjs?v=138';
-import * as vegas from './vegas.mjs?v=138';
+import * as la from './la.mjs?v=139';
+import * as vegas from './vegas.mjs?v=139';
 import * as ces from './ces.mjs?v=31';
 import * as apps from './ride-apps.mjs?v=3';
 import * as cesData from './cesdata.mjs?v=91';
 import {syncCes,fixed} from './cessync.mjs?v=128';
 import {dayPlanner,redrawPlanner} from './cesmap.mjs?v=128';
-import {cesGuide,mark} from './cesguide.mjs?v=138';
+import {cesGuide,mark} from './cesguide.mjs?v=139';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -931,11 +931,45 @@ async function crossing(c,q,mid){
  if(town&&cornerParts(named.rest)){const l=await cornersNear(named.rest,town.xy,{town:town.label.split(',')[0]}).catch(()=>[]);if(l.length)return l;}
  return mid&&(c==='la'||c==='lv'||c==='w')?cornersNear(q,mid).catch(()=>[]):[];
 }
+// "Coffee near Union Square", "USPS Rincon Center": a place in town by its own name, to look around it.
+const title=s=>/[A-Z]/.test(s)?s:s.replace(/(^|\s)[a-z]/g,c=>c.toUpperCase()),gapTo=(p,name)=>({...p,sub:[p.type,p.address,distance(p.gap)+' from '+title(name)].filter(Boolean).join(' · ')});
+async function spotNamed(c,name,mid,loosely){
+ const isStop=/\b(station|stop|mrt|bart|caltrain)$|(站|駅|역)$/i.test(name),[air,halts,stops,list]=await Promise.all([findAirports(name,mid,x=>inside(x,c)).catch(()=>[]),isStop?findStations(name,mid,x=>area.inCity(x,mid)).catch(()=>[]):[],cities[c].engine?cities[c].engine.findStops(trad(name)).catch(()=>[]):[],placesIn(c,name,mid).catch(()=>[])]);
+ const plane=air.find(p=>p.asked&&p.match<=1.3&&inside(p.xy,c)),known=landmarks(name,c)[0]||stops.find(s=>s.kind==='rail'&&!s.score)||halts.find(s=>!s.match&&inside(s.xy,c));if(plane||known)return plane||known;
+ const near=(list||[]).filter(p=>inside(p.xy,c)&&!p.loose),first=near[0],rail=isStop&&stops.find(s=>s.kind==='rail'&&s.score<=2);if(first?.known&&first.match===0)return first;if(rail)return rail;if(!first)return null;
+ // Several listings that start with the name, all in one spot ("Rincon Center Garage", "Rincon Center Farmers Market"), show where it is.
+ const same=near.filter(p=>p.match<=.4&&p.type!=='address');if(same.length&&same.every(p=>meters(p.xy,same[0].xy)<400))return same[0];
+ return loosely&&(first.match<=1.4||first.type==='address'||first.type==='intersection')?first:null;
+}
+async function nearSpot(c,ask,q,mid){
+ const around=async s=>{if(!s)return null;const l=area.closestTo((await findPlaces(c,ask.rest,s.xy,null)).filter(p=>inside(p.xy,c)),s.xy).map(p=>gapTo(p,ask.name));return l.length?l:null;};
+ return await around(await spotNamed(c,ask.name,mid))||(await area.inHoods(q,mid,{look:(rest,xy)=>findPlaces(c,rest,xy,null),allow:xy=>inside(xy,c)}).catch(()=>null))?.list?.map(p=>p.from?gapTo(p,p.from):p)||around(await spotNamed(c,ask.name,mid,true));
+}
+// The same without the word "near": the last words name a building or landmark, and what's left is right there.
+async function besideSpot(c,q,mid){
+ const w=q.trim().split(/\s+/);if(w.length>7||/^\d/.test(q))return null;const marks=await loadMarks(c);
+ // 星巴克台北101 is written without a space.
+ if(w.length===1&&/\p{Script=Han}/u.test(q)){const t=fold(trad(q)).replace(/ /g,''),ends=marks.filter(m=>m.fame>=2).flatMap(m=>m.names.filter(n=>/\p{Script=Han}/u.test(n)).map(n=>[n.replace(/ /g,''),m])).filter(([n])=>n.length>1&&t.length-n.length>1&&(t.endsWith(n)||t.startsWith(n))).sort((a,b)=>b[0].length-a[0].length)[0];if(!ends)return null;
+  const rest=t.endsWith(ends[0])?t.slice(0,-ends[0].length):t.slice(ends[0].length),l=area.closestTo((await findPlaces(c,rest,ends[1].xy,null)).filter(p=>p.match<=.6&&inside(p.xy,c)),ends[1].xy,1200).map(p=>gapTo(p,ends[0]));return l.length?{list:l.slice(0,5),near:true,last:true}:null;}
+ for(let n=Math.min(4,w.length-1);n;n--){const name=w.slice(-n).join(' '),rest=w.slice(0,-n).join(' ');if(rest.length<2||name.length<(/\p{Script=Han}/u.test(name)?2:4))continue;
+  const s=n>1?await spotNamed(c,name,mid).catch(()=>null):called(marks,name).find(m=>m.fame>=5);if(!s||s.waypoint==='airport')continue;
+  const l=area.closestTo((await findPlaces(c,rest,s.xy,null)).filter(p=>p.match<=.6&&inside(p.xy,c)),s.xy,1200).map(p=>gapTo(p,name));if(l.length)return {list:l.slice(0,5),near:true,last:true};}
+ return null;
+}
+async function nearWorld(ask,mid){
+ const [air,cross,marks]=await Promise.all([findAirports(ask.name,mid,()=>true).catch(()=>[]),crossing('w',ask.name,mid).catch(()=>[]),loadFar()]),own=mid?area.around(mid):null;await own?.all.catch(()=>{});
+ const s=air.find(p=>p.asked&&p.match<=1.3)||cross[0]||own&&area.searchAround(own,ask.name).find(p=>p.match<=.4&&!p.loose&&meters(p.xy,mid)<60000)||called(marks,ask.name).find(m=>m.fame>=25)||(await globe.lookup(ask.name,mid).catch(()=>[]))[0];if(!s)return null;
+ const there=area.around(s.xy);await there.all.catch(()=>{});const l=area.closestTo(area.searchAround({list:there.list,at:s.xy},ask.rest),s.xy).map(p=>gapTo(p,ask.name));return l.length?l:null;
+}
 async function lookIn(c,q,mid){
  const [list,bay]=await Promise.all([lookHere(c,q,mid).catch(e=>e),(c==='sf'?Promise.all([corners(q,mid),trails(q,mid)]).then(x=>x.flat()).catch(()=>[]):Promise.resolve([])).then(l=>l.length?l:crossing(c,q,mid))]);
  if(list instanceof Error){if(bay.length)return bay;throw list;}
- // A business called exactly what you typed ("Barnes and Noble") beats two streets that happen to cross.
- if(!bay.length||(list||[]).some(p=>p.type==='intersection'||p.sub==='Intersection'||bay[0].type==='intersection'&&baseName(p.label).startsWith(baseName(q))))return list;
+ // The city's own list has this corner under a longer name ("South Fairfax Ave"): it's the same one, so it leads.
+ const ownCorner=bay[0]?.type==='intersection'&&!bay[0].match&&(list||[]).find(p=>p.type==='intersection'&&meters(p.xy,bay[0].xy)<60);if(ownCorner&&ownCorner.match)return [{...ownCorner,match:0,lead:true},...list.filter(p=>p!==ownCorner)];
+ // A business called exactly what you typed ("Barnes and Noble") beats two streets that happen to cross, unless one of
+ // that name is right at the crossing ("Powell and Market Transit Kiosk"): then it's named after the corner.
+ const named=(list||[]).filter(p=>baseName(p.label).startsWith(baseName(q))),atCorner=named.some(p=>bay[0]&&meters(p.xy,bay[0].xy)<250);
+ if(!bay.length||(list||[]).some(p=>p.type==='intersection'||p.sub==='Intersection'||bay[0].type==='intersection'&&!atCorner&&named.includes(p)))return list;
  const word=bay[0].sub?.startsWith('Trail')&&nameKey(q).split(' ').filter(w=>!/^trail/.test(w)).sort((a,b)=>b.length-a.length)[0];
  return [...bay,...(list||[]).filter(p=>!bay.some(o=>meters(o.xy,p.xy)<200)&&(!word||nameKey(p.label).includes(word)))];
 }
@@ -957,16 +991,19 @@ let looking=null; // the part of a large area you chose to search in
 function openSearch(which,key=null){side=which;saveAs=key;go('search');}
 // Every US office or branch of the name you typed, in any city. Add a city to see only the ones there.
 function everywhere(q,mid,list,pick,away,live){
- const box=el('div','names'),typedWords=nameKey(q).split(' '),near=()=>box.dataset.part==='1'||[...list.querySelectorAll('.row')].some(r=>{if(box.contains(r)||!r.place||!mid||meters(r.place.xy,mid)>120000)return false;/* Only a place that carries every word you typed counts: "Powell's Sweet Shoppe" is no answer to "Powell's Books". */const has=nameKey(r.place.label+' '+(r.place.english||'')).split(' ');return typedWords.every(w=>has.some(h=>h.startsWith(w)));});
+ const box=el('div','names'),typedWords=nameKey(q).split(' '),street=/\s(?:st|street|ave|avenue|blvd|boulevard|rd|road|dr|drive|way|lane|ln|hwy|highway|pkwy|parkway)\.?$/i.test(q),near=()=>box.dataset.part==='1'||[...list.querySelectorAll('.row')].some(r=>{if(box.contains(r)||!r.place||!mid||meters(r.place.xy,mid)>120000)return false;/* Only a place that carries every word you typed counts: "Powell's Sweet Shoppe" is no answer to "Powell's Books". */const has=nameKey(r.place.label+' '+(r.place.english||'')).split(' ');return typedWords.every(w=>has.some(h=>h.startsWith(w)));});
+ const part_=()=>[...list.querySelectorAll('.row')].some(r=>r.inPart&&!box.contains(r));
  let top=null,found=null;const place=()=>{if(!box.childElementCount||!live())return;
   // "Palo Alto Caltrain" is one place's whole name: don't split it into Caltrain listings in Palo Alto.
   if(found.split&&[...list.querySelectorAll('.row')].some(x=>!box.contains(x)&&x.place&&fold(x.place.label)===fold(q))){box.remove();return;}for(const x of list.querySelectorAll('.none'))x.remove();// On top when you named a town, the list itself has one near you, or nothing else near you fits.
   const typed=/^\s*\d{2,5}\s+[a-z]/i.test(q)&&[...list.querySelectorAll('.row')].some(r=>!box.contains(r)&&r.place?.label.toLowerCase().startsWith(q.trim().toLowerCase()));// A street number you typed beats a business with that number in its name.
   // A street corner you typed beats a business named like it.
   const corner=[...list.querySelectorAll('.row')].find(r=>!box.contains(r))?.place;
-  top=!typed&&![...list.querySelectorAll('.row')].some(r=>!box.contains(r)&&r.place?.station&&r.place.sure)&&!(corner&&(corner.lead||corner.sub==='Intersection'))&&(box.dataset.top==='1'||!!mid&&found.have.some(xy=>meters(xy,mid)<60000)||!near());
+  top=!typed&&![...list.querySelectorAll('.row')].some(r=>!box.contains(r)&&r.place?.station&&r.place.sure)&&!(corner&&(corner.lead||corner.sub==='Intersection'))&&(box.dataset.top==='1'||!!mid&&found.have.some(xy=>meters(xy,mid)<60000)&&!(street&&near())||!near());
   // The same business from the other search: one row per spot, and the number at the top always matches the rows.
-  for(const row of list.querySelectorAll('.row')){const p=row.place;if(!p||p.lead||p.world||box.contains(row))continue;const b=baseName(p.label);if(b!==found.base&&!(b.includes(' ')&&found.base.startsWith(b+' '))){if(found.listed.some(o=>o.key===nameKey(p.label)&&meters(o.xy,p.xy)<150))row.remove();continue;}if(!found.have.some(xy=>meters(xy,p.xy)<700)){if(found.town&&meters(p.xy,found.town)>40000){row.remove();continue;}found.have.push(p.xy);found.extra++;found.head.after(row);found.title();}else row.remove();}if(top){/* "Boston" is the city first, then the businesses called Boston. */const towns=[];for(const r of list.children){if(!r.bigTown)break;towns.push(r);}towns.length?towns.at(-1).after(box):list.prepend(box);}else{const end=list.querySelector(':scope>.missing');end?end.before(box):list.append(box);}list.querySelector(':scope>h2.others')?.remove();if(top&&box.nextElementSibling?.matches('.row'))box.after(el('h2','others','Other matches'));};
+  // "Trader Joe's Castro": the ones in or closest to that part of town stay on top. The box holds the others.
+  const part=[...list.querySelectorAll('.row')].filter(r=>r.inPart&&!box.contains(r));found.part=(top?part:[...list.querySelectorAll('.row')].filter(r=>r.place&&!box.contains(r))).map(r=>r.place);if(found.part.length){for(const r of box.querySelectorAll('.row'))if(r.place&&found.dup(r.place))r.remove();found.title();}
+  if(top)for(const row of list.querySelectorAll('.row')){const p=row.place;if(!p||p.lead||p.world||row.inPart||box.contains(row))continue;const b=baseName(p.label);if(b!==found.base&&!(b.includes(' ')&&found.base.startsWith(b+' '))){if(found.listed.some(o=>o.key===nameKey(p.label)&&meters(o.xy,p.xy)<150))row.remove();continue;}if(!found.have.some(xy=>meters(xy,p.xy)<700)){if(found.town&&meters(p.xy,found.town)>40000){row.remove();continue;}found.have.push(p.xy);found.extra++;const end=p.loose&&[...box.querySelectorAll('.row')].at(-1);/* a pin nobody confirmed never leads */end?end.after(row):found.head.after(row);found.title();}else row.remove();}if(top){/* "Boston" is the city first, then the businesses called Boston. */const towns=[];for(const r of list.children){if(!r.bigTown)break;towns.push(r);}const last=part.at(-1)||towns.at(-1);last?last.after(box):list.prepend(box);}else{const end=list.querySelector(':scope>.missing');end?end.before(box):list.append(box);}list.querySelector(':scope>h2.others')?.remove();if(top&&box.nextElementSibling?.matches('.row'))box.after(el('h2','others','Other matches'));};
  const part=on=>{box.dataset.part=on?'1':'';};
  // A BART or Caltrain search wants the station, not offices and lookalike names across the country.
  if(!/[a-z]{2}/i.test(q)||/\b(bart|caltrain)\b/i.test(q))return {place,part};
@@ -975,7 +1012,7 @@ function everywhere(q,mid,list,pick,away,live){
   const key=fold(q).replace(/^the /,'');
   // Its main name, or a longer other name: one-word nicknames are too often a shop.
   const is=m=>m.names.some((n,i)=>(!i||n.includes(' '))&&n.replace(/^the /,'')===key);
-  if((await loadMarks(city)).some(m=>m.fame>=5&&is(m))||(await loadFar()).some(m=>m.fame>=25&&is(m)))return;
+  if((await loadMarks(city)).some(m=>m.fame>=5&&is(m))||(await loadFar()).some(m=>m.fame>=25&&is(m))||called(await loadMarks(city),q).some(m=>m.fame>=5))return;
   const dc=q.match(/^(.{3,}?)[\s,]+(?:in\s+)?(?:washington(?:[\s,]+d\.?\s?c\.?)?|d\.?c\.?)$/i),named=dc?{town:{label:'Washington, D.C.',xy:[38.9,-77.04]},rest:dc[1]}:await area.inCity(q,mid).catch(()=>null);
   if(named)named.rest=named.rest.replace(/\s+(in|near)$/i,'');
   // "Lombard and Hyde" is a street corner, not "Hyde" in a town called Lombard.
@@ -994,9 +1031,9 @@ function everywhere(q,mid,list,pick,away,live){
   const n=mine.length,all_=mine,seen=new Map();for(const p of mine){const k=p.label.toLowerCase(),o=seen.get(k)||{label:p.label,n:0};o.n++;seen.set(k,o);}
   const title=[...seen.values()].sort((a,b)=>b.n-a.n||a.label.length-b.label.length)[0]?.label||r.list[0].label;
   const rows=async l=>Promise.all(l.map(async p=>{const town=await townAt(p.xy).catch(()=>''),sub=(p.address?[p.address,town].filter(Boolean).join(' · '):town&&'near '+town)||p.type;return Object.assign(row('pin',p.label,sub,()=>pick({label:p.label,sub,xy:p.xy,kind:'pin'}),away(p.xy)),{place:{label:p.label,sub,xy:p.xy}});}));
-  const first=await rows(all_.slice(0,6)),more=all_.length>6?button('text',async()=>{const next=await rows(all_.slice(6,150));more.replaceWith(...next,...(all_.length>150?[note('Add a city to narrow the list, like “'+title+' Chicago”.')]:[]));},'Show all '+Math.min(150,all_.length)+' locations'):null;
+  const first=await rows(all_.slice(0,6)),more=all_.length>6?button('text',async()=>{const next=await rows(all_.slice(6,150).filter(p=>!found.dup(p)));more.replaceWith(...next,...(all_.length>150?[note('Add a city to narrow the list, like “'+title+' Chicago”.')]:[]));},'Show all '+Math.min(150,all_.length)+' locations'):null;
   box.dataset.top=inTown?'1':'0';
-  const head=el('h2');found={split:inTown||!!note0,base:baseName(title),listed:all_.map(p=>({key:nameKey(p.label),xy:p.xy})),have:all_.map(p=>p.xy),extra:0,head,town:inTown?named.town.xy:null,title:()=>{const k=n+found.extra;head.textContent=note0+title+' · '+(r.more?'at least ':'')+k+(k===1?' location ':' locations ')+where;}};found.title();
+  const head=el('h2');found={split:inTown||!!note0,base:baseName(title),listed:all_.map(p=>({key:nameKey(p.label),xy:p.xy})),have:all_.map(p=>p.xy),extra:0,head,part:[],dup:p=>found.part.some(o=>meters(o.xy,p.xy)<150&&(baseName(o.label)===baseName(p.label)||baseName(p.label).startsWith(baseName(o.label)))),town:inTown?named.town.xy:null,title:()=>{const k=mine.filter(p=>!found.dup(p)).length+found.extra;head.textContent=(part_()?'':note0)+title+' · '+(r.more?'at least ':'')+k+(k===1?' location ':' locations ')+where;}};found.title();
   box.replaceChildren(head,...first,...(more?[more]:[]));place();
  })().catch(()=>{});
  return {place,part};
@@ -1031,11 +1068,15 @@ function enterSearch(){
   list.replaceChildren(...n);};
  let job=0,wait,rankedJob=-1,chooseTerminal=false;
  const pickPlace=async(p,far)=>{const event=pendingEvent,id=++job,q=await atDoor({label:p.label,sub:p.sub,xy:p.xy,...(p.air?{air:p.air}:{})});if(id!==job||screen!=='search')return;if(far)goFar({...q,...(event?{event}:{})});else choose(q);};
- input.oninput=()=>{const q=input.value.trim(),id=++job;clearTimeout(wait);if(q.length<2){start();return;}
+ input.oninput=()=>{const q=area.nearMe(input.value.trim()),id=++job;clearTimeout(wait);if(q.length<2){start();return;}
   const spot=q.match(/^\(?\s*(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})\s*\)?$/),xy=spot&&[+spot[1],+spot[2]];
   // A pair of coordinates is a place already: nothing to look up.
   if(xy&&Math.abs(xy[0])<=90&&Math.abs(xy[1])<=180){const label=xy.map(v=>v.toFixed(5)).join(', '),p={label,sub:'',xy,kind:'pin'};list.replaceChildren(Object.assign(row('pin',label,null,()=>pickPlace(p,c!=='w'&&!inside(xy,c))),{place:p}));rankedJob=id;chooseTerminal=false;return;}
-  wait=setTimeout(async()=>{if(c==='w'){worldSearch(q,id);return;}const busy=setTimeout(()=>{if(id===job&&screen==='search')list.replaceChildren(note('Searching…'),skeleton());},350),mid=around(),far=side==='to'&&!saveAs,[halts,stops,spots,towns,airports]=await Promise.all([Promise.race([findStations(q,mid,x=>area.inCity(x,mid)).catch(()=>[]),new Promise(r=>setTimeout(()=>r([]),2500))]),cities[c].engine?cities[c].engine.findStops(trad(q)).catch(()=>[]):[],placesIn(c,q,mid).catch(()=>null),far?findCities(q).catch(()=>[]):[],findAirports(q,mid,x=>inside(x,c)).catch(()=>[])]);clearTimeout(busy);if(id!==job||screen!=='search')return;
+  wait=setTimeout(async()=>{const busy=setTimeout(()=>{if(id===job&&screen==='search')list.replaceChildren(note('Searching…'),skeleton());},350),mid=c==='w'?here()?.xy||from?.xy:around(),ask=area.askedNear(q);
+   if(ask){const got=await(c==='w'?nearWorld(ask,mid):nearSpot(c,ask,q,mid)).catch(()=>null);if(id!==job||screen!=='search'){clearTimeout(busy);return;}
+    if(got){clearTimeout(busy);rankedJob=id;chooseTerminal=false;list.replaceChildren(...got.map(p=>Object.assign(row(glyph(p),p.label,p.sub,()=>pickPlace(p,c==='w'||!inside(p.xy,c)),here()?el('span','away',distance(meters(p.xy,here().xy))):null),{place:p})),el('div','missing',link('Search in Google Maps','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q+(c==='w'?'':' '+cities[c].name)))));return;}}
+   if(c==='w'){clearTimeout(busy);worldSearch(q,id);return;}
+   const far=side==='to'&&!saveAs,[halts,stops,spots,towns,airports]=await Promise.all([Promise.race([findStations(q,mid,x=>area.inCity(x,mid)).catch(()=>[]),new Promise(r=>setTimeout(()=>r([]),2500))]),cities[c].engine?cities[c].engine.findStops(trad(q)).catch(()=>[]):[],placesIn(c,q,mid).catch(()=>null),far?findCities(q).catch(()=>[]):[],findAirports(q,mid,x=>inside(x,c)).catch(()=>[])]);clearTimeout(busy);if(id!==job||screen!=='search')return;
    const rail=stops.filter(s=>s.kind==='rail'),bus=stops.filter(s=>s.kind==='bus');let away=0;
    // Stations this city's own list doesn't have.
    const depots=halts.filter(h=>!rail.some(s=>s.score<=2&&meters(s.xy,h.xy)<900)&&!landmarks(q,c).some(s=>meters(s.xy,h.xy)<900)),
@@ -1043,15 +1084,15 @@ function enterSearch(){
     words=s=>(s||'').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.sort().join(' '),lead=side==='to'&&!cameFromRoutes&&!(spots||[]).some(p=>!poses(p,depots)&&words(p.label)===words(q)&&inside(p.xy,c))?depots.filter(s=>!s.match).slice(0,2):[];
    const halls=c==='lv'&&ces.on(Date.now())?ces.findHalls(q).map(h=>({label:(h.booth?'Booth '+h.booth+', ':'')+h.name,sub:h.unsure?'This number fits two halls. Check your booth listing.':h.what,xy:h.xy,kind:'ces'})):[],show=c==='lv'&&ces.on(Date.now())&&q.length>1?[...cesData.companies(q).slice(0,3).map(x=>({label:x.name,sub:'CES · '+x.where,xy:x.xy,kind:'ces'})),...cesData.events(q,Date.now()).slice(0,2).map(e=>({label:e.name,sub:'CES · '+eventDay(e.at)+' '+clock(e.at)+' · '+e.where,xy:e.xy,kind:'ces'}))]:[],local=[...stops.filter(s=>s.code),...landmarks(q,c),...rail.filter(s=>s.score<=2),...depots.filter(s=>!s.match&&!lead.includes(s)),...(spots||[]).filter(p=>!poses(p,depots)&&(!halls.length||!/^(LVCC|The Venetian Expo)/.test(p.label))),...depots.filter(s=>s.match),...rail.filter(s=>s.score>2),...bus.filter(s=>!s.code)].filter(p=>inside(p.xy,c)||(p.world||p.more&&p.match<=1.4&&away++<4)&&far&&!cameFromRoutes),us=(spots||[]).filter(p=>(p.us||p.tc)&&(inside(p.xy,c)||far&&!cameFromRoutes)),all=[...us,...arrange(q,[...halls,...show,...lead],[...airports.filter(p=>inside(p.xy,c)||far&&!cameFromRoutes&&p.match<=1.3),...local.filter(p=>!p.us&&!p.tc)])];
    // "Din Tai Fung Xinyi": the ones in that part of town go first, unless something here carries the whole name.
-   const carries=p=>!!p&&Math.min(nameMatch(p.label,q),nameMatch(p.english,q))<=.9,plain=all,first=all[0],live=()=>id===job&&screen==='search',quiet=us.length||depots.some(s=>!s.match)||halls.length||show.length||first?.waypoint||first?.sub==='Intersection'||carries(first)&&!first.loose,
-    asked=quiet?Promise.resolve(null):area.inHoods(q,mid,{look:(rest,xy)=>findPlaces(c,rest,xy,null),allow:xy=>inside(xy,c)}).then(h=>h&&!h.last&&carries(first)?null:h,()=>null);
+   const carries=p=>!!p&&Math.min(nameMatch(p.label,q),nameMatch(p.english,q))<=.9,plain=all,first=all[0],live=()=>id===job&&screen==='search',quiet=us.length||depots.some(s=>!s.match)||halls.length||show.length||first?.waypoint||first?.type==='intersection'&&!first.match||first?.sub==='Intersection'||carries(first)&&!first.loose||first?.known&&first.match===0,
+    asked=quiet?Promise.resolve(null):area.inHoods(q,mid,{look:(rest,xy)=>findPlaces(c,rest,xy,null),allow:xy=>inside(xy,c)}).then(h=>h&&!h.last&&carries(first)?null:h,()=>null).then(async h=>h&&!h.closest?h:!carries(first)&&await besideSpot(c,q,mid).catch(()=>null)||h&&{...h,list:h.list.map(p=>gapTo(p,p.from))});
    const draw=part=>{
    const l=(part?.list||[]).filter(p=>inside(p.xy,c)),same=(a,b)=>nameKey(a.label)===nameKey(b.label)&&meters(a.xy,b.xy)<200,all=[...l,...plain.filter(p=>!l.some(o=>same(o,p)))];
    rankedJob=id;chooseTerminal=wantsAirport(q)&&!all[0]?.waypoint||!!all[0]?.terminal&&all.some((p,i)=>i>0&&p.terminal&&p.group===all[0].group);
-   list.replaceChildren(...all.map(p=>{const m=meters(p.xy,mid);return Object.assign(row(glyph(p),p.label,p.sub,()=>pickPlace(p,!inside(p.xy,c)),here()?el('span','away',distance(m)):null),{place:p});}));
+   list.replaceChildren(...all.map((p,i)=>{const m=meters(p.xy,mid);return Object.assign(row(glyph(p),p.label,p.sub,()=>pickPlace(p,!inside(p.xy,c)),here()?el('span','away',distance(m)):null),{place:p,inPart:i<l.length&&p.match<=.6});}));
    // Big cities go first, others after the closest local matches. The city you're already in is left out.
    const away=towns.filter(t=>!(t.label===cities[c].name&&inside(t.xy,c))),cityRow=t=>row('world',t.label,'City · '+t.sub,()=>openCity(t),here()?el('span','away',distance(meters(t.xy,here().xy))):null),big=away.filter(t=>t.exact&&(t.people>=50||t.code==='TW')),rest=away.filter(t=>!big.includes(t)).slice(0,2);
-   const top=airportLeads(all[0],big)||us.length||halls.length||show.length||!!part;if(top)list.append(...big.map(cityRow));else list.prepend(...big.map(t=>Object.assign(cityRow(t),{bigTown:true})));const lines=list.querySelectorAll('.row'),spot=lines[(top?0:big.length)+2];if(spot)spot.after(...rest.map(cityRow));else list.append(...rest.map(cityRow));
+   const top=airportLeads(all[0],big)||us.length||halls.length||show.length||!!part||all[0]?.mark&&!all[0].match&&inside(all[0].xy,c)&&big.every(t=>t.people<300);if(top)list.append(...big.map(cityRow));else list.prepend(...big.map(t=>Object.assign(cityRow(t),{bigTown:true})));const lines=list.querySelectorAll('.row'),spot=lines[(top?0:big.length)+2];if(spot)spot.after(...rest.map(cityRow));else list.append(...rest.map(cityRow));
    if(!all.length&&!away.length){const n=note(spots===null?'Search couldn’t load. Check your connection and try again.':startsWithNumber(q)&&c!=='tp'&&c!=='tc'?'No match yet. For a US address, add the city or ZIP code.':'No match in '+cities[c].name+'. Try part of the name, or look in another city.');n.classList.add('none');list.append(n);}
    if(!all.length&&!away.length&&far){const acts=el('div','acts none');for(const [k,x] of Object.entries(cities))if(k!==c&&k!=='w')acts.append(button('second',()=>{const event=pendingEvent;cityChosen=true;setCity(k);pendingEvent=event;openSearch('to');const box=$('search').querySelector('input');box.value=q;box.dispatchEvent(new Event('input'));},'Search '+x.name));list.append(acts);}
    if(all.some(p=>p.official))list.append(el('div','missing',note(city==='tp'?'Door positions from Taipei City open data.':'Door positions from the City of San Francisco’s address file.')));
