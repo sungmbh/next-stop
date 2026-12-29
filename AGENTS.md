@@ -115,8 +115,9 @@ and the key is made from `"poi-h|" + build + "|" + number`. `poi-h-top.bin` is a
 `more.mjs` reads `/poi-w-m-<region>-<number>.bin`: `tw` is all of Taiwan, `sf`, `la` and `lv` hold what the city's own
 list leaves out, and `st` is every train station, metro station and ferry terminal in the world. Each file is a slice of
 the names sorted by every word they can be searched from, so a search opens one or two files. The index `poi-m-<region>.bin`
-has the first key of each file, and `v` names the build: replace an index and its files together. `stations.mjs` uses `st`
-only when the text has a word like "station", "ferry" or 車站 in it. `corners.mjs` reads `/poi-w-c-<number>.bin`, the
+has the first key of each file, and `v` names the build: replace an index and its files together. On the live site, a file's
+key is the first 32 hex characters of `sha256("/" + file name + "|" + build)`. `stations.mjs` uses `st`
+only when the text has a word like "station", "ferry" or 車站 in it, and splits off a city typed after the name. `corners.mjs` reads `/poi-w-c-<number>.bin`, the
 street corners of the US and Canada by area. If one of these files can't load, search goes on without it.
 The scripts are `tools/places/12` to `14` and `tools/build-corners.py`. `starts()` in `more.mjs` is used by the build too,
 so rebuild the files if you change it.
@@ -175,11 +176,21 @@ lined up with the order of the lists in `taipei.bin`, so if the paths or stops i
 
 ## Which trips are listed
 
-Every city's trips go through `sensible()` in `trips.mjs` before they're shown. It drops trips that change onto a line you could have stayed on, that use the same bus twice, or that add a change without saving time or walking. Put rules like these there, not in one city's planner.
+Every city's trips go through `sensible()` in `trips.mjs` before they're shown. It drops trips that change onto a line you could have stayed on, that use the same bus twice, or that add a change without saving time or walking, and trips with a ride of less than 200 m. Put rules like these there, not in one city's planner.
 
 ## Languages
 
 Write all screen text in English in the code. `i18n.mjs` swaps in the translation as text appears. When you add or change a sentence, add the same English text, with `{0}` for the parts that change, to `lang-zh-tw.mjs`, `lang-zh-cn.mjs`, `lang-de.mjs` and `lang-ko.mjs`. Text without a translation stays in English. Bump the `?v=` numbers of the language files in `i18n.mjs`, and of `i18n.mjs` in every file that imports it.
+
+For a later trip, or when the live feed is down, `planned()` in `tp.mjs` works out Taipei bus times from `poi-tp-times.bin`, the city's
+published timetable. It holds when a bus leaves its first stop, or how often one does, and the usual pace gives the time at your stop, so the
+screen says "Timetable" and never "Live". The file is lined up with the order of `bus.paths` in `taipei.bin`: rebuild it when that changes, and
+every few months, with `tools/build-taipei-bus-times.py`. `tools/taipei-bus-return.py` compares it with recordings of the live feed and writes
+the shifts for the way back (kept in `tools/taipei-bus-return.json`). On Dec 29, 2026 the times were within 10 minutes of the live feed for 85% of stops on the
+way out and 77% on the way back.
+
+`node tools/test-trips.mjs <sf|tp|tc> <trips> <seed> <out.json>` plans random trips and checks every option for things that can't be right. Run it
+after changing a planner or `trips.mjs`.
 
 Taipei bus times come from two city files, read together in `readLive()` in `tp.mjs`: the countdown per stop, and the stop each bus last reached. The countdown jumps to the next bus the moment one pulls in, so `withClosest()` puts the bus that's really there back in front. Never drop a coming bus because of the walk to the stop. Mark it with `soon` instead, and the screen shows it in grey. After changing this, compare with a recording of both files, because a wrong guess here makes people miss their bus.
 

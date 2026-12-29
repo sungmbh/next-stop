@@ -2,7 +2,7 @@
 
 A personal, non-commercial transit web app. It opens on a map, finds a place, and shows how to get there by public transport, including how to walk to the right stop or station exit.
 
-- **Taipei:** live city buses, checked against where each bus really is, and the MRT timetable, planned on the device.
+- **Taipei:** live city buses, checked against where each bus really is, and the MRT timetable, planned on the device. Later trips use the city's published bus timetable.
 - **San Francisco Bay Area:** live departures and trips for every operator (Muni, BART, Caltrain, AC Transit, SamTrans, VTA, Golden Gate, ferries and more) where the operator sends live data, from [Transitous](https://transitous.org/). Muni, BART and Caltrain timetables are built in for the map and for when that can't load.
 - **Las Vegas:** city buses, the Monorail and a CES 2027 guide: open a hall to see what's in it, find companies, booths and events, plan your day with travel times, and see the shuttle for your hotel. The guide's badge is our own drawing, not the show's logo.
 - **Los Angeles, Santa Barbara to Orange County:** street map, places, transit and driving routes, with live departures where the operator sends them. Published timetables are built in for West Hollywood Cityline and PickUp, Big Blue Bus, Culver CityBus, LADOT DASH and Commuter Express, Long Beach Transit, Montebello, Pasadena, Norwalk, Commerce, Beach Cities, Cerritos and Santa Barbara MTD. Torrance Transit and Glendale Beeline aren't included yet.
@@ -46,7 +46,7 @@ The code is under the [MIT License](LICENSE). The bundled data files (`*.bin`) a
 | San Francisco addresses and streets | [DataSF](https://data.sf.gov/) |
 | Taichung door numbers | [臺中市政府資料開放平臺](https://opendata.taichung.gov.tw/) (Open Government Data License) |
 | Taichung bus and MRT timetables (`poi-tc-bus.bin`) and live bus predictions | Ministry of Transportation and Communications, Taiwan, [TDX](https://tdx.transportdata.tw/). Built with `tools/ingest-taichung-bus.py` |
-| Taipei transit, backup YouBike counts | [Taipei City open data](https://data.taipei/) |
+| Taipei transit and bus timetable (`poi-tp-times.bin`), backup YouBike counts | [Taipei City open data](https://data.taipei/) |
 | YouBike stations (`poi-bikes.bin`) and live counts | [YouBike](https://www.youbike.com.tw/) |
 | Taiwan High Speed Rail timetable (`poi-hsr.bin`), Taipei bus and MRT paths (`poi-paths-tp.bin`) | Ministry of Transportation and Communications, Taiwan, [TDX](https://tdx.transportdata.tw/), via [tdx-gtfs-mirror](https://github.com/jcanizalez/tdx-gtfs-mirror) |
 | Neighborhoods, districts and small towns (`poi-h*.bin`) | [Overture Maps Foundation](https://docs.overturemaps.org/attribution/) divisions: © OpenStreetMap contributors, ODbL; Esri Community Maps and geoBoundaries, CC BY 4.0. Doubles merged, stations added from the places above |
