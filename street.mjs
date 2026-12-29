@@ -1,6 +1,6 @@
 // Routes on streets the whole way: on foot, by bike or by car. They come from Transitous (OpenStreetMap roads, no traffic).
-import {ask,decode} from './globe.mjs?v=139';
-import {wayFrom,englishStreets,nameStreets,metersApart} from './walk.mjs?v=110';
+import {ask,decode} from './globe.mjs?v=140';
+import {wayFrom,englishStreets,nameStreets,metersApart} from './walk.mjs?v=140';
 const point=xy=>xy.map(v=>v.toFixed(5)).join(','),fine={WALK:14,BIKE:18,CAR:25};
 const freeways={中山高速公路:'National Freeway 1',福爾摩沙高速公路:'National Freeway 3'};
 // The closest spot around b that a car can reach.
@@ -19,6 +19,8 @@ export async function street(mode,a,b,city=null){
  if(!i)return null;
  const pieces=[];for(const s of i.legs.flatMap(l=>l.steps||[])){const p=decode(s.polyline.points,s.polyline.precision);if(p.length<2)continue;const name=s.streetName||'',last=pieces.at(-1);pieces.push({name,stairs:mode==='WALK'&&s.relativeDirection==='STAIRS',points:last&&metersApart(last.points.at(-1),p[0])<3?[last.points.at(-1),...p.slice(1)]:p,meters:s.distance});}
  if(!pieces.length)return null;
+ // The service also answers for a spot no road reaches, and quietly stops at the nearest street. Say how far off that is.
+ if(mode==='CAR'&&!short){const gap=metersApart(pieces.at(-1).points.at(-1),b);if(gap>=100)short=Math.round(gap/50)*50;}
  // A few unnamed meters inside a street, such as a junction, belong to that street.
  for(let k=1;k<pieces.length-1;k++)if(!pieces[k].name&&pieces[k].meters<40){let n=k+1;while(n<pieces.length-1&&!pieces[n].name&&pieces[n].meters<40)n++;if(pieces[n].name&&pieces[n].name===pieces[k-1].name)pieces[k].name=pieces[n].name;}
  for(const p of pieces)p.name=freeways[p.name]||p.name;

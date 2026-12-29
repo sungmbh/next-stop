@@ -5,8 +5,8 @@ import {latestPlan} from './arrive.mjs?v=1';
 import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=135';
 import {predictions,fix} from './live.mjs?v=4';
 import {usAddresses} from './usaddr.mjs?v=2';
-import * as tp from './tp.mjs?v=139';
-import {wayFrom,metersApart as apart} from './walk.mjs?v=110';
+import * as tp from './tp.mjs?v=140';
+import {wayFrom,metersApart as apart} from './walk.mjs?v=140';
 const API='https://api.transitous.org/api/',taipei=xy=>xy[0]>24.94&&xy[0]<25.21&&xy[1]>121.36&&xy[1]<121.68;
 export const taiwan=xy=>xy[0]>21.8&&xy[0]<25.4&&xy[1]>119.9&&xy[1]<122.1;
 export async function ask(path,params){
@@ -61,7 +61,9 @@ async function route(from,to,modes,at,n=6,carIn=true,carOut=true,arriveBy=false)
 const stations=[[25.0478,121.5170],[25.0493,121.5779],[25.0532,121.6070],[25.0141,121.4635]],closest=xy=>[...stations].sort((a,b)=>apart(a,xy)-apart(b,xy))[0];
 function join(a,b,gap){
  const between=[...a.legs.map((_,i)=>a.between?.[i]??(i?a.transferWalk:a.walkIn)),gap,...b.legs.slice(1).map((_,i)=>b.between?.[i+1]??b.transferWalk),b.walkOut],empty=t=>t.legs.map(()=>null);
- return {...a,legs:[...a.legs,...b.legs],walks:[...(a.walks||[...empty(a),null]).slice(0,-1),null,...(b.walks||[...empty(b),null]).slice(1)],between,taxiOut:b.taxiOut||0,walkOut:b.walkOut,transferWalk:Math.max(gap,a.transferWalk,b.transferWalk),walk:a.walk+b.walk+gap,stops:a.stops+b.stops,changes:a.legs.length+b.legs.length-1,arrive:b.arrive,tz:'Asia/Taipei',endTz:'Asia/Taipei'};
+ // The walk out of a and the walk into b are the same change of trains, so it's counted once. Taxi minutes aren't walking.
+ const walks=[...(a.walks||[...empty(a),null]).slice(0,-1),null,...(b.walks||[...empty(b),null]).slice(1)],walk=between.reduce((sum,m,i)=>sum+(walks[i]?.taxi?0:m||0),0);
+ return {...a,legs:[...a.legs,...b.legs],walks,between,taxiOut:b.taxiOut||0,walkOut:b.walkOut,transferWalk:Math.max(gap,a.transferWalk,b.transferWalk),walk,stops:a.stops+b.stops,changes:a.legs.length+b.legs.length-1,arrive:b.arrive,tz:'Asia/Taipei',endTz:'Asia/Taipei'};
 }
 const timed=async(a,b,modes,when)=>(await tp.plan(a,b,modes,when).catch(()=>({trips:[]}))).trips.filter(t=>t.legs.length);
 // Of the ways that make the train, take the simplest one that leaves latest. A bus that only saves a short walk isn't worth it.
@@ -94,11 +96,20 @@ function fastTrains(d,a,b,after,n){
 function fastLeg(d,t){const stops=[];for(let k=t.i;k<=t.j;k+=3)stops.push(place(d.stations[t.at[k]]));const end=d.stations[t.at.at(-3)];return {kind:'rail',name:'HSR '+(+t.no),color:'#c4500c',dark:false,toward:end[0]+' '+end[1],from:stops[0],to:stops.at(-1),stops,count:stops.length-1,depart:t.depart,arrive:t.arrive,live:false,long:true,track:'',line:null};}
 const onFoot=(a,b)=>Math.max(1,Math.ceil(apart(a,b)*1.24/74));
 async function drive(a,b,at){const d=await ask('v6/plan',{fromPlace:point(a),toPlace:point(b),time:new Date(at).toISOString(),directModes:'CAR',maxDirectTime:5400,numItineraries:1}).catch(()=>null),i=d?.direct?.find(x=>x.legs.some(l=>l.mode==='CAR'));return i?i.duration/60:null;}
+// Taichung's high-speed rail hall leads straight into the MRT and Xinwuri train stations, through an indoor passage the
+// trip service doesn't know: it sends you 1.5 km around the outside. Trains there are also looked up from Xinwuri itself.
+// The 412 m are the length of that passage in walk.mjs, so every screen gives the same time.
+const passages=[[[24.112484,120.615967],[24.10937,120.61421],412]],through=xy=>passages.find(([hall])=>apart(hall,xy)<150);
+const longer=(w,first,last)=>({...w,between:w.between.map((m,i,l)=>m+(i?0:first)+(i===l.length-1?last:0)),walks:w.walks.map((x,i,l)=>first&&!i||last&&i===l.length-1?null:x),walkIn:w.walkIn+first,walkOut:w.walkOut+last,walk:w.walk+first+last,leaveBy:w.leaveBy-first*60000,arrive:w.arrive+last*60000});
+async function inside(a,b,modes,at){
+ const out=through(a),into=through(b);if(!modes.has('metro')||!out&&!into||out&&into)return [];const min=(out||into)[2]/74;
+ return (await route(out?out[1]:a,into?into[1]:b,new Set(['metro']),out?at+min*60000:at,6,false,false).catch(()=>[])).map(w=>longer(w,out?min:0,into?min:0));
+}
 // Getting between a place and a station: on foot, by the app's own planner in Taipei, by train or bus elsewhere, or by taxi.
 async function link(a,b,modes,at,when){
  if(apart(a,b)<900)return {walk:onFoot(a,b)};
  if(taipei(a)&&taipei(b)){const ways=await timed(a,b,modes,when);return ways.length?{ways}:{taxi:await drive(a,b,at)};}
- const [ways,taxi]=await Promise.all([route(a,b,modes,at,6,false,false).catch(()=>[]),drive(a,b,at)]);return {ways,taxi};
+ const [ways,taxi,short]=await Promise.all([route(a,b,modes,at,6,false,false).catch(()=>[]),drive(a,b,at),inside(a,b,modes,at)]);return {ways:[...short,...ways],taxi};
 }
 async function fast(from,to,modes,now,when){
  const d=await loadHsr(),near=xy=>d.stations.map((s,i)=>[apart([s[2],s[3]],xy),i]).sort((x,y)=>x[0]-y[0])[0],[da,a]=near(from),[db,b]=near(to),A=place(d.stations[a]).xy,B=place(d.stations[b]).xy;

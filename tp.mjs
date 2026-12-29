@@ -227,7 +227,13 @@ function sameRide(data,live,leg,earliest,now,wide=0,wants=0){
  return [...lines.values()].sort((x,y)=>x.times[0].at-y.times[0].at);
 }
 const tripWalk=x=>x.walkIn+x.walkOut+(x.transferWalk||0);
-const cityFile=async name=>{
+// Working out one trip asks for these files many times over. They're shared for a few seconds, and so is a failure:
+// without that, a feed that's down is asked again dozens of times a second.
+const files=new Map(),cityFile=name=>{
+ const old=files.get(name);if(old)return old;const get=fetchFile(name),drop=()=>setTimeout(()=>files.delete(name),6000);
+ files.set(name,get);get.then(drop,drop);return get;
+};
+const fetchFile=async name=>{
  const r=await fetch('https://tcgbusfs.blob.core.windows.net/blobbus/'+name+'.gz',{cache:'no-store',signal:AbortSignal.timeout(9500)});if(!r.ok)throw Error('Bus feed unavailable');
  const raw=await r.arrayBuffer();if(raw.byteLength>5e6)throw Error('Large response');const bytes=new Uint8Array(raw);
  return (bytes[0]===31&&bytes[1]===139?new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))):new Response(raw)).json();
