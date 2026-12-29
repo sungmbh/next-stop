@@ -1,9 +1,9 @@
 // Restaurants, cafés, shops and other named venues, searched on the device.
-import {places,crossStreet} from './entry.mjs?v=116';
+import {places,crossStreet,hanName as onSign} from './entry.mjs?v=139';
 import {trad,otherSpelling} from './waypoints.mjs?v=135';
-import {loadMarks,loadFar,matchMarks,judge,fold as plain} from './marks.mjs?v=123';
-import {townAt} from './names.mjs?v=138';
-import {moreFiles} from './more.mjs?v=138';
+import {loadMarks,loadFar,matchMarks,judge,fold as plain} from './marks.mjs?v=139';
+import {townAt} from './names.mjs?v=139';
+import {moreFiles} from './more.mjs?v=139';
 const cache=new Map();
 const fold=s=>trad(s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/臺/g,'台')).replace(/['’.]/g,'');
 export const norm=s=>fold(String(s)).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -70,6 +70,11 @@ const landmarkType=/park|historic|geographic|beach|museum|stadium|zoo|aquarium|c
 // A listing with no street address, named exactly like a well-known landmark that is somewhere else.
 // "Golden Gate Bridge, San Francisco, California" borrows the name the same way.
 const wrongPin=(marked,p)=>{const names=[norm(p.label),norm(p.label.split(',')[0])],same=marked.filter(m=>m.fame>=20&&m.names.some(n=>names.includes(n)));return same.length>0&&same.every(m=>apart(m.xy,p.xy)>2500);};
+// What people in Taipei and Taichung call a hospital or school whose sign says something longer. Every full name is in the landmark list.
+const shortNames={tp:{'台大醫院':'國立臺灣大學醫學院附設醫院','榮總':'臺北榮民總醫院','北榮':'臺北榮民總醫院','台北榮總':'臺北榮民總醫院','三總':'三軍總醫院','北醫':'臺北醫學大學附設醫院','北醫附醫':'臺北醫學大學附設醫院','北醫附設醫院':'臺北醫學大學附設醫院','林口長庚':'林口長庚紀念醫院','林口長庚醫院':'林口長庚紀念醫院','馬偕':'馬偕紀念醫院','國泰醫院':'國泰醫院總院','雙和醫院':'衛生福利部雙和醫院','台北慈濟':'佛教慈濟綜合醫院台北院區','台北慈濟醫院':'佛教慈濟綜合醫院台北院區','和信醫院':'和信治癌中心醫院','淡大':'淡江大學','文大':'中國文化大學'},
+ tc:{'中榮':'臺中榮民總醫院','榮總':'臺中榮民總醫院','中國附醫':'中國醫藥大學附設醫院','中國醫':'中國醫藥大學附設醫院','中山附醫':'中山醫學大學附設醫院(大慶院區)','台中慈濟':'臺中慈濟醫院','中興大學':'國立中興大學','興大':'國立中興大學','科博館':'國立自然科學博物館','歌劇院':'臺中國家歌劇院','勤美':'勤美誠品綠園道'}};
+// Names for a kind of place that aren't its everyday word.
+const kindNames={usps:['Post office'],'us post office':['Post office'],'united states postal service':['Post office'],'us postal service':['Post office']};
 // What people call a place when the maps spell it out.
 const nicknames={'sf state':'san francisco state university','sfsu':'san francisco state university','sf state university':'san francisco state university'};
 export async function findPlaces(city,raw,near,addressSearch){
@@ -83,11 +88,16 @@ export async function findPlaces(city,raw,near,addressSearch){
  // for a word like "coffee" that asks for a kind of place.
  const famous=matchMarks(marked,trad(raw)).filter(m=>!m.score||!words[q]&&(m.fame>=15||apart(m.xy,near)<3000||q.length>=10&&(m.head||m.score>1)));// Typed in Chinese: show the place's Chinese name, so it ranks as the name you typed.
  const hanName=m=>{if(!/\p{Script=Han}/u.test(raw)||/\p{Script=Han}/u.test(m.label))return null;const typed=norm(trad(raw)).replace(/臺/g,'台');return m.names.find(x=>x===typed)||m.names.find(x=>/\p{Script=Han}/u.test(x)&&x.includes(typed))?.replace(/^捷運/,'')||null;};
+ // "Fremont Street" is the Fremont Street Experience, not a casino listing that carries the street's name.
+ if(/ (street|st|avenue|ave|boulevard|blvd|road|rd)$/.test(q))for(const m of famous)if(m.score===1&&/^(Attraction|District|Shopping area|Pedestrian)$/.test(m.type)&&m.names[0].startsWith(q+' '))m.score=0;
+ const full=shortNames[city]?.[q],own1=full&&marked.find(m=>m.names.includes(plain(full)));if(own1){const at=famous.findIndex(m=>m.label===own1.label);if(at>=0)famous.splice(at,1);out.push({label:full,english:own1.label,xy:own1.xy,kind:'pin',type:own1.type,mark:true,address:'',match:0,known:true,weak:false,cost:-1});}
  for(const m of famous)out.push({label:hanName(m)||m.label,english:hanName(m)?m.label:undefined,xy:m.xy,kind:'pin',type:m.type,mark:true,address:'',match:m.score>1?2.5:m.score,known:true,weak:m.score>0&&m.fame<15&&apart(m.xy,near)>=3000,cost:(m.score>1?.6:m.score?.2:-.7)-Math.min(.3,m.fame/400)+Math.min(12,apart(m.xy,near)/1000)*.004});
- out.push(...byAddress(all||[],raw,near));const kinds=words[q]||[];
- const look=(p,q,parts,kinds,loose)=>{for(const x of searchPart(p,q,parts,kinds,near,cost,loose)){if(more.has(p))x.more=true;out.push(x);}};
+ out.push(...byAddress(all||[],raw,near));const kinds=words[q]||kindNames[q]||[];
+ const look=(p,q,parts,kinds,loose)=>{for(const x of searchPart(p,q,parts,kinds,near,cost,loose)){if(kindNames[q]&&/fed ?ex|\bups\b|dhl/i.test(x.label))continue;if(more.has(p))x.more=true;out.push(x);}};
  for(const p of all||[])look(p,q,parts,kinds,false);
  const other=otherSpelling(q);if(other!==q)for(const p of all||[])look(p,other,other.split(' '),[],false);
+ // Signs in Taiwan: 迪化街商圈 is what people mean by 迪化街, and a road's night market goes by its Chinese name.
+ if(city==='tp'||city==='tc'){const sign=onSign(raw);if(sign)for(const p of all||[])look(p,sign,[sign],[],false);for(const p of out)if(norm(p.label)===q+'商圈')Object.assign(p,{match:0,known:true,cost:-.8});}
  // Nothing here has the name: now the wait is worth it.
  if(rest&&!extra.length&&!out.some(p=>p.match<=1.4))for(const p of await add())look(p,q,parts,[],false);
  // "powells books" is Powell's City of Books: no name has it in one piece, so look up its rarest word.

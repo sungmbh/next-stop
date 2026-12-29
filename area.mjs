@@ -1,6 +1,6 @@
 // Named places all over the world, searched on the phone. They come in thousands of small files, one per area,
 // so only the ones around you, or around the city you name, are loaded. What you type stays on the phone.
-import {openPlaces,searchPlaces,apart} from './venues.mjs?v=138';
+import {openPlaces,searchPlaces,apart} from './venues.mjs?v=139';
 import {findCities} from './world.mjs?v=20';
 import {rankWaypoints,nameMatch,key} from './waypoints.mjs?v=135';
 import {findHoods,nextDoor} from './hoods.mjs?v=135';
@@ -44,6 +44,16 @@ export function cityHits(named,spot,text,others=[]){
  const list=[...whole,...part.filter(p=>!whole.some(o=>apart(o.xy,p.xy)<200&&key(o.label)===key(p.label)))].slice(0,7).map(p=>({...p,sub:[p.sub,p.sub?.includes(town.label)?'':town.label].filter(Boolean).join(' · ')}));
  return {list,strong,whole:!!whole.length&&fits(whole[0],text)===0};
 }
+// "Coffee near Union Square", "coffee near me": what to look for, and the place it should be near.
+export function askedNear(text){
+ const t=text.trim(),m=/^(.{2,}?)[\s,]+(?:near(?:by| to)?|close to|next to|across from|opposite|in der nähe von|nahe|neben|gegenüber)\s+(?:the\s+)?(.{2,})$/i.exec(t);if(m)return {rest:m[1],name:m[2]};
+ const zh=/^(.{2,}?)(?:附近|旁邊|旁边|對面|对面)的?\s*(.{1,})$/u.exec(t)||/^(.{2,}?)\s*(?:근처|옆|맞은편)(?:의|에 있는)?\s+(.{1,})$/u.exec(t);return zh?{rest:zh[2],name:zh[1]}:null;
+}
+export const nearMe=text=>text.replace(/[\s,]+(?:near(?:by| me| here)|around (?:me|here)|close (?:by|to me)|in der nähe|in meiner nähe)$/i,'').replace(/^(?:附近|我附近)的?\s*(?=.{2})/u,'').replace(/^(?:내 )?근처\s+(?=.{2})/u,'');
+// What the results of a search are worth when the question was "near this spot": the name first, then how close.
+export const closestTo=(list,xy,most=8000)=>list.filter(p=>p.type!=='address'&&p.type!=='intersection'&&p.match<=1.6).map(p=>({...p,gap:apart(p.xy,xy)})).filter(p=>p.gap<=most).map(p=>({p,at:p.gap+(p.match>.6?1500:0)+(p.loose?700:0)})).sort((a,b)=>a.at-b.at).slice(0,8).map(x=>x.p);
+// Places in Taiwan often have only a Chinese name in the lists. "Tamsui Old Street" is on the sign as 淡水老街.
+const signs={'old street':'老街','night market':'夜市',hospital:'醫院',library:'圖書館','sports center':'運動中心','district office':'區公所','elementary school':'國小','junior high school':'國中','high school':'高中','senior high school':'高中','post office':'郵局',market:'市場',park:'公園','fishing harbor':'漁港',waterfall:'瀑布'};
 // "Ichiran Shibuya": look for Ichiran inside Shibuya. "named" is a city in the same text: "Balthazar Soho New York".
 // "look" searches another list, for the five cities. "far" also tries famous neighborhoods anywhere in the world.
 export async function inHoods(text,at,{far=false,named=null,look=null,allow=()=>true}={}){
@@ -51,15 +61,27 @@ export async function inHoods(text,at,{far=false,named=null,look=null,allow=()=>
  let whole=all.filter(h=>!h.part);const tried=(whole.length?whole:all.slice(0,1)).slice(0,far?2:3);
  const latin=/[A-Za-z]/.test(text),called=h=>latin?h.name.split('|').pop():h.name.split('|')[0],search=look||(async(rest,xy)=>{const s=around(xy,700);await s.all.catch(()=>{});return searchPlaces(s.list.map(f=>f.places).filter(Boolean),rest,xy);});
  const got=await Promise.all(tried.map(async h=>{
-  const reach=Math.max(h.hood.km*1000,400)+300,all=(await search(h.rest,h.hood.xy).catch(()=>null)||[]).filter(p=>p.match<=1.6&&p.type!=='address'),within=m=>all.filter(p=>apart(p.xy,h.hood.xy)<=m);
+  const reach=Math.max(h.hood.km*1000,400)+300,word=look&&latin&&/^\p{Script=Han}{2,}/u.test(h.hood.name)?signs[key(h.rest)]:null,far6=p=>apart(p.xy,h.hood.xy)<=6000,
+   [plainOnes,signed]=await Promise.all([search(h.rest,h.hood.xy).catch(()=>null),word?search(h.hood.name.split('|')[0].replace(/[區鄉鎮市]$/u,'')+word,h.hood.xy).catch(()=>null):null]);
+  let all=[...(signed||[]).map(p=>({...p,signed:true,cost:p.cost-4})),...(plainOnes||[])].filter(p=>p.match<=1.6&&p.type!=='address');
+  // "Target Mission" is the store, not "Targetright Marketing" in the Mission.
+  if(all.some(p=>p.match<=.6&&!p.loose&&far6(p)))all=all.filter(p=>p.match<=.6||p.known);const within=m=>all.filter(p=>apart(p.xy,h.hood.xy)<=m);
   // Sizes aren't exact, so just outside is fine when there's none inside.
-  let list=within(reach),out=0;if(!list.length){list=within(reach*1.6);out=3;}if(!list.length)return null;
+  let list=within(reach),out=0;if(!list.length){
+   // None there at all: the closest ones, with how far from there they are. "Trader Joe's Castro" has one a mile off.
+   const next=look&&h.last&&!h.part&&!h.far?closestTo(all.filter(p=>p.match<=.4&&!p.loose),h.hood.xy,6000).slice(0,4):[];
+   if(next.length)return {score:h.score-(next[0].gap<reach*1.6?3:12),rest:h.rest,last:true,near:!h.town,closest:true,list:next.map(p=>({...p,from:called(h.hood)}))};
+   list=within(reach*1.6);out=3;}
+  if(!list.length)return null;
+  // "Whole Foods Market" is the chain, "Whole Foods MRT Distribution Center" isn't a store you'd ask for.
+  const often=new Map();for(const p of all)often.set(key(p.label),(often.get(key(p.label))||0)+1);const chain=[...often].sort((a,b)=>b[1]-a[1])[0];if(chain?.[1]>2&&chain[0].startsWith(key(h.rest)))list=list.map(p=>key(p.label)===chain[0]?p:{...p,cost:p.cost+1.5});
   // One branch may be on file as "Pret", the rest as "Pret A Manger". They're the same chain, so only the spot counts.
   const exact=new Set(list.filter(p=>p.match===0).map(p=>key(p.label))),door=await nextDoor(h.hood),best=Math.min(...list.map(p=>p.match+(p.loose?.8:0)));
   list=list.map(p=>{const other=door(p.xy);return {p,other,cost:p.cost-(exact.has(key(p.label))?p.match*2.2:0)+(other?.7+reach*.00035:0)};}).sort((a,b)=>a.cost-b.cost);
+  if(list.some(x=>!x.other)||word)list=list.filter(x=>!x.other||x.p.match<=.9||x.p.signed);if(!list.length)return null;
   return {score:h.score-best*3-out,rest:h.rest,last:h.last,near:!h.far&&!h.town,list:list.slice(0,6).map(({p,other})=>{const name=called(other||h.hood);return {...p,sub:[p.sub,p.sub?.includes(name)?'':name].filter(Boolean).join(' · ')};})};
  }));
- const good=got.filter(Boolean).sort((a,b)=>b.score-a.score);if(!good.length)return null;const list=[];
+ let good=got.filter(Boolean).sort((a,b)=>b.score-a.score);if(!good.length)return null;if(good.some(g=>!g.closest))good=good.filter(g=>!g.closest);const list=[];
  good.forEach((g,i)=>{for(const p of g.list.slice(0,i?2:6))if(!list.some(o=>apart(o.xy,p.xy)<200&&key(o.label)===key(p.label)))list.push(p);});
- return {list:list.slice(0,8),near:good[0].near,rest:good[0].rest,last:good[0].last};
+ return {list:list.slice(0,8),near:good[0].near,rest:good[0].rest,last:good[0].last,closest:!!good[0].closest};
 }

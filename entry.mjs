@@ -15,10 +15,16 @@ function hanCorner(raw){
  for(let m;(m=rest.match(road));rest=rest.slice(m[0].length))out.push(ROADS[m[1]]+(HEADING[m[2]]||'')+(m[3]&&m[2]?' road':''));
  return out.length===2&&!rest.trim()&&/[路口和與跟及、&/]/.test(raw)?out:null;
 }
+// "Zhonghua Road Night Market" is 中華路夜市 on the sign.
+const SIGNS={'night market':'夜市','old street':'老街',market:'市場',library:'圖書館','post office':'郵局',park:'公園'};
+export function hanName(raw){
+ const m=/^(.+?) (?:road|rd|street|st) (.+)$/i.exec(raw.trim()),sign=m&&SIGNS[m[2].toLowerCase()];if(!sign)return '';
+ const road=Object.entries(ROADS).find(([,en])=>norm(en)===norm(m[1]));return road?road[0]+(/ (?:street|st) /i.test(raw)?'街':'路')+sign:'';
+}
 export async function places(city,raw,addressSearch){
  const key=norm(raw);if(key.length<2)return [];
  const [data,addr]=await Promise.all([get(city),addressSearch?addressSearch(city,raw).catch(()=>[]):[]]);
- const found=data.places.flatMap(({row,keys})=>{const [label,address,lat,lon,kind,,ref]=row,score=Math.min(...keys.map(v=>match(v,key)));return score<Infinity?[{label,address,lat,lon,kind,ref,score}]:[]});
+ const found=data.places.flatMap(({row,keys})=>{const [label,address,lat,lon,kind,names,ref]=row,score=Math.min(...keys.map(v=>match(v,key)));return score<Infinity?[{label,address,lat,lon,kind,ref,score,names:typeof names==='string'?names:''}]:[]});
  // "Geary x Divisadero", "corner of Fillmore and Union": both are one street corner.
  const han=city==='tp'?hanCorner(raw):null,q=han||raw.toLowerCase().replace(/\bintersection( of)?\b|\bcross streets?\b|^\s*(the )?corner of\b/g,'').split(/\s+and\s+|\s*&\s*|\s*\/\s*|\s+at\s+|\s+x\s+|\s*@\s*/).map(norm).filter(Boolean);
  // Both streets named in full, with or without "St" or "Ave": that corner is the answer.
@@ -27,6 +33,9 @@ export async function places(city,raw,addressSearch){
  if(q.length===2&&q.every(v=>v.length>=2)){const before=found.length;corners(q);
   // "4th and King Caltrain": the stop's name after the corner shouldn't hide the corner.
   const tail=/ (caltrain|bart|muni|mrt|station|bus stop)$/;if(found.length===before&&tail.test(q[1]))corners([q[0],q[1].replace(tail,'')]);}
+ // Tamsui Old Street is three stretches of Zhongzheng Road on the map: one place, under the name you typed.
+ for(let i=0;i<found.length;i++){const a=found[i],also=a.score===0&&norm(a.label)!==key&&a.names?.split('|').map(s=>s.trim()).find(s=>norm(s)===key);if(!also)continue;const same=found.filter(b=>b.label===a.label&&b.score===0&&meters(a.lat,a.lon,b.lat,b.lon)<1200);if(same.length<2)continue;
+  const mid=[0,1].map(k=>same.reduce((t,b)=>t+(k?b.lon:b.lat),0)/same.length),best=same.sort((x,y)=>meters(x.lat,x.lon,...mid)-meters(y.lat,y.lon,...mid))[0];for(const b of same)if(b!==best)found.splice(found.indexOf(b),1);best.address=best.label;best.label=also;}
  for(const x of addr)found.push({...x,address:x.label,score:x.score-.15,kind:'address'});
  found.sort((a,b)=>a.score-b.score||Number(!b.address)-Number(!a.address)||a.label.length-b.label.length||a.label.localeCompare(b.label));
  const seen=[];for(const x of found){if(seen.some(y=>norm(y.label)===norm(x.label)&&meters(y.lat,y.lon,x.lat,x.lon)<110))continue;x.cross=x.kind==='intersection'?null:junctionAt(data.junctions,x.lat,x.lon);seen.push(x);if(seen.length>=6)break;}return seen;
