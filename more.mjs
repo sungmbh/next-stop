@@ -1,7 +1,7 @@
 // The rest of a region's places: all of Taiwan, the whole Bay Area, greater Los Angeles and Las Vegas. The city lists are
 // loaded in full and hold the best-known places. These come in small files sorted by every word a name can be searched
 // from, so a search only downloads the one or two that can hold it. Built by tools/places/12 and 13.
-import {openPlaces,norm} from './venues.mjs?v=136';
+import {openPlaces,norm} from './venues.mjs?v=138';
 const region={tp:'tw',tc:'tw',sf:'sf',la:'la',lv:'lv'};
 const han=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 // Every spot in a name where a search can start, written without spaces. The build uses this too.
@@ -15,7 +15,7 @@ export function starts(name){
 }
 const unzip=async u=>{const r=await fetch(u);if(!r.ok||!r.body)throw Error('Places '+r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();};
 const index=new Map(),files=new Map(),KEEP=40;
-const load=r=>{if(!index.has(r))index.set(r,unzip(`/poi-m-${r}.bin?v=136`).catch(e=>{index.delete(r);throw e;}));return index.get(r);};
+const load=r=>{if(!index.has(r))index.set(r,unzip(`/poi-m-${r}.bin?v=138`).catch(e=>{index.delete(r);throw e;}));return index.get(r);};
 function file(r,n,v){
  const id=r+'-'+n;let f=files.get(id);if(f)files.delete(id);else f=unzip(`/poi-w-m-${id}.bin?v=${v}`).then(openPlaces).catch(e=>{files.delete(id);throw e;});
  files.set(id,f);while(files.size>KEEP)files.delete(files.keys().next().value);return f;

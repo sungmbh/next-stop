@@ -37,6 +37,8 @@ give a change request to either one. These rules apply equally to both.
 - Never add fixed personal coordinates, including in tests, comments, commit
   messages or pull requests. Home and Office presets stay on-device only.
 - Leave the `.bin` data files alone unless the request is about them.
+- After any build of place data, run `python3 tools/clean-places.py` on the city lists and
+  `tools/places/15-clean.py` on the worldwide files, so broken text and closed places don't come back.
 - CES 2027 facts live in `ces.mjs` and hide themselves after January 9, 2027. Change
   them only from the official pages on ces.tech.
 - Companies and events for CES are in `cesdata.mjs`. Add a booth only from the company's
@@ -119,7 +121,7 @@ has the first key of each file, and `v` names the build: replace an index and it
 key is the first 32 hex characters of `sha256("/" + file name + "|" + build)`. `stations.mjs` uses `st`
 only when the text has a word like "station", "ferry" or 車站 in it, and splits off a city typed after the name. `corners.mjs` reads `/poi-w-c-<number>.bin`, the
 street corners of the US and Canada by area. If one of these files can't load, search goes on without it.
-The scripts are `tools/places/12` to `14` and `tools/build-corners.py`. `starts()` in `more.mjs` is used by the build too,
+The scripts are `tools/places/12` to `14`, `tools/places/15-clean.py` for cleaning, and `tools/build-corners.py`. `starts()` in `more.mjs` is used by the build too,
 so rebuild the files if you change it.
 
 ## Open source and worldwide trips
@@ -173,6 +175,14 @@ week. Put newly downloaded dates in `exact`, at most seven days, and replace
 `poi-paths-tp.bin` holds the road or track between each pair of stops. It is
 lined up with the order of the lists in `taipei.bin`, so if the paths or stops in
 `taipei.bin` change, rebuild it or routes will be drawn wrongly.
+
+## Favorites
+
+A saved line is found again by its line, direction and stop. Only Muni, BART and Caltrain get the two-way card from the
+built-in timetable (`paired()` in `app.js`), and only at stops they really serve: AC Transit has a 22 too.
+Every other line in the Bay Area, and everything in Worldwide, is asked about once per stop (`askStop`), shared by all
+favorites there and kept for 90 seconds. Don't add more questions than that. If the service lists a run at the next stop
+only, that stop stands in under its own name. `plainWays()` in `globe.mjs` drops a direction mark that means nothing.
 
 ## Which trips are listed
 

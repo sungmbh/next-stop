@@ -9,7 +9,7 @@ let indexesJob,worker,serial=0;
 const pending=new Map();
 function planSF(indexes,when,origin,destination,modes,rt){
  if(!globalThis.Worker)return Promise.resolve(optionsForSF(indexes.map(x=>({...x,feed:timetableFeed(x.index,when,rt?.trips[x.provider])})),origin,destination,when,x=>modes.includes(sfRouteMode(x))));
- if(!worker){worker=new Worker(new URL('./sf-router-worker.mjs?v=127',import.meta.url),{type:'module'});worker.onmessage=e=>{const mark=pending.get(e.data.id);if(mark){pending.delete(e.data.id);clearTimeout(mark.timer);if(e.data.error)mark.error(Error('Route calculation failed'));else mark.done(e.data.trips);}};worker.onerror=()=>{for(const x of pending.values()){clearTimeout(x.timer);x.error(Error('Route calculation failed'));}pending.clear();worker.terminate();worker=null;};worker.postMessage({type:'init',indexes});}
+ if(!worker){worker=new Worker(new URL('./sf-router-worker.mjs?v=138',import.meta.url),{type:'module'});worker.onmessage=e=>{const mark=pending.get(e.data.id);if(mark){pending.delete(e.data.id);clearTimeout(mark.timer);if(e.data.error)mark.error(Error('Route calculation failed'));else mark.done(e.data.trips);}};worker.onerror=()=>{for(const x of pending.values()){clearTimeout(x.timer);x.error(Error('Route calculation failed'));}pending.clear();worker.terminate();worker=null;};worker.postMessage({type:'init',indexes});}
  return new Promise((done,error)=>{const id=++serial,timer=setTimeout(()=>{pending.delete(id);error(Error('Routing timed out'));},18000);pending.set(id,{done,error,timer});worker.postMessage({type:'plan',id,when,origin,destination,modes,rt});});
 }
 async function indexes(){if(indexesJob)return indexesJob; indexesJob=Promise.all([['SF','sf-muni.bin'],['BA','sf-ba.bin'],['CT','sf-ct.bin?v=1']].map(async ([provider,url])=>{const r=await fetch('/'+url);if(!r.ok||!r.body)throw Error('Schedule unavailable');const i=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();return {provider,index:i};})).catch(e=>{indexesJob=null;throw e;});return indexesJob;}
@@ -137,14 +137,16 @@ export async function allStops(ref){
  return {stops,line:await traced({way:{route,ids},stops}).catch(()=>null)};
 }
 // A line's two directions near one spot. The two sides usually board at different stops, so each gets its own.
-export async function directions(name,xy){
+// Nothing when the line doesn't stop near here: AC Transit's 22 in Hayward is not Muni's 22.
+export async function directions(name,xy,kind=null){
  const out=new Map();
  for(const {provider,index} of await indexes()){const trips=new Map();for(const [pi] of Object.values(index.tripIndex))trips.set(pi,(trips.get(pi)||0)+1);
-  index.patterns.forEach(([route,dir,,stops],pi)=>{const [label,mode]=index.routes[route]||[route,3],v=look(provider,label,mode);if(v.name!==name)return;
+  index.patterns.forEach(([route,dir,,stops],pi)=>{const [label,mode]=index.routes[route]||[route,3],v=look(provider,label,mode);if(v.name!==name||kind&&v.kind&&v.kind!==kind)return;
    let best=null;for(let i=0;i<stops.length-1;i++){if(!stops[i][1])continue;const s=index.stops[stops[i][0]];if(!s)continue;const d=meters(xy,s.slice(1,3));if(!best||d<best.d)best={d,i,s,id:stops[i][0]};}
    // The usual run of that direction, unless only a variant comes by here.
    if(!best)return;const rank=best.d<40?2:best.d<=400?1:0,n=trips.get(pi)||0,old=out.get(dir);if(old&&(old.rank>rank||old.rank===rank&&old.n>=n))return;
    out.set(dir,{rank,n,row:{...v,dir:Number(dir),...(provider==='SF'?{muni:true}:{}),toward:sign(index,provider,pi),stop:best.s[0],xy:best.s.slice(1,3),stopId:best.id,distance:Math.round(best.d),ref:{provider,pattern:pi,from:best.i}}});});}
+ if(![...out.values()].some(x=>x.rank))return [];
  return [...out.values()].map(x=>x.row).sort((a,b)=>b.dir-a.dir);
 }
 // The next departures of one line, one way, at one stop on it (short turns included). Live where the feed has them.
