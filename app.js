@@ -8,12 +8,12 @@ import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
 import {languages,lang,setLanguage,tr} from './i18n.mjs?v=140';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=110';
 import * as gcal from './calendar.mjs?v=128';
-import {findPlaces,readLocation,loadVenues,sameAddress,onLate} from './venues.mjs?v=139';
+import {findPlaces,readLocation,loadVenues,sameAddress,onLate} from './venues.mjs?v=142';
 import {findNames,townAt,baseName} from './names.mjs?v=139';
 import {corners,trails,cornersNear,cornerParts} from './corners.mjs?v=139';
-import {findStations,poses} from './stations.mjs?v=139';
+import {findStations,poses} from './stations.mjs?v=142';
 import {far,setWhere} from './units.mjs?v=140';
-import * as area from './area.mjs?v=139';
+import * as area from './area.mjs?v=142';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=140';
 import {bindMic,stopDictation} from './entry.mjs?v=139';
@@ -31,8 +31,8 @@ import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible,catchable,withDirect} from './trips.mjs?v=137';
 import {canSpeak,say,hush,cue} from './voice.mjs?v=140';
-import * as sf from './sf.mjs?v=140';
-import * as bay from './bay.mjs?v=141';
+import * as sf from './sf.mjs?v=142';
+import * as bay from './bay.mjs?v=142';
 import {feedAt,feedStop} from './live.mjs?v=4';
 import * as la from './la.mjs?v=141';
 import * as vegas from './vegas.mjs?v=141';
@@ -969,8 +969,16 @@ async function nearWorld(ask,mid){
  const s=air.find(p=>p.asked&&p.match<=1.3)||cross[0]||own&&area.searchAround(own,ask.name).find(p=>p.match<=.4&&!p.loose&&meters(p.xy,mid)<60000)||called(marks,ask.name).find(m=>m.fame>=25)||(await globe.lookup(ask.name,mid).catch(()=>[]))[0];if(!s)return null;
  const there=area.around(s.xy);await there.all.catch(()=>{});const l=area.closestTo(area.searchAround({list:there.list,at:s.xy},ask.rest),s.xy).map(p=>gapTo(p,ask.name));return l.length?l:null;
 }
+// A listing that calls itself a BART or Caltrain station but sits where there's none is a wrong pin.
+async function realStations(list){
+ const claim=p=>p.kind==="venue"&&/(?:\b(bart|caltrain)(?:\s+(?:train\s+)?station)?$|^(bart|caltrain) station\b)/i.exec(p.label)?.slice(1).find(Boolean).toLowerCase();if(!list?.some?.(claim))return list;
+ const at=await sf.railStations().catch(()=>[]);if(!at.length)return list;
+ // "Embarcadero BART Station" on top of West Oakland is wrong too: the name belongs to another station.
+ const words=t=>t.toLowerCase().split(/[^a-z0-9]+/).filter(w=>w&&!/^(bart|caltrain|station|train|the|and|st|street|av|ave)$/.test(w));
+ return list.filter(p=>{const line=claim(p);if(!line)return true;const mine=words(p.label),all=at.filter(s=>s.provider===(line==='bart'?'BA':'CT')),close=all.filter(s=>meters(s.xy,p.xy)<600),named=s=>words(s.name).some(w=>mine.includes(w));return close.length>0&&(close.some(named)||!all.some(named));});
+}
 async function lookIn(c,q,mid){
- const [list,bay]=await Promise.all([lookHere(c,q,mid).catch(e=>e),(c==='sf'?Promise.all([corners(q,mid),trails(q,mid)]).then(x=>x.flat()).catch(()=>[]):Promise.resolve([])).then(l=>l.length?l:crossing(c,q,mid))]);
+ const [list,bay]=await Promise.all([lookHere(c,q,mid).then(l=>c==='sf'?realStations(l):l).catch(e=>e),(c==='sf'?Promise.all([corners(q,mid),trails(q,mid)]).then(x=>x.flat()).catch(()=>[]):Promise.resolve([])).then(l=>l.length?l:crossing(c,q,mid))]);
  if(list instanceof Error){if(bay.length)return bay;throw list;}
  // The city's own list has this corner under a longer name ("South Fairfax Ave"): it's the same one, so it leads.
  const ownCorner=bay[0]?.type==='intersection'&&!bay[0].match&&(list||[]).find(p=>p.type==='intersection'&&meters(p.xy,bay[0].xy)<60);if(ownCorner&&ownCorner.match)return [{...ownCorner,match:0,lead:true},...list.filter(p=>p!==ownCorner)];
@@ -1034,6 +1042,8 @@ function everywhere(q,mid,list,pick,away,live){
   const atEnd=!!named&&nameKey(q).startsWith(nameKey(named.rest)),inTown=!!there?.list.length&&(!all.list.length||atEnd&&all.main<5&&there.main>all.main);let r=inTown?there:all,where=inTown?'in and around '+named.town.label:'in the US',note0='';
   if(!inTown&&!all.list.length&&named&&atEnd){r=await findNames(named.rest,{at:mid,done:true});if(r.list.length)note0='None listed near '+named.town.label+'. ';}
   if(!r.list.length||!box.isConnected&&!list.isConnected)return;
+  const landmark=key.includes(' ')?(await Promise.all(['sf','la','lv'].map(loadMarks))).flat().filter(m=>m.fame>=10&&is(m)):[];
+  if(landmark.length){const there=r.list.slice(0,r.main).filter(p=>landmark.some(m=>meters(m.xy,p.xy)<=2500));r={...r,list:there,main:there.length,more:false};if(!there.length)return;}
   // A famous place already shown on its own row is not listed a second time.
   const famous=[...list.querySelectorAll('.row')].map(x=>x.place).filter(p=>p?.world),mine=r.list.slice(0,r.main).filter(p=>!famous.some(w=>meters(w.xy,p.xy)<700));if(!mine.length)return;
   const n=mine.length,all_=mine,seen=new Map();for(const p of mine){const k=p.label.toLowerCase(),o=seen.get(k)||{label:p.label,n:0};o.n++;seen.set(k,o);}
