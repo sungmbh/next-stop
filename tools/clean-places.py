@@ -74,4 +74,4 @@ def main():
     print(rows, 'places checked;', dict(total) or 'all clean')
     if check and dirty: print('NEEDS CLEANING', ' '.join(dirty)); sys.exit(1)
 
-main()
+if __name__ == '__main__': main()

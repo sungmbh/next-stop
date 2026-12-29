@@ -28,3 +28,16 @@ In each file, `weak` is 0 for a confirmed place, 2 for one with a single source 
 10. `node 10-neighborhood-files.mjs`: merges doubles and writes `w/hoods/<number>.bin`, plus `poi-h.bin` (where each
     file is) and `poi-h-top.bin` (well-known ones anywhere) in the root of this repo. Areas the release lacks are at
     the top of the script. Raise both numbers after `?v=` in `hoods.mjs`.
+
+# Files by any word in a name
+
+`more.mjs` and `stations.mjs` read these. After steps 1 to 7:
+
+12. `12-region-rows.py <tw|sf|la|lv> <repo> <region>.jsonl`: the places of a region. The US ones skip what the city's own list has.
+13. `node 13-region-files.mjs <region> <region>.jsonl <repo> <folder>`: cuts them into files for the live site and
+    writes the index `poi-m-<region>.bin` into the repo. US places can also be found by their street address.
+14. `14-stations.py <folder> stations.jsonl <repo>`, then step 13 with `st`: stations and ferry terminals, from the
+    named rows of `theme=base/type=infrastructure`.
+
+`tools/build-corners.py` makes the street corners of the US and Canada from the named rows of `theme=transportation/type=segment`.
+After a rebuild, raise the number after `?v=` where the index is loaded, and publish the index and its files together.

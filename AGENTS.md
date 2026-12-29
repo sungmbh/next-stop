@@ -67,12 +67,14 @@ publishing. That way it never drops the other assistant's latest work.
 
 **Keep the worldwide place files.** The live site also has thousands of files named
 `/poi-w-<number>.bin` (places, about 1.1 GB) and `/poi-h-<number>.bin` (neighborhoods,
-about 27 MB). They're too big for this repo, so `main` only has their indexes, `poi-w.bin`
-and `poi-h.bin`. A publish that leaves them out breaks place search around the
+about 27 MB). The nationwide US names are in `/poi-n-<number>.bin`, and the files `/poi-w-m-<region>-<number>.bin`
+and `/poi-w-c-<number>.bin` hold more places by any word in their name, stations and street corners (about 200 MB).
+They're too big for this repo, so `main` only has their indexes: `poi-w.bin`, `poi-h.bin`, `poi-n.bin`,
+`poi-m-<region>.bin` and `poi-c.bin`. A publish that leaves them out breaks place search around the
 world. Start every publish from the live deployment's `files` map, keep every
-`/poi-w-*.bin` and `/poi-h-*.bin` entry exactly as it is, and only replace what comes from `main`. If your
+`/poi-w-*.bin`, `/poi-h-*.bin` and `/poi-n-*.bin` entry exactly as it is, and only replace what comes from `main`. If your
 publishing tool can't do that, stop and tell the owner. After publishing, check that
-`/poi-w-0.bin` and `/poi-h-0.bin` still load. If those files are gone, roll back.
+`/poi-w-0.bin`, `/poi-h-0.bin`, `/poi-n-0.bin`, `/poi-w-m-tw-0.bin` and `/poi-w-c-0.bin` still load. If those files are gone, roll back.
 
 Publish only to that project. Do not change its settings or touch any other
 project in the account. Every published change must be in `main` first, or the
@@ -107,6 +109,17 @@ characters of `sha256("poi-w|" + build + "|" + number)`, where `build` is `v` in
 so a new build never mixes with an old one. Replace all files and the index together.
 The neighborhood files work the same way: `hoods.mjs` reads them, `poi-h.bin` is their index,
 and the key is made from `"poi-h|" + build + "|" + number`. `poi-h-top.bin` is a normal file.
+
+### Finding a place by any word in its name
+
+`more.mjs` reads `/poi-w-m-<region>-<number>.bin`: `tw` is all of Taiwan, `sf`, `la` and `lv` hold what the city's own
+list leaves out, and `st` is every train station, metro station and ferry terminal in the world. Each file is a slice of
+the names sorted by every word they can be searched from, so a search opens one or two files. The index `poi-m-<region>.bin`
+has the first key of each file, and `v` names the build: replace an index and its files together. `stations.mjs` uses `st`
+only when the text has a word like "station", "ferry" or 車站 in it. `corners.mjs` reads `/poi-w-c-<number>.bin`, the
+street corners of the US and Canada by area. If one of these files can't load, search goes on without it.
+The scripts are `tools/places/12` to `14` and `tools/build-corners.py`. `starts()` in `more.mjs` is used by the build too,
+so rebuild the files if you change it.
 
 ## Open source and worldwide trips
 

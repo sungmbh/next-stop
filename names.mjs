@@ -27,7 +27,7 @@ export async function townAt(xy){
  if(best<0)return '';const area=d.regions[d.r[best]].area;return [d.n[best],area!==d.n[best]&&!/D\.?C\.?$/.test(d.n[best])&&area!=='District of Columbia'?area:''].filter(Boolean).join(', ');
 }
 // All places whose name starts with what was typed. "town" keeps the ones in and around it; "at" puts the closest first.
-export async function findNames(text,{town=null,at=null,reach=40000}={}){
+export async function findNames(text,{town=null,at=null,reach=40000,done=false}={}){
  const q=nameKey(text),none={list:[],main:0,more:false};if(q.length<3||generic.has(q)||/^\d+[a-z]? .*\b(st|street|ave|avenue|blvd|boulevard|rd|road|dr|drive|way|ln|lane|ct|court|pl|place|pkwy|hwy)\b/.test(q))return none;
  const d=await index(),first=d.first;let lo=0,b=first.length;while(lo<b){const m=(lo+b)>>1;first[m]<q?lo=m+1:b=m;}lo=Math.max(0,lo-1);
  let hi=lo;while(hi+1<first.length&&first[hi+1]<=q+'\uffff')hi++;
@@ -39,7 +39,7 @@ export async function findNames(text,{town=null,at=null,reach=40000}={}){
   if(!word&&q.length<5)continue;if(town&&apart(p.xy,town)>reach)continue;
   (word?whole:start).push(p);
  }
- const list=whole.length?whole:start,from=town||at,base=baseName(q);
+ const list=whole.length||done?whole:start,from=town||at,base=baseName(q);
  if(from)list.sort((x,y)=>apart(x.xy,from)-apart(y.xy,from));
  // One office is often on file twice, a few doors apart. Keep the entry that has a street.
  const kept=[];
