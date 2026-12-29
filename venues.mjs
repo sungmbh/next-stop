@@ -3,7 +3,7 @@ import {places,crossStreet,hanName as onSign} from './entry.mjs?v=139';
 import {trad,otherSpelling} from './waypoints.mjs?v=135';
 import {loadMarks,loadFar,matchMarks,judge,fold as plain} from './marks.mjs?v=139';
 import {townAt} from './names.mjs?v=139';
-import {moreFiles} from './more.mjs?v=139';
+import {moreFiles} from './more.mjs?v=142';
 const cache=new Map();
 const fold=s=>trad(s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/臺/g,'台')).replace(/['’.]/g,'');
 export const norm=s=>fold(String(s)).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -67,9 +67,17 @@ function onItsWay(job,fits){
 const checked=p=>p.kind==='landmark'||p.kind==='airport',sure=p=>checked(p)&&p.score===0;
 // One of a kind: the exact name counts more than how far away it is.
 const landmarkType=/park|historic|geographic|beach|museum|stadium|zoo|aquarium|college|university|education|hospital|hotel|resort|casino|shopping mall|^arts|theat|music venue|library|monument|pier|travel|transport|station|terminal|attraction|viewpoint|marina|campus|event|garden|sports and recreation|government|civic|community|airport|^place$|landmark|plaza|bridge/i,single=new Set(['attraction','museum','university','college','stadium','station','zoo','theme_park','hospital','theatre','townhall','arts_centre','aquarium','ferry_terminal','monument','mall','hotel']);
-// A listing with no street address, named exactly like a well-known landmark that is somewhere else.
-// "Golden Gate Bridge, San Francisco, California" borrows the name the same way.
-const wrongPin=(marked,p)=>{const names=[norm(p.label),norm(p.label.split(',')[0])],same=marked.filter(m=>m.fame>=20&&m.names.some(n=>names.includes(n)));return same.length>0&&same.every(m=>apart(m.xy,p.xy)>2500);};
+// A listing with no street address, named like a well-known landmark that is somewhere else.
+// "Golden Gate Bridge, San Francisco, California" and "Santa Monica Pier Los Angeles" borrow the name the same way,
+// and so does a "pier" or "attraction" far from the pier whose name it starts with.
+const regionEnd=/ (?:ca|calif|california|usa|united states|los angeles|san francisco|las vegas)$/,sightType=/pier|beach|attraction|landmark|amusement park|historic|monument|viewpoint/i;
+const famousEnough=(m,n)=>m.fame>=20||m.fame>=10&&n.includes(' ');
+export const wrongPin=(marked,p)=>{
+ const full=norm(p.label);let bare=full;while(regionEnd.test(bare))bare=bare.replace(regionEnd,'');
+ const names=[full,norm(p.label.split(',')[0]),bare],same=marked.filter(m=>m.names.some(n=>names.includes(n)&&famousEnough(m,n)));
+ if(same.length)return same.every(m=>apart(m.xy,p.xy)>2500);
+ return sightType.test(p.type||'')&&marked.some(m=>m.names.some(n=>n.includes(' ')&&famousEnough(m,n)&&full.startsWith(n+' '))&&apart(m.xy,p.xy)>5000);
+};
 // What people in Taipei and Taichung call a hospital or school whose sign says something longer. Every full name is in the landmark list.
 const shortNames={tp:{'台大醫院':'國立臺灣大學醫學院附設醫院','榮總':'臺北榮民總醫院','北榮':'臺北榮民總醫院','台北榮總':'臺北榮民總醫院','三總':'三軍總醫院','北醫':'臺北醫學大學附設醫院','北醫附醫':'臺北醫學大學附設醫院','北醫附設醫院':'臺北醫學大學附設醫院','林口長庚':'林口長庚紀念醫院','林口長庚醫院':'林口長庚紀念醫院','馬偕':'馬偕紀念醫院','國泰醫院':'國泰醫院總院','雙和醫院':'衛生福利部雙和醫院','台北慈濟':'佛教慈濟綜合醫院台北院區','台北慈濟醫院':'佛教慈濟綜合醫院台北院區','和信醫院':'和信治癌中心醫院','淡大':'淡江大學','文大':'中國文化大學'},
  tc:{'中榮':'臺中榮民總醫院','榮總':'臺中榮民總醫院','中國附醫':'中國醫藥大學附設醫院','中國醫':'中國醫藥大學附設醫院','中山附醫':'中山醫學大學附設醫院(大慶院區)','台中慈濟':'臺中慈濟醫院','中興大學':'國立中興大學','興大':'國立中興大學','科博館':'國立自然科學博物館','歌劇院':'臺中國家歌劇院','勤美':'勤美誠品綠園道'}};

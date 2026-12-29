@@ -43,6 +43,8 @@ export async function plan(from,to,modes,when=null){
   return {legs,walkIn:x.walkIn/60,walkOut:x.walkOut/60,transferWalk:x.transferWalk/60,walk:x.walk/60,stops:legs.reduce((a,l)=>a+l.count,0),changes:x.changes,arrive:(x.legs.at(-1).end+x.walkOut)*1000,leaveBy:(first.start-x.walkIn-30)*1000,tooSoon:false,live:legs[0].live};});
  return {now:now*1000,trips,untimed:[],note:'',realtime:!!rt};
 }
+// Where the BART and Caltrain stations really are.
+export async function railStations(){return (await indexes()).flatMap(({provider,index})=>provider==='BA'||provider==='CT'?Object.values(index.stops).map(s=>({provider,name:s[0],xy:s.slice(1,3)})):[]);}
 export async function findStops(raw){
  // Station names have slashes and plus signs in them that nobody types.
  const plain=x=>x.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(),q=plain(raw);if(q.length<2)return [];const all=await indexes(),seen=new Set(),rows=[];

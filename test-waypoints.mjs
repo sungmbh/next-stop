@@ -77,3 +77,8 @@ cut('Ichiran Shibuya','shibuya','Ichiran');cut('coffee in Kreuzberg','kreuzberg'
 assert.equal(bare('Gangnam-gu'),'gangnam');assert.equal(bare('The Mission District'),'mission');assert.equal(bare("Da'an District"),'daan');
 for(const t of ['Xinyi Road','Shibuya Station','Starbucks','123 Main Street'])assert.equal(cuts(t).length,0,t);
 console.log('Waypoint and Airport MRT regression checks passed.');
+// A pin that borrows a landmark's name from somewhere else is dropped, and the real one and its neighbors stay.
+{const {wrongPin}=await import('./venues.mjs?v=142'),mark={names:['santa monica pier'],xy:[34.00892,-118.49789],fame:16},at=(label,xy,type='Place')=>wrongPin([mark],{label,xy,type});
+ assert(at('Santa Monica Pier, CA',[33.9461,-118.3816],'Beach'));assert(at('Santa Monica Pier Los Angeles',[33.9802,-118.4587],'Amusement park'));assert(at('Santa Monica Pier and 3rd St Promenade',[34.1737,-118.5355],'Pier'));
+ assert(!at('Santa Monica Pier',[34.0089,-118.4979]));assert(!at('Santa Monica Pier Surf Shop',[34.0153,-118.4942],'Beach'));assert(!at('Santa Monica Pier Dental',[34.1,-118.3],'Dentist'));}
+console.log('Wrong-pin checks passed.');
