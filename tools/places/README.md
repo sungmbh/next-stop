@@ -39,5 +39,9 @@ In each file, `weak` is 0 for a confirmed place, 2 for one with a single source 
 14. `14-stations.py <folder> stations.jsonl <repo>`, then step 13 with `st`: stations and ferry terminals, from the
     named rows of `theme=base/type=infrastructure`.
 
+15. `15-clean.py`: repairs broken text ("CafÃ©", "S &amp K") and takes out closed and nameless places, with the rules of
+    `tools/clean-places.py`. Run `rows` on each `<region>.jsonl` before step 13, `world` after step 8 and `names` on the
+    `poi-n` files. It rewrites only the files that need it and updates the index in the repo. How to call it is at the top.
+
 `tools/build-corners.py` makes the street corners of the US and Canada from the named rows of `theme=transportation/type=segment`.
 After a rebuild, raise the number after `?v=` where the index is loaded, and publish the index and its files together.

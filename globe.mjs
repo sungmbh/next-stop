@@ -186,10 +186,22 @@ function heading(s){
 // Each direction is shown at its closest stop, with that stop's times. Its other stops close by are
 // kept too, because the closest in a straight line is not always the quickest to walk to.
 const byNearest=stops=>{const [first,...rest]=[...stops].sort((a,b)=>a.distance-b.distance);return {...first,alts:rest.filter(a=>a.distance<first.distance*1.7+450).slice(0,5).map(a=>({xy:a.xy,stop:a.stop,at:a.at,distance:a.distance,times:a.times,ref:a.ref,live:a.live}))};};
+// Some agencies mark every trip with the same direction, and at a terminal trains can leave both ways under one mark.
+// When trips under one mark end on opposite sides of the stop, it says nothing about the way they go: drop it, and the
+// destination alone tells them apart.
+function plainWays(rows){
+ const lines=new Map();for(const r of rows){if(!lines.has(r.line))lines.set(r.line,[]);lines.get(r.line).push(r);}
+ for(const list of lines.values()){
+  if(list.length<2||new Set(list.filter(r=>r.dir!=null).map(r=>String(r.dir))).size>1)continue;
+  const ways=list.filter(r=>r.to&&apart(r.xy,r.to)>800).map(r=>Math.atan2((r.to[1]-r.xy[1])*Math.cos(r.xy[0]*Math.PI/180),r.to[0]-r.xy[0]));
+  if(ways.some((a,i)=>ways.slice(i+1).some(b=>Math.cos(a-b)<-.2)))for(const r of list)r.dir=null;
+ }
+ return rows;
+}
 function nearRows(xy,stopTimes){
  const lines=new Map(),runs=new Map();
- for(const s of stopTimes||[]){const p=s.place,at=Date.parse(p.departure||'');if(!at||s.cancelled||p.cancelled||p.pickupType==='NOT_ALLOWED')continue;const v=look(s),k=v.name+'|'+s.headsign,here=p.lat+','+p.lon;if(!lines.has(k))lines.set(k,new Map());const stops=lines.get(k);if(!runs.has(k))runs.set(k,new Set());if(s.tripId)runs.get(k).add(s.tripId);let r=stops.get(here);if(!r)stops.set(here,r={...v,line:(s.agencyId||'')+'|'+v.name,dir:s.directionId,toward:heading(s),stop:label(p.name),xy:[p.lat,p.lon],at:p.stopId||'',trips:runs.get(k),distance:apart(xy,[p.lat,p.lon]),ref:s.tripId?{trip:s.tripId,at,end:s.tripTo?.stopId||null}:null,times:[],live:!!s.realTime});if(r.times.length<12&&!r.times.includes(at))r.times.push(at);}
- return [...lines.values()].map(stops=>byNearest(stops.values()));
+ for(const s of stopTimes||[]){const p=s.place,at=Date.parse(p.departure||'');if(!at||s.cancelled||p.cancelled||p.pickupType==='NOT_ALLOWED')continue;const v=look(s),k=v.name+'|'+s.headsign,here=p.lat+','+p.lon;if(!lines.has(k))lines.set(k,new Map());const stops=lines.get(k);if(!runs.has(k))runs.set(k,new Set());if(s.tripId)runs.get(k).add(s.tripId);let r=stops.get(here);if(!r)stops.set(here,r={...v,line:(s.agencyId||'')+'|'+v.name,dir:s.directionId,to:s.tripTo?.lat?[s.tripTo.lat,s.tripTo.lon]:null,toward:heading(s),stop:label(p.name),xy:[p.lat,p.lon],at:p.stopId||'',trips:runs.get(k),distance:apart(xy,[p.lat,p.lon]),ref:s.tripId?{trip:s.tripId,at,end:s.tripTo?.stopId||null}:null,times:[],live:!!s.realTime});if(r.times.length<12&&!r.times.includes(at))r.times.push(at);}
+ return plainWays([...lines.values()].map(stops=>byNearest(stops.values())));
 }
 const nearOrder=(a,b)=>Math.round(a.distance/150)-Math.round(b.distance/150)||a.times[0]-b.times[0];
 // The same stop from two answers. The service lists a run at only one of two stops it calls at in the same minute,
@@ -210,7 +222,7 @@ export async function returns(xy,rows){
  const merged=rows.map(r=>{const f=same.get(r.name+'|'+r.toward);if(!f)return r;const stops=new Map();
   for(const x of [r,...(r.alts||[]).map(a=>({...r,...a})),f,...f.alts.map(a=>({...f,...a}))]){const k=x.xy.join();stops.set(k,stops.has(k)?bothAnswers(stops.get(k),x):x);}
   return byNearest(stops.values());});
- return addReturns(merged,far).sort(nearOrder);
+ return plainWays(addReturns(merged,far)).sort(nearOrder);
 }
 // The lines that stop at one spot. The list runs into the coming days, so it isn't empty at night or on a Sunday.
 export async function linesAt(xy,rail){

@@ -1,13 +1,13 @@
 // Named places all over the world, searched on the phone. They come in thousands of small files, one per area,
 // so only the ones around you, or around the city you name, are loaded. What you type stays on the phone.
-import {openPlaces,searchPlaces,apart} from './venues.mjs?v=136';
+import {openPlaces,searchPlaces,apart} from './venues.mjs?v=138';
 import {findCities} from './world.mjs?v=20';
 import {rankWaypoints,nameMatch,key} from './waypoints.mjs?v=135';
 import {findHoods,nextDoor} from './hoods.mjs?v=135';
 const unzip=async u=>{const r=await fetch(u);if(!r.ok||!r.body)throw Error('Places '+r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();};
 let index=null;
 // Where each file is. "first" has places people travel to. "more" has shops, services and offices.
-const areas=()=>index||=unzip('/poi-w.bin?v=1').then(d=>{for(const t of [d.first,d.more]){let n=0;t.south=t.south.map(v=>n+=v);n=0;t.west=t.west.map(v=>n+=v);}return d;}).catch(e=>{index=null;throw e;});
+const areas=()=>index||=unzip('/poi-w.bin?v=2').then(d=>{for(const t of [d.first,d.more]){let n=0;t.south=t.south.map(v=>n+=v);n=0;t.west=t.west.map(v=>n+=v);}return d;}).catch(e=>{index=null;throw e;});
 // Meters from a point to the closest edge of an area. 0 inside it.
 const gap=(t,i,[la,lo])=>{const s=t.south[i]/1e3,w=t.west[i]/1e3,n=s+t.tall[i]/1e3,e=w+t.wide[i]/1e3,x=Math.min(...[lo-360,lo,lo+360].map(v=>Math.max(w-v,0,v-e)));return Math.hypot(Math.max(s-la,0,la-n)*111195,x*111195*Math.cos(la*Math.PI/180));};
 function closest(t,at,kb,reach){const all=[];for(let i=0;i<t.kb.length;i++){const d=gap(t,i,at);if(d<=reach)all.push([d,i]);}all.sort((a,b)=>a[0]-b[0]);const out=[];let sum=0;for(const [,i] of all){if(out.length&&sum+t.kb[i]>kb)break;sum+=t.kb[i];out.push(t.from+i);}return out;}

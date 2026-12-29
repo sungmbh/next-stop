@@ -1,6 +1,6 @@
 // Street corners and named trails anywhere in the Bay Area. Built by tools/build-bayarea-osm.py from OpenStreetMap.
 // San Francisco's own corners come with its place files; these fill in the rest of the Bay.
-import {townAt} from './names.mjs?v=136';
+import {townAt} from './names.mjs?v=138';
 const files=new Map();
 const load=name=>{if(!files.has(name))files.set(name,fetch('/'+name+'.bin?v=1').then(r=>{if(!r.ok||!r.body)throw Error(name);return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).catch(e=>{files.delete(name);throw e;}));return files.get(name);};
 const short={street:'st',avenue:'ave',av:'ave',boulevard:'blvd',road:'rd',drive:'dr',court:'ct',place:'pl',lane:'ln',highway:'hwy',parkway:'pkwy',terrace:'ter',circle:'cir',expressway:'expy',north:'n',south:'s',east:'e',west:'w',northeast:'ne',northwest:'nw',southeast:'se',southwest:'sw',first:'1st',second:'2nd',third:'3rd',fourth:'4th',fifth:'5th',sixth:'6th',seventh:'7th',eighth:'8th',ninth:'9th',tenth:'10th'};

@@ -8,7 +8,7 @@ export function nameKey(s){
  if(k.startsWith('the '))k=k.slice(4);
  return k.split(' ').filter(w=>w!=='and').join(' ')||k;
 }
-let job=null;const index=()=>job||=unzip('/poi-n.bin?v=1').catch(e=>{job=null;throw e;});
+let job=null;const index=()=>job||=unzip('/poi-n.bin?v=2').catch(e=>{job=null;throw e;});
 const files=new Map(),KEEP=12;
 function chunk(n,v){
  let f=files.get(n);if(f)files.delete(n);else f=unzip(`/poi-n-${n}.bin?v=${v}`).then(d=>{let a=0,o=0;const names=d.n.split('\n'),streets=d.s.split('\n');return names.map((name,i)=>({name,key:nameKey(name),street:streets[i],xy:[(a+=d.a[i])/1e5,(o+=d.o[i])/1e5],type:d.kinds[d.k[i]]}));}).catch(e=>{files.delete(n);throw e;});
