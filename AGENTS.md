@@ -143,6 +143,11 @@ Checked in December 2026 on the same data and the same searches. Don't repeat it
 
 ### What a search understands besides a name
 
+- "Caltrain station", "捷運站", "U-Bahnhof", "bart": a kind of station and no name. `stationKind` in `nearest.mjs` recognizes
+  it in English, Chinese, German, Korean, French, Spanish and Italian, and `nearestStations` lists the closest six. It uses
+  the built-in timetables for Caltrain, BART, Muni Metro, the MRT, high-speed rail, the Las Vegas Monorail and the Vegas Loop.
+  Everything else comes from Transitous's `map/stops`, at most three requests, kept for 30 minutes. A box wider than about
+  0.3 degrees in a big city answers "too many stops". "Subway", "metro", "muni" and "train" alone still search names.
 - "coffee near Union Square", "台北101附近的咖啡廳": `askedNear` in `area.mjs` splits it, `nearSpot` in `app.js` finds the place
   (`nearWorld` outside the five cities) and lists what's closest to it. "near me" is dropped, because results are around you already.
 - "Trader Joe's Castro": `inHoods` lists the ones in that part of town, or the closest ones with their distance from it.
