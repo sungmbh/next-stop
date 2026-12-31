@@ -307,7 +307,11 @@ const tooFar=(l,t)=>!!t.soon&&!(here()&&l.from?.xy&&meters(here().xy,l.from.xy)<
 const upcoming=l=>(l.lines||[]).flatMap(x=>x.times.map(t=>({...t,name:x.name}))).filter(x=>x.at>Date.now()-20000&&!tooFar(l,x)).sort((a,b)=>a.at-b.at);
 const nextOne=l=>{const n=upcoming(l)[0];return n?'That one has left. Next: '+(n.name===l.name?'':n.name+' ')+(minutesTo(n.at)<1?'now':'in '+minutesTo(n.at)+' min'):'That one has left';};
 const note=t=>el('p','note',t);
-const liveTag=(live=true)=>el('span',live?'live':'sched',live?'Live':'Timetable');
+// A minute after the signal is gone, or when departures stop loading, what was live isn't any more, on any screen.
+let lostAt=navigator.onLine===false?1:0;
+const aged=()=>!!lostAt&&Date.now()-lostAt>60000;
+const liveTag=(live=true)=>el('span',live&&!aged()?'live':'sched',!live?'Timetable':aged()?'Not live':'Live');
+const nearStale=()=>Date.now()-(near?.at||0)>((net()||near?.online||!cities[city].engine)&&navigator.onLine!==false?240000:40000);
 // Whether one particular departure in a row is a live prediction.
 const liveAt=(r,t)=>r.liveTimes?r.liveTimes.includes(t):t===r.times[0]&&!!r.live&&!r.untracked?.includes(t);
 // The fork and knife is for places to eat and drink. Every other listing gets a pin.
@@ -333,7 +337,7 @@ function enterHome(){
  place=from=saveAs=pendingEvent=null;cameFromRoutes=false;how='transit';direct={};map.setPin(null);map.setRoute(null);
  const chip=button('city',openMenu,cities[city].name,icon('down'));chip.setAttribute('aria-label','City: '+cities[city].name+'. Change city or see more');
  $('top').replaceChildren(el('div','pill',button('where',()=>openSearch('to'),icon('search'),'Where to?'),chip));
- setSnap('half',true);useNewer();drawHome();map.setPath(null);showNearest();if(here()&&follow==='off')map.near(here().xy);loadNear();if(city==='sf')firstRows.then(checkTimetable);meantWell(city);timer=setInterval(()=>{if(idle()){if(Date.now()-(near?.at||0)>(net()||near?.online?240000:40000))loadNear();else freshNear(drawHome);}},15000);
+ setSnap('half',true);useNewer();drawHome();map.setPath(null);showNearest();if(here()&&follow==='off')map.near(here().xy);loadNear();if(city==='sf')firstRows.then(checkTimetable);meantWell(city);timer=setInterval(()=>{if(idle()){if(nearStale())loadNear();else freshNear(drawHome);}},15000);
 }
 // ---------- Google Calendar ----------
 let events=null,eventsAt=0,calendarError=false,calendarJob=0;
@@ -725,7 +729,7 @@ function myStopsBlock(){
 }
 function enterStops(){
  map.setPin(null);map.setRoute(null);map.setPath(null);$('top').replaceChildren(header('Favorites','Closest first'));setSnap('tall',true);drawStops();loadWide();if(here()&&(!near||Date.now()-near.at>60000))loadNear();
- timer=setInterval(()=>{if(idle()){if(here()&&Date.now()-(near?.at||0)>(net()||near?.online?240000:40000))loadNear();else freshNear(drawStops);loadWide();drawStops();}},20000);
+ timer=setInterval(()=>{if(idle()){if(here()&&nearStale())loadNear();else freshNear(drawStops);loadWide();drawStops();}},20000);
 }
 function drawStops(){
  const list=byDistance(myStops()),others=boarding().slice(0,30),way=s=>{if(!s.line&&s.lines?.length>1)return '';const r=stopRows(s)?.[0],one=!s.line&&s.lines?.length===1?s.lines[0]:s;return dirName({...one,dir:one.dir??r?.dir,muni:one.muni||!!r&&muni(r)});};
@@ -784,8 +788,8 @@ async function loadNear(){
  const draw=()=>{if(screen==='home')drawHome();if(screen==='near')drawNear();};
  // With nothing on screen yet, the first answer shows right away. Walking times and the last details follow.
  const early=got=>{if(mine()&&!near&&got.rows.length){holdWalks(!walkable(at.xy));put(got);draw();rowsIn();}};
- try{const got=await source.nearbyLines(at.xy,null,early);if(!mine())return;early({...got});got.rows=await timeRows(at.xy,got.rows);if(!mine())return;put(got);if(myStops().some(s=>s.line))loadWide();}
- catch{if(job!==nearJob)return;if(!near)nearError=true;}
+ try{const got=await source.nearbyLines(at.xy,null,early);if(!mine())return;early({...got});got.rows=await timeRows(at.xy,got.rows);if(!mine())return;put(got);if(navigator.onLine!==false)lostAt=0;if(myStops().some(s=>s.line))loadWide();}
+ catch{if(job!==nearJob)return;if(!near)nearError=true;else lostAt||=near.at;}
  // A list under your finger doesn't change its order.
  holdWalks(false);touching?owe(draw):draw();rowsIn();
 }
@@ -801,7 +805,7 @@ let nearKind='all',nearSort='close',line=null;
 function enterNear(){
  place=null;map.setPin(null);map.setRoute(null);map.setPath(null);$('top').replaceChildren(inCitySF()?header('All lines','Muni and BART, with live departures'):header('Near you','Next departures and where they go'));setSnap('tall',true);
  if(here()){map.near(here().xy);showNearest();}drawNear();if(Date.now()-(near?.at||0)>20000||!cities[city].engine)loadNear();
- timer=setInterval(()=>{if(idle()){if(Date.now()-(near?.at||0)>(net()||near?.online||!cities[city].engine?240000:40000))loadNear();else freshNear(drawNear);}},15000);
+ timer=setInterval(()=>{if(idle()){if(nearStale())loadNear();else freshNear(drawNear);}},15000);
 }
 const inCitySF=()=>{const p=here()?.xy;return city==='sf'&&!!p&&p[0]>37.70&&p[0]<37.84&&p[1]>-122.53&&p[1]<-122.35;};
 let muniBart=null;
@@ -2231,7 +2235,7 @@ function useNewer(){
 const lookForNewer=()=>{if(document.visibilityState!=='visible')return;checkVersion();useNewer();};
 setInterval(lookForNewer,60000);addEventListener('online',lookForNewer);
 // Losing or finding the signal shows at once, and live times come back by themselves.
-for(const e of ['offline','online'])addEventListener(e,()=>{const back=e==='online',draw=()=>{if(back)for(const n of document.querySelectorAll('.no-signal'))n.remove();if(screen==='home'&&!launch)drawHome();else if(screen==='routes')drawRoutes();};touching?owe(draw):draw();if(back&&screen==='home'&&!launch)loadNear();else if(back&&screen==='routes'&&how==='transit')runPlan();});
+for(const e of ['offline','online'])addEventListener(e,()=>{const back=e==='online';lostAt=back?0:lostAt||Date.now();const draw=()=>{if(back)for(const n of document.querySelectorAll('.no-signal'))n.remove();if(screen==='home'&&!launch)drawHome();else if(screen==='routes')drawRoutes();};touching?owe(draw):draw();if(back&&screen==='home'&&!launch)loadNear();else if(back&&screen==='routes'&&how==='transit')runPlan();});
 addEventListener('pageshow',lookForNewer);
 history.replaceState({s:'home',d:0},'');setCity(city);loadCalendar(true);if(!launch){checkVersion();bringBack();}
 if(signedBack&&signedBack!=='quiet')toast({ok:'Google Calendar connected',denied:'Calendar access wasn’t allowed, so nothing changed',expired:'That sign-in timed out. Please try again.',failed:'Google sign-in didn’t work. Please try again.'}[signedBack]);
