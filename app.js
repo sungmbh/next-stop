@@ -5,20 +5,20 @@ import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
 import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=147';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=147';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=148';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=110';
 import * as gcal from './calendar.mjs?v=128';
-import {findPlaces,readLocation,loadVenues,sameAddress,onLate,apart as meters} from './venues.mjs?v=147';
+import {findPlaces,readLocation,loadVenues,fetchVenues,sameAddress,onLate,apart as meters} from './venues.mjs?v=148';
 import {findNames,townAt,baseName} from './names.mjs?v=139';
 import {corners,trails,cornersNear,cornerParts} from './corners.mjs?v=139';
-import {findStations,poses,withoutFalseStations} from './stations.mjs?v=147';
-import {stationKind,nearestStations,stationRow} from './nearest.mjs?v=147';
-import {far,setWhere} from './units.mjs?v=147';
-import * as area from './area.mjs?v=147';
+import {findStations,poses,withoutFalseStations} from './stations.mjs?v=148';
+import {stationKind,nearestStations,stationRow} from './nearest.mjs?v=148';
+import {far,setWhere} from './units.mjs?v=148';
+import * as area from './area.mjs?v=148';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=140';
 import {bindMic,stopDictation} from './entry.mjs?v=139';
-import {createMap} from './map.mjs?v=147';
+import {createMap} from './map.mjs?v=148';
 import * as tp from './tp.mjs?v=147';
 import * as globe from './globe.mjs?v=147';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
@@ -31,7 +31,7 @@ import {mixed,worthIt} from './mix.mjs?v=147';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible,catchable,withDirect} from './trips.mjs?v=137';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=147';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=148';
 import * as sf from './sf.mjs?v=147';
 import * as bay from './bay.mjs?v=147';
 import {feedAt,feedStop} from './live.mjs?v=4';
@@ -42,7 +42,7 @@ import * as apps from './ride-apps.mjs?v=3';
 import * as cesData from './cesdata.mjs?v=91';
 import {syncCes,fixed} from './cessync.mjs?v=128';
 import {dayPlanner,redrawPlanner} from './cesmap.mjs?v=128';
-import {cesGuide,mark} from './cesguide.mjs?v=147';
+import {cesGuide,mark} from './cesguide.mjs?v=148';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -452,7 +452,7 @@ const indoors=t=>t.walkOnly?0:t.legs.reduce((sum,l,i)=>{const m=t.between?.[i]??
 const wetCost=(t,base)=>base/60000+2*t.walk-1.25*Math.min(t.walk,indoors(t));
 let rainPick=null;
 // The phone itself says it has no connection. Live times are gone then, and buses that only have live times with them.
-const noSignal=()=>navigator.onLine===false?el('div','rain-note no-signal',el('strong','','No signal'),el('span','','Showing the timetable')):null;
+const noSignal=()=>navigator.onLine===false?el('div','rain-note no-signal',el('strong','','No signal'),el('span','',city==='w'?'Departures and trips need a connection here':'Times may be from the timetable')):null;
 function rainLine(){
  loadRain();const w=wet();if(!w)return null;
  return el('div','rain-note',el('strong','',w.from?'Rain from about '+clock(w.from):'Raining now'),el('span','',rainPick?'Less walking: '+rainPick.walk+' min instead of '+rainPick.instead:'Take an umbrella'));
@@ -2220,6 +2220,8 @@ let newer=false,checked=0;
 // Once the first departures are in, this release and the maps and stops you're looking at are kept on the phone, so the app
 // opens without a signal too (sw.js).
 firstRows.then(()=>setTimeout(async()=>{try{if(navigator.connection?.saveData)return;await navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'});(await navigator.serviceWorker.ready).active.postMessage({keep:performance.getEntriesByType('resource').map(r=>r.name).filter(u=>u.startsWith(location.origin)&&/\.(bin|json|webmanifest|png|jpg)(\?|$)/.test(u))});}catch{}},6000));
+// On Wi-Fi, the places around you come along for searching without a signal. Otherwise they're kept once you've searched.
+navigator.serviceWorker?.addEventListener('message',e=>{if(e.data!=='kept'||navigator.connection?.type!=='wifi')return;const c=city,at=here()?.xy;setTimeout(()=>{(c==='w'?at&&area.around(at).all:fetchVenues(c))?.catch(()=>{});loadWorld().catch(()=>{});loadFar();},3000);});
 async function checkVersion(){if(Date.now()-checked<50000)return;checked=Date.now();try{const mine=new URL(import.meta.url).searchParams.get('v'),v=(await (await fetch('/',{cache:'no-store'})).text()).match(/app\.js\?v=(\d+)/)?.[1];if(!v||!mine||+v<=+mine||sessionStorage.getItem('nextstop.updated')===v)return;newer=v;useNewer();}catch{}}
 function useNewer(){
  if(!newer||bringing||mini.pip||document.querySelector('dialog[open]')||document.activeElement?.matches?.('input,textarea'))return;
@@ -2229,7 +2231,7 @@ function useNewer(){
 const lookForNewer=()=>{if(document.visibilityState!=='visible')return;checkVersion();useNewer();};
 setInterval(lookForNewer,60000);addEventListener('online',lookForNewer);
 // Losing or finding the signal shows at once, and live times come back by themselves.
-for(const e of ['offline','online'])addEventListener(e,()=>{const back=e==='online',draw=()=>{if(screen==='home'&&!launch)drawHome();else if(screen==='routes')drawRoutes();};touching?owe(draw):draw();if(back&&screen==='home'&&!launch)loadNear();else if(back&&screen==='routes'&&how==='transit')runPlan();});
+for(const e of ['offline','online'])addEventListener(e,()=>{const back=e==='online',draw=()=>{if(back)for(const n of document.querySelectorAll('.no-signal'))n.remove();if(screen==='home'&&!launch)drawHome();else if(screen==='routes')drawRoutes();};touching?owe(draw):draw();if(back&&screen==='home'&&!launch)loadNear();else if(back&&screen==='routes'&&how==='transit')runPlan();});
 addEventListener('pageshow',lookForNewer);
 history.replaceState({s:'home',d:0},'');setCity(city);loadCalendar(true);if(!launch){checkVersion();bringBack();}
 if(signedBack&&signedBack!=='quiet')toast({ok:'Google Calendar connected',denied:'Calendar access wasn’t allowed, so nothing changed',expired:'That sign-in timed out. Please try again.',failed:'Google sign-in didn’t work. Please try again.'}[signedBack]);

@@ -1,6 +1,6 @@
 // Named places all over the world, searched on the phone. They come in thousands of small files, one per area,
 // so only the ones around you, or around the city you name, are loaded. What you type stays on the phone.
-import {openPlaces,searchPlaces,apart} from './venues.mjs?v=147';
+import {openPlaces,searchPlaces,apart} from './venues.mjs?v=148';
 import {findCities} from './world.mjs?v=20';
 import {rankWaypoints,nameMatch,key} from './waypoints.mjs?v=147';
 import {findHoods,nextDoor,middle,isStop,knownHere,bordered,EDGE} from './hoods.mjs?v=147';
