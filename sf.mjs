@@ -2,17 +2,17 @@
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {optionsForSF} from './rank.mjs?v=127';
 import {sfRouteMode,sfLegType} from './entry.mjs?v=139';
-import {timetableFeed,tripTimes,serviceDays,runs} from './sf-schedule.mjs?v=6';
+import {timetableFeed,tripTimes,serviceDays,runs,usual} from './sf-schedule.mjs?v=146';
 import {predictions,SOON} from './live.mjs?v=4';
-import {unpack} from './tp.mjs?v=140';
+import {unpack} from './tp.mjs?v=146';
 let indexesJob,worker,serial=0;
 const pending=new Map();
 function planSF(indexes,when,origin,destination,modes,rt){
  if(!globalThis.Worker)return Promise.resolve(optionsForSF(indexes.map(x=>({...x,feed:timetableFeed(x.index,when,rt?.trips[x.provider])})),origin,destination,when,x=>modes.includes(sfRouteMode(x))));
- if(!worker){worker=new Worker(new URL('./sf-router-worker.mjs?v=139',import.meta.url),{type:'module'});worker.onmessage=e=>{const mark=pending.get(e.data.id);if(mark){pending.delete(e.data.id);clearTimeout(mark.timer);if(e.data.error)mark.error(Error('Route calculation failed'));else mark.done(e.data.trips);}};worker.onerror=()=>{for(const x of pending.values()){clearTimeout(x.timer);x.error(Error('Route calculation failed'));}pending.clear();worker.terminate();worker=null;};worker.postMessage({type:'init',indexes});}
+ if(!worker){worker=new Worker(new URL('./sf-router-worker.mjs?v=146',import.meta.url),{type:'module'});worker.onmessage=e=>{const mark=pending.get(e.data.id);if(mark){pending.delete(e.data.id);clearTimeout(mark.timer);if(e.data.error)mark.error(Error('Route calculation failed'));else mark.done(e.data.trips);}};worker.onerror=()=>{for(const x of pending.values()){clearTimeout(x.timer);x.error(Error('Route calculation failed'));}pending.clear();worker.terminate();worker=null;};worker.postMessage({type:'init',indexes});}
  return new Promise((done,error)=>{const id=++serial,timer=setTimeout(()=>{pending.delete(id);error(Error('Routing timed out'));},18000);pending.set(id,{done,error,timer});worker.postMessage({type:'plan',id,when,origin,destination,modes,rt});});
 }
-async function indexes(){if(indexesJob)return indexesJob; indexesJob=Promise.all([['SF','sf-muni.bin'],['BA','sf-ba.bin'],['CT','sf-ct.bin?v=1']].map(async ([provider,url])=>{const r=await fetch('/'+url);if(!r.ok||!r.body)throw Error('Schedule unavailable');const i=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();return {provider,index:i};})).catch(e=>{indexesJob=null;throw e;});return indexesJob;}
+async function indexes(){if(indexesJob)return indexesJob; indexesJob=Promise.all([['SF','sf-muni.bin?v=1'],['BA','sf-ba.bin?v=1'],['CT','sf-ct.bin?v=1']].map(async ([provider,url])=>{const r=await fetch('/'+url);if(!r.ok||!r.body)throw Error('Schedule unavailable');const i=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();return {provider,index:i};})).catch(e=>{indexesJob=null;throw e;});return indexesJob;}
 
 const muniColor={J:'#a96614',K:'#437c93',L:'#942d83',M:'#008547',N:'#005b95',T:'#bf2b45',F:'#8a6d1c'};
 const bartColor={Red:['#d3131b'],Orange:['#f28c1b',1],Yellow:['#ffd91a',1],Green:['#33863a'],Blue:['#0077b3'],Grey:['#6d7f86']};
@@ -199,8 +199,11 @@ export async function mapData(){
  return {stops,lines:[...tracks.values()].flatMap(t=>t.colors.sort().map((color,i)=>({points:t.points,color,shift:i-(t.colors.length-1)/2})))};
 }
 // The last day each timetable still covers every day of the week it runs.
-export async function timetableEnds(){
- const day=s=>`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6)}`;
- return (await indexes()).map(({provider,index})=>{const last={};for(const [week,,end] of Object.values(index.calendar))for(const [d,on] of Object.entries(week))if(on&&(!last[d]||last[d]<end))last[d]=end;return {name:provider==='BA'?'BART':provider==='CT'?'Caltrain':'Muni',end:day(Object.values(last).sort()[0])};});
+const agency={SF:'Muni',BA:'BART',CT:'Caltrain'};
+export async function timetableEnds(){return (await indexes()).map(({provider,index})=>{const e=usual(index).end;return {provider,name:agency[provider],end:`${e.slice(0,4)}-${e.slice(4,6)}-${e.slice(6)}`};});}
+// What to say about times on a date after the published timetable, and nothing before that.
+export async function past(t,only=null){
+ const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles'}).format(new Date(t)),out=(await timetableEnds()).filter(e=>e.end<day&&(!only||only.has(e.provider)));
+ return {names:out.map(e=>e.name),note:out.map(e=>`${e.name}’s timetable is out through ${new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',timeZone:'UTC'}).format(new Date(e.end))}. Later times follow its usual week.`).join(' ')};
 }
 export {indexes};

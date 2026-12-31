@@ -2,7 +2,7 @@
 // come sorted by distance: from the timetables the app already has, and otherwise from the trip service's list of stops.
 import {norm,apart} from './venues.mjs?v=145';
 import {otherName} from './stations.mjs?v=145';
-import * as globe from './globe.mjs?v=145';
+import * as globe from './globe.mjs?v=146';
 // "sta", "stati": the word is still being typed.
 const typed='(?: (?:train |metro |rail |subway )?sta(?:t(?:i(?:o(?:ns?)?)?)?)?| stops?)',half='(?: s(?:t(?:op?)?)?)';
 // bare: the name alone already means its stations. "Subway" alone is a sandwich, "metro" alone a supermarket.

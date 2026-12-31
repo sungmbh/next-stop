@@ -1,5 +1,6 @@
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {addAirportRail} from './airport-mrt.mjs?v=1';
+import {dayOff} from './twdays.mjs?v=146';
 import {lastTrain} from './tplast.mjs?v=82';
 // Taipei transit engine: data loading, stop search, routing and departures. No screen code here.
 let dataset=null,load=null,lastTimes=null;
@@ -78,9 +79,7 @@ const busesAt=(data,live,path,x)=>{if(!live)return [];live.known??=new Map();let
 // For a trip later on, the city's published timetable stands in for the live feed (tools/build-taipei-bus-times.py).
 // It says when a bus leaves its first stop, or how often one does. The usual pace gives the time at your stop.
 let busTimes=null;const loadBusTimes=()=>busTimes||=fetch('/poi-tp-times.bin?v=1').then(r=>{if(!r.ok)throw 0;return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).catch(()=>{busTimes=null;return null;});
-// Public holidays on a fixed date run like a Sunday. The ones that follow the lunar calendar aren't known here.
-const dayOff=date=>/^(01-01|02-28|04-04|10-10)$/.test(new Date(date.getTime()+288e5).toISOString().slice(5,10));
-async function busPlan(date){const t=await loadBusTimes(),part=tpParts(date);if(dayOff(date))part.day=6;return t?{plan:true,at:date.getTime(),stops:{},paths:t.paths,part,lines:new Map(dataset.bus.paths.map((p,i)=>[p,i]))}:null;}
+async function busPlan(date){const t=await loadBusTimes(),part=tpParts(date);return t?{plan:true,at:date.getTime(),stops:{},paths:t.paths,part,lines:new Map(dataset.bus.paths.map((p,i)=>[p,i]))}:null;}
 function planned(data,live,path,x){
  const {day,minutes}=live.part,ride=x?busPace(spanOf(data,path[3])[x],x):0,out=new Map();
  for(const [start,exact,bands] of live.paths[live.lines.get(path)]||[])for(const off of [-1,0]){
@@ -127,7 +126,7 @@ for(let j=0;j<seq.length-1;j++){
 if(best){const key=label+'|'+toward;const other=routes.get(key);if(!other||best.rank<other.rank)routes.set(key,best);if(least){const prev=walking.get(key);if(!prev||tripWalk(least)<tripWalk(prev)||tripWalk(least)===tripWalk(prev)&&least.rank<prev.rank)walking.set(key,least);}}
 }
 return [...new Set([...routes.values(),...walking.values()])].sort((x,y)=>x.rank-y.rank);}
-function tpParts(date){const p=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Taipei',weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(date);const m=Object.fromEntries(p.map(x=>[x.type,x.value]));return {day:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].indexOf(m.weekday),minutes:+m.hour*60+ +m.minute+ +m.second/60};}
+function tpParts(date){const p=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Taipei',weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(date);const m=Object.fromEntries(p.map(x=>[x.type,x.value]));return {day:dayOff(date.getTime())?6:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].indexOf(m.weekday),minutes:+m.hour*60+ +m.minute+ +m.second/60};}
 const timeIndex=new WeakMap();
 function departures(graph,leg,part,earliest,most=120){
  let idx=timeIndex.get(graph);if(!idx){idx=new Map();for(const [key,times] of Object.entries(graph.times)){const i=key.lastIndexOf('|'),p=key.slice(0,i),flags=key.slice(i+1),old=idx.get(p)||[];old.push([flags,times]);idx.set(p,old);}timeIndex.set(graph,idx);}

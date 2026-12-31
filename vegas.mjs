@@ -1,7 +1,7 @@
 // Las Vegas: city buses from Transitous, plus the Monorail and the CES shuttles, which it doesn't have.
 // Neither publishes exact departure times, only how often they come, so waits are averages.
-import * as globe from './globe.mjs?v=145';
-import {street} from './street.mjs?v=145';
+import * as globe from './globe.mjs?v=146';
+import {street} from './street.mjs?v=146';
 import {metersApart as apart} from './walk.mjs?v=140';
 import * as ces from './ces.mjs?v=31';
 const FOOT=1.3/74,MONO='#c2185b',SLOW=1.5;
@@ -119,8 +119,8 @@ export async function stopInfo(p){
  return {where:s.where,hall,routes:hall?[1,2,3,4,5,6,7,8].filter(r=>s.id!=='expo'||ces.toExpo(r)):routes,stop:s.id};
 }
 export const onward=globe.onward,later=globe.later;
-export async function nearbyLines(xy){
- const got=await globe.nearbyLines(xy),d=await load().catch(()=>null);if(!d)return got;const now=Date.now(),extra=[];
+export async function nearbyLines(xy,_,early){
+ const got=await globe.nearbyLines(xy,null,early),d=await load().catch(()=>null);if(!d)return got;const now=Date.now(),extra=[];
  const m=[...d.mono].sort((a,b)=>apart(xy,a.xy)-apart(xy,b.xy))[0],o=monorail(now);if(o?.open&&apart(xy,m.xy)<900)extra.push({kind:'rail',name:'Monorail',color:MONO,dark:false,toward:m===d.mono[0]?'SAHARA':m===d.mono.at(-1)?'MGM Grand':'SAHARA and MGM Grand',stop:m.name,xy:m.xy,distance:apart(xy,m.xy),every:'4–8',until:o.until,times:[]});
  for(const s of loop){const far=apart(xy,s.xy),w=loopHours(now,!!s.kind);if(far<700&&w?.open)extra.push({kind:'rail',name:'Vegas Loop',color:LOOP,dark:false,toward:s.kind===1?'the other halls and resorts':'the LVCC and other resorts',stop:s.name,xy:s.xy,distance:far,every:'few',until:w.until,times:[]});}
  if(shuttles)for(const s of d.stops.values()){const far=apart(xy,s.xy);if(far>700||s.id==='las')continue;const i=s.id==='plaza'||s.id==='sands'?[[9,'in']]:['south','west','expo'].includes(s.id)?[]:hotelStops.filter(([id])=>id===s.id).map(([,r])=>[r,'in']);

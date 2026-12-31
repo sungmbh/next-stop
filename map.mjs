@@ -1,5 +1,5 @@
 import {tidy} from './places.mjs?v=110';
-import {tr} from './i18n.mjs?v=140';
+import {tr} from './i18n.mjs?v=146';
 // Full-screen street map drawn on a canvas. It knows about stops, pins and routes, not about screens.
 const deg=Math.PI/180,E=100000;
 const files={sf:'poi-map-sf.bin',tp:'tpe-map.bin',tc:'tc-map.bin',lv:'poi-map-lv.bin',la:'poi-map-la.bin'},smallest={w:.00002,la:.0012,sf:.002};
@@ -137,7 +137,9 @@ export function createMap(canvas,{onTap,onMove,onMark}){
  canvas.onkeydown=e=>{const a={ArrowUp:[1,0],ArrowDown:[-1,0],ArrowRight:[0,1],ArrowLeft:[0,-1]}[e.key];if(a){e.preventDefault();center=[center[0]+a[0]*50/(scale*E),center[1]+a[1]*50/(scale*E*cos())];clamp();soon();onMove?.();}if(e.key==='+'||e.key==='=')moveTo(center,scale*1.5);if(e.key==='-')moveTo(center,scale/1.5);if(e.key==='Enter'){e.preventDefault();onTap?.(null,center.slice());}};
  new ResizeObserver(soon).observe(canvas);
  return {
-  async setCity(next,start){city=next;data=null;failed=false;stops=[];lines=[];focus=[];areas=[];pin=route=me=path=guide=reach=null;marks=[];center=start.slice();scale=.14;soon();loadAreas(next).then(a=>{if(city===next){areas=a;soon();}});try{const got=await loadMap(next);if(city===next){data=got;soon();}}catch{if(city===next){failed=true;soon();}}},
+  // On a slow connection the departures go first. `wait` holds back the street map, or only its parks and water, until then.
+  async setCity(next,start,wait={}){city=next;data=null;failed=false;stops=[];lines=[];focus=[];areas=[];pin=route=me=path=guide=reach=null;marks=[];center=start.slice();scale=.14;soon();if(wait.map&&!cached.has(next)){await Promise.race([wait.map,new Promise(done=>setTimeout(done,5000))]);if(city!==next)return;}
+   Promise.resolve(areaCache.has(next)?0:wait.areas).then(()=>city===next?loadAreas(next).then(a=>{if(city===next){areas=a;soon();}}):0);try{const got=await loadMap(next);if(city===next){data=got;soon();}}catch{if(city===next){failed=true;soon();}}},
   setStops(list){stops=list;soon();},setLines(list){lines=list;soon();},setFocus(list){focus=list;soon();},setPath(p){path=p;soon();},setMarks(list){marks=list;soon();},setMe(xy,acc){me=xy?{xy,acc}:null;soon();},setPin(xy){pin=xy;soon();},setRoute(r){route=r;reach=r?.length?boxOf(r.flatMap(x=>x.points)):null;soon();},setGuide(g){guide=g;if(g?.points?.length)reach=boxOf([...g.points,...(reach?[[reach[1],reach[0]],[reach[3],reach[2]]]:[])]);soon();},setHeading(h){heading=h;soon();},setPad(p){pad={...pad,...p};soon();},
   redraw:draw,center:()=>center.slice(),scale:()=>scale,moveTo,near:xy=>moveTo(xy,Math.max(scale,.33)),zoom:f=>moveTo(center,scale*f),
   onRoute:xy=>!!reach&&xy[0]>=reach[1]-.02&&xy[0]<=reach[3]+.02&&xy[1]>=reach[0]-.02&&xy[1]<=reach[2]+.02,

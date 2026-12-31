@@ -1,7 +1,8 @@
 // Taichung engine: city buses and the MRT Green Line from TDX data (poi-tc-bus.bin, tools/ingest-taichung-bus.py),
 // with live bus predictions through the app's own relay. TDX only publishes when buses leave their first stop, so
 // times at later stops are estimates unless they're live.
-import * as globe from './globe.mjs?v=145';
+import * as globe from './globe.mjs?v=146';
+import {dayOff} from './twdays.mjs?v=146';
 import {optionsForSF} from './rank.mjs?v=127';
 import {sfRouteMode} from './entry.mjs?v=139';
 let job=null,held=null,pending=null;
@@ -20,8 +21,8 @@ function look(d,route){
  const [label,mode]=d.routes[route];
  return mode===1?{kind:'rail',name:'MRT '+label,color:'#0f7a3d',dark:false}:{kind:'bus',name:label,color:'#22443a',dark:false};
 }
-// Midnight in Taiwan and the weekday bit (Monday first) for the day before, the day and the day after.
-function days(now){const local=Math.floor((now+28800)/86400);return [-1,0,1].map(k=>({base:(local+k)*86400-28800,bit:1<<((local+k+3)%7)}));}
+// Midnight in Taiwan and the weekday bit (Monday first) for the day before, the day and the day after. A holiday counts as a Sunday.
+function days(now){const local=Math.floor((now+28800)/86400);return [-1,0,1].map(k=>{const base=(local+k)*86400-28800;return {base,bit:1<<(dayOff(base*1000)?6:(local+k+3)%7)};});}
 // Every run of one line that matters around `now`, as [times per stop (NaN where none), live].
 function runs(d,pi,now,rt,ahead=7200){
  const [,,,stops,key,off]=d.patterns[pi],out=[],eta=rt&&key&&now<rt.at+5400&&rt.by[key];let first=-Infinity;

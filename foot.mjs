@@ -1,7 +1,7 @@
 // The one source of walking times, so every screen says the same. Where the phone has a street map, the walk is worked
 // out on it, sidewalks and stairs included. It keeps to paths the trip service can miss on hills, where the service sends
 // you the long way round. Elsewhere, or if the map has no way there, the trip service is asked.
-import {ask} from './globe.mjs?v=145';
+import {ask} from './globe.mjs?v=146';
 import {metersApart} from './walk.mjs?v=140';
 const known=new Map(),spot=p=>p[0].toFixed(5)+';'+p[1].toFixed(5),key=(a,b)=>a[0].toFixed(4)+';'+a[1].toFixed(4)+'>'+spot(b),seen=new Map();
 // A few steps don't change a walk, so an answer for a point within 25 m still counts while a new one is on its way.
@@ -25,7 +25,11 @@ export const askWalks=(from,points)=>Promise.race([fetchWalks(from,points).catch
 let waiting=null,redraw=()=>{};
 const asked=new Set(),failed=new Map();
 export const onWalks=draw=>{redraw=draw;};
+// While the first departures are up and their walking times are already on the way, screens don't ask a second time.
+let held=false,refused=false;
+export function holdWalks(on){held=on;if(!on&&refused){refused=false;redraw();}}
 export function walkSoon(from,to){
+ if(held){refused=true;return;}
  if(!from||footSeconds(from,to)!==undefined||metersApart(from,to)>=2500)return;const k=key(from,to);
  if(asked.has(k)||Date.now()-(failed.get(k)||0)<30000)return;
  if(!waiting){const batch=waiting={from:[...from],asks:[]};setTimeout(async()=>{waiting=null;let ok=true;try{await fetchWalks(batch.from,batch.asks.map(a=>a.to));}catch{ok=false;}
