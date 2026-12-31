@@ -1,47 +1,47 @@
-import {loadMarks,loadFar,fold,judge,called} from './marks.mjs?v=139';
-import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets} from './foot.mjs?v=141';
+import {loadMarks,loadFar,fold,judge,called,borrowed} from './marks.mjs?v=143';
+import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets} from './foot.mjs?v=143';
 import * as wake from './wake.mjs?v=81';
 import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
-import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=135';
+import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=143';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
 import {languages,lang,setLanguage,tr} from './i18n.mjs?v=140';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=110';
 import * as gcal from './calendar.mjs?v=128';
-import {findPlaces,readLocation,loadVenues,sameAddress,onLate} from './venues.mjs?v=142';
+import {findPlaces,readLocation,loadVenues,sameAddress,onLate} from './venues.mjs?v=143';
 import {findNames,townAt,baseName} from './names.mjs?v=139';
 import {corners,trails,cornersNear,cornerParts} from './corners.mjs?v=139';
-import {findStations,poses} from './stations.mjs?v=142';
+import {findStations,poses,withoutFalseStations} from './stations.mjs?v=143';
 import {far,setWhere} from './units.mjs?v=140';
-import * as area from './area.mjs?v=142';
+import * as area from './area.mjs?v=143';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=140';
 import {bindMic,stopDictation} from './entry.mjs?v=139';
 import {createMap} from './map.mjs?v=140';
 import * as tp from './tp.mjs?v=140';
-import * as globe from './globe.mjs?v=141';
+import * as globe from './globe.mjs?v=143';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
 import {officialAddresses} from './officialaddr.mjs?v=110';
-import * as tc from './tc.mjs?v=141';
+import * as tc from './tc.mjs?v=143';
 import {usAddresses,startsWithNumber} from './usaddr.mjs?v=2';
-import {street} from './street.mjs?v=141';
+import {street} from './street.mjs?v=143';
 import * as bikes from './bikes.mjs?v=140';
-import {mixed,worthIt} from './mix.mjs?v=141';
+import {mixed,worthIt} from './mix.mjs?v=143';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible,catchable,withDirect} from './trips.mjs?v=137';
 import {canSpeak,say,hush,cue} from './voice.mjs?v=140';
 import * as sf from './sf.mjs?v=142';
-import * as bay from './bay.mjs?v=142';
+import * as bay from './bay.mjs?v=143';
 import {feedAt,feedStop} from './live.mjs?v=4';
-import * as la from './la.mjs?v=141';
-import * as vegas from './vegas.mjs?v=141';
+import * as la from './la.mjs?v=143';
+import * as vegas from './vegas.mjs?v=143';
 import * as ces from './ces.mjs?v=31';
 import * as apps from './ride-apps.mjs?v=3';
 import * as cesData from './cesdata.mjs?v=91';
 import {syncCes,fixed} from './cessync.mjs?v=128';
 import {dayPlanner,redrawPlanner} from './cesmap.mjs?v=128';
-import {cesGuide,mark} from './cesguide.mjs?v=141';
+import {cesGuide,mark} from './cesguide.mjs?v=143';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -978,7 +978,7 @@ async function realStations(list){
  return list.filter(p=>{const line=claim(p);if(!line)return true;const mine=words(p.label),all=at.filter(s=>s.provider===(line==='bart'?'BA':'CT')),close=all.filter(s=>meters(s.xy,p.xy)<600),named=s=>words(s.name).some(w=>mine.includes(w));return close.length>0&&(close.some(named)||!all.some(named));});
 }
 async function lookIn(c,q,mid){
- const [list,bay]=await Promise.all([lookHere(c,q,mid).then(l=>c==='sf'?realStations(l):l).catch(e=>e),(c==='sf'?Promise.all([corners(q,mid),trails(q,mid)]).then(x=>x.flat()).catch(()=>[]):Promise.resolve([])).then(l=>l.length?l:crossing(c,q,mid))]);
+ const [list,bay]=await Promise.all([lookHere(c,q,mid).then(l=>c==='sf'?realStations(l):l).then(l=>withoutFalseStations(l)).catch(e=>e),(c==='sf'?Promise.all([corners(q,mid),trails(q,mid)]).then(x=>x.flat()).catch(()=>[]):Promise.resolve([])).then(l=>l.length?l:crossing(c,q,mid))]);
  if(list instanceof Error){if(bay.length)return bay;throw list;}
  // The city's own list has this corner under a longer name ("South Fairfax Ave"): it's the same one, so it leads.
  const ownCorner=bay[0]?.type==='intersection'&&!bay[0].match&&(list||[]).find(p=>p.type==='intersection'&&meters(p.xy,bay[0].xy)<60);if(ownCorner&&ownCorner.match)return [{...ownCorner,match:0,lead:true},...list.filter(p=>p!==ownCorner)];
@@ -1028,7 +1028,9 @@ function everywhere(q,mid,list,pick,away,live){
   const key=fold(q).replace(/^the /,'');
   // Its main name, or a longer other name: one-word nicknames are too often a shop.
   const is=m=>m.names.some((n,i)=>(!i||n.includes(' '))&&n.replace(/^the /,'')===key);
-  if((await loadMarks(city)).some(m=>m.fame>=5&&is(m))||(await loadFar()).some(m=>m.fame>=25&&is(m))||called(await loadMarks(city),q).some(m=>m.fame>=5))return;
+  if((await loadMarks(city)).some(m=>m.fame>=5&&is(m))||(await loadFar()).some(m=>m.fame>=25&&is(m))||called(await loadMarks(city),q).some(m=>m.fame>=5)||/* The Strat was the Stratosphere */key.length>7&&(await loadMarks(city)).some(m=>m.fame>=20&&m.names.includes(key)))return;
+  // An airport is one place too. "LAX Airport" near Beverly Hills is somebody's pin.
+  if(wantsAirport(q)&&(await findAirports(q,mid).catch(()=>[])).some(p=>p.asked&&p.match<=1.3))return;
   const dc=q.match(/^(.{3,}?)[\s,]+(?:in\s+)?(?:washington(?:[\s,]+d\.?\s?c\.?)?|d\.?c\.?)$/i),named=dc?{town:{label:'Washington, D.C.',xy:[38.9,-77.04]},rest:dc[1]}:await area.inCity(q,mid).catch(()=>null);
   if(named)named.rest=named.rest.replace(/\s+(in|near)$/i,'');
   // "Lombard and Hyde" is a street corner, not "Hyde" in a town called Lombard.
@@ -1044,6 +1046,7 @@ function everywhere(q,mid,list,pick,away,live){
   if(!r.list.length||!box.isConnected&&!list.isConnected)return;
   const landmark=key.includes(' ')?(await Promise.all(['sf','la','lv'].map(loadMarks))).flat().filter(m=>m.fame>=10&&is(m)):[];
   if(landmark.length){const there=r.list.slice(0,r.main).filter(p=>landmark.some(m=>meters(m.xy,p.xy)<=2500));r={...r,list:there,main:there.length,more:false};if(!there.length)return;}
+  const marks=(await Promise.all(['sf','la','lv'].map(loadMarks))).concat([await loadFar()]),wrong=p=>marks.some(l=>borrowed(l,p,meters));if(r.list.some(wrong)){const there=r.list.slice(0,r.main).filter(p=>!wrong(p)),rest=r.list.slice(r.main).filter(p=>!wrong(p));r={...r,list:[...there,...rest],main:there.length};}
   // A famous place already shown on its own row is not listed a second time.
   const famous=[...list.querySelectorAll('.row')].map(x=>x.place).filter(p=>p?.world),mine=r.list.slice(0,r.main).filter(p=>!famous.some(w=>meters(w.xy,p.xy)<700));if(!mine.length)return;
   const n=mine.length,all_=mine,seen=new Map();for(const p of mine){const k=p.label.toLowerCase(),o=seen.get(k)||{label:p.label,n:0};o.n++;seen.set(k,o);}
@@ -1134,19 +1137,22 @@ function enterSearch(){
   // An exact airport code/name does not need a network request or a possibly unrelated city/station.
   const known=airports.some(p=>p.asked&&p.match<=1.3),there=!named||known?null:near&&meters(named.town.xy,mid)<30000?near:area.around(named.town.xy,1600),lists=known?[]:[near,there].filter(Boolean);
   let hood=null,looked=false;const part=known||!mid&&!named?null:area.inHoods(q,mid,{named}).then(h=>hood=h,()=>{}).finally(()=>looked=true);
-  const [spots]=await Promise.all([known?[]:globe.lookup(q,mid).then(l=>addressLike(q)?l.map(p=>p.kind==='pin'?flagged(q,p):p):l).catch(()=>null),Promise.race([Promise.allSettled([...lists.map(l=>l.first),part]),pause(2500)])]);if(!live())return;
+  const [spots,stars]=await Promise.all([known?[]:globe.lookup(q,mid).then(l=>addressLike(q)?l.map(p=>p.kind==='pin'?flagged(q,p):p):l).catch(()=>null),known?[]:Promise.race([loadFar(),pause(1500).then(()=>[])]),Promise.race([Promise.allSettled([...lists.map(l=>l.first),part]),pause(2500)])]);if(!live())return;
+  // A world-famous place is found even when the worldwide search is busy or has it under another name.
+  const same=called(stars,q).filter(m=>m.fame>=25),famous=same.filter(m=>same.length===1||mid&&meters(m.xy,mid)<100000).slice(0,1),star=await Promise.all(famous.map(async m=>{const town=await townAt(m.xy).catch(()=>'');return {label:m.label,xy:m.xy,kind:'pin',type:m.type,sub:[m.type,town&&'near '+town].filter(Boolean).join(' · '),match:0,known:true,star:true};}));if(!live())return;
+  const wrong=new Set(),id_=p=>p.label+p.xy,check=async()=>{if(known)return;await Promise.race([loadFar(),pause(1500)]);const l=[...(near?area.searchAround(near,q):[]),...(there?area.cityHits(named,there,q,spots||[])?.list||[]:[])].filter(p=>p.kind==='venue'),ok=new Set(await withoutFalseStations(l));for(const p of l)if(!ok.has(p))wrong.add(id_(p));};
   const pick=p=>pickPlace(p,side==='to'&&!saveAs&&!cameFromRoutes),n=p=>el('span','away',distance(meters(p.xy,here().xy))),line=p=>Object.assign(row(glyph(p),p.label,p.sub,()=>pick(p),here()?n(p):null),{place:p});
   const wider=everywhere(q,mid,list,pick,xy=>here()?el('span','away',distance(meters(xy,here().xy))):null,live);
   let shown,fits=false;const full=()=>lists.every(l=>l.done)&&(!part||looked),draw=done=>{
-   const ranked=rankWaypoints(q,[...airports,...nearestTwin(spots||[],mid),...(near&&!known?area.searchAround(near,q):[])],mid),all=[...ranked.filter(p=>p.official),...ranked.filter(p=>!p.official)].slice(0,14),city=there?area.cityHits(named,there,q,spots||[]):null,found=city?.list||[];
+   const ranked=rankWaypoints(q,[...airports,...star,...nearestTwin(spots||[],mid),...(near&&!known?area.searchAround(near,q).filter(p=>!wrong.has(id_(p))):[])],mid),all=[...ranked.filter(p=>p.official),...ranked.filter(p=>!p.official)].slice(0,14),city=there?area.cityHits(named,there,q,spots||[]):null,found=(city?.list||[]).filter(p=>!wrong.has(id_(p)));
    // "Hotel Adlon Berlin": the match in Berlin comes first, unless a place near you carries the whole name.
-   const hit=!!all[0]&&nameMatch(all[0].label,q)<=.9,lead=!!city?.strong&&!(hit&&mid&&meters(all[0].xy,mid)<50000)&&(city.whole||!hit),join=(a,b)=>[...a,...b.filter(p=>!a.some(o=>meters(o.xy,p.xy)<200&&nameKey(o.label)===nameKey(p.label)))],
+   const hit=!!all[0]&&(!!all[0].star||nameMatch(all[0].label,q)<=.9),lead=!!city?.strong&&!(hit&&mid&&meters(all[0].xy,mid)<50000)&&(city.whole||!hit),join=(a,b)=>[...a,...b.filter(p=>!a.some(o=>meters(o.xy,p.xy)<200&&nameKey(o.label)===nameKey(p.label)))],
     // "Ichiran Shibuya": the one in that part of town comes first, by the same rule. Xinyi near you beats the city of Xinyi in China.
     own=hit&&!!mid&&meters(all[0].xy,mid)<50000&&!(all[0].loose&&hood?.near&&hood.last),inPart=!!hood&&!own&&!(lead&&(city.whole||!hood.near||hood.rest!==named.rest)),rest=lead?join(found,all):join(all,found),order=[...rest.length&&nameMatch(rest[0].label,q)<=.45?[]:meet,...withStations(halts,inPart?join(hood.list,rest):hood?join(rest,hood.list):rest)],now=order.map(p=>p.label+p.xy).join('|')||String(done);fits=hit||lead||inPart||halts.some(p=>p.sure);if(now===shown)return;shown=now;const places=order.map(line);
    const same=towns.filter(t=>t.exact).slice(0,2),townRows=same.map(t=>Object.assign(row('world',t.label,'City · '+t.sub,()=>pick(t),here()?n(t):null),{bigTown:t.people>=50}));
    rankedJob=id;chooseTerminal=wantsAirport(q)&&!all[0]?.waypoint||!!all[0]?.terminal&&all.some((p,i)=>i>0&&p.terminal&&p.group===all[0].group);list.replaceChildren(...(lead||inPart||order[0]?.station||airportLeads(all[0],same)||placeLeads(all[0],q,same)?[...places,...townRows]:[...townRows,...places]));
    if(!list.querySelector('.row'))list.append(note(!done?'Searching worldwide…':spots?'Nothing found. Try adding the city, or check the spelling.':'Worldwide search couldn’t load. Check your connection and try again.'));list.append(el('div','missing',order.some(p=>p.us)?note('Street addresses from the US Census Bureau.'):null,credit(),link('Find it in Google Maps',mapsTo(q))));wider.place();};
-  draw(full());if(!full()){await Promise.allSettled([...lists.map(l=>l.all),part]);if(!live())return;draw(true);}
+  await check();if(!live())return;draw(full());if(!full()){await Promise.allSettled([...lists.map(l=>l.all),part]);await check();if(!live())return;draw(true);}
   // Nothing fits so far: it may be a well-known part of a city somewhere else, like "Dishoom Shoreditch".
   if(!known&&!fits){hood=await area.inHoods(q,null,{far:true}).catch(()=>null);if(hood&&live())draw(true);}};
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(rankedJob===job&&input.value.trim().length>1){const first=list.querySelector('.row');if(chooseTerminal)first?.focus();else first?.click();}}if(e.key==='ArrowDown'){e.preventDefault();list.querySelector('.row')?.focus();}if(e.key==='Escape')back();};
@@ -1162,7 +1168,7 @@ function nearestTwin(list,at){
 const withStations=(halts,list)=>{const sure=halts.filter(p=>p.sure);return [...sure,...list.filter(p=>!poses(p,sure)&&!sure.some(s=>meters(s.xy,p.xy)<300&&/station|stop|railway|車站/i.test(p.label+p.type+p.sub))),...halts.filter(p=>!p.sure&&!list.some(o=>meters(o.xy,p.xy)<300))];};
 // A city goes above the airport of the same name, unless it's a namesake far away: Heathrow in Florida, for someone in London.
 // The same goes for a town, when what was typed is also right here: Tivoli in Copenhagen, not the one near Rome.
-const placeLeads=(p,q,towns)=>{const at=here()?.xy;return !!at&&!!p&&!p.waypoint&&meters(p.xy,at)<100000&&nameMatch(p.label,q)<=.45&&towns.every(t=>t.people<500&&meters(t.xy,at)>300000);};
+const placeLeads=(p,q,towns)=>{const at=here()?.xy;return !!at&&!!p&&!p.waypoint&&meters(p.xy,at)<100000&&(p.star||nameMatch(p.label,q)<=.45)&&towns.every(t=>t.people<500&&meters(t.xy,at)>300000);};
 const airportLeads=(p,towns)=>{const at=here()?.xy;return p?.waypoint==='airport'&&(p.asked!==false||!!at&&towns.every(t=>meters(t.xy,at)>meters(p.xy,at)+300000));};
 // Trips to an airport end at its station or terminal, not in the middle of the airfield.
 async function atDoor(p){

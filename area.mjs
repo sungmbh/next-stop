@@ -1,9 +1,10 @@
 // Named places all over the world, searched on the phone. They come in thousands of small files, one per area,
 // so only the ones around you, or around the city you name, are loaded. What you type stays on the phone.
-import {openPlaces,searchPlaces,apart} from './venues.mjs?v=142';
+import {openPlaces,searchPlaces,apart} from './venues.mjs?v=143';
 import {findCities} from './world.mjs?v=20';
-import {rankWaypoints,nameMatch,key} from './waypoints.mjs?v=135';
-import {findHoods,nextDoor} from './hoods.mjs?v=135';
+import {rankWaypoints,nameMatch,key} from './waypoints.mjs?v=143';
+import {findHoods,nextDoor} from './hoods.mjs?v=143';
+import {loadFar} from './marks.mjs?v=143';
 const unzip=async u=>{const r=await fetch(u);if(!r.ok||!r.body)throw Error('Places '+r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();};
 let index=null;
 // Where each file is. "first" has places people travel to. "more" has shops, services and offices.
@@ -22,10 +23,10 @@ export function around(at,kb=2400){
  const old=spots.find(s=>s.kb>=kb&&apart(s.at,at)<1500);if(old)return old;
  const s={at,kb,list:[],failed:false};spots=[s,...spots].slice(0,8);
  const load=async(t,kb,reach,v)=>{const l=closest(t,at,kb,reach).map(n=>file(n,v));s.list.push(...l);const got=await Promise.allSettled(l.map(f=>f.job));if(got.some(g=>g.status==='rejected'))s.failed=true;};
- s.first=areas().then(d=>load(d.first,kb,80000,d.v));s.all=s.first.then(()=>areas()).then(d=>load(d.more,kb*.6,40000,d.v)).then(()=>{if(s.failed)throw Error('Some places are missing');});
+ s.first=Promise.all([areas().then(d=>load(d.first,kb,80000,d.v)),Promise.race([loadFar().then(l=>{s.stars=l;}),new Promise(done=>setTimeout(done,1500))])]);s.all=s.first.then(()=>areas()).then(d=>load(d.more,kb*.6,40000,d.v)).then(()=>{if(s.failed)throw Error('Some places are missing');});
  s.all.then(()=>s.done=true,()=>{spots=spots.filter(x=>x!==s);});return s;
 }
-export const searchAround=(s,q)=>searchPlaces(s.list.map(f=>f.places).filter(Boolean),q,s.at);
+export const searchAround=(s,q)=>searchPlaces(s.list.map(f=>f.places).filter(Boolean),q,s.at,s.stars);
 // "Hotel Adlon Berlin" or "Berlin, Hotel Adlon": which city, and what's left to look for there?
 // "Santa Clara" typed in the Bay Area is the one here, not the bigger one in Cuba: a town of that name near you comes first.
 export async function inCity(text,at=null){
@@ -59,7 +60,7 @@ const signs={'old street':'老街','night market':'夜市',hospital:'醫院',lib
 export async function inHoods(text,at,{far=false,named=null,look=null,allow=()=>true}={}){
  const inTown=named?(await findHoods(named.rest,named.town.xy,false)).map(h=>({...h,score:h.score+6,town:true})):[],all=[...inTown,...await findHoods(text,at,far)].filter(h=>allow(h.hood.xy)).sort((a,b)=>b.score-a.score);
  let whole=all.filter(h=>!h.part);const tried=(whole.length?whole:all.slice(0,1)).slice(0,far?2:3);
- const latin=/[A-Za-z]/.test(text),called=h=>latin?h.name.split('|').pop():h.name.split('|')[0],search=look||(async(rest,xy)=>{const s=around(xy,700);await s.all.catch(()=>{});return searchPlaces(s.list.map(f=>f.places).filter(Boolean),rest,xy);});
+ const latin=/[A-Za-z]/.test(text),called=h=>latin?h.name.split('|').pop():h.name.split('|')[0],search=look||(async(rest,xy)=>{const s=around(xy,700);await s.all.catch(()=>{});return searchPlaces(s.list.map(f=>f.places).filter(Boolean),rest,xy,s.stars);});
  const got=await Promise.all(tried.map(async h=>{
   const reach=Math.max(h.hood.km*1000,400)+300,word=look&&latin&&/^\p{Script=Han}{2,}/u.test(h.hood.name)?signs[key(h.rest)]:null,far6=p=>apart(p.xy,h.hood.xy)<=6000,
    [plainOnes,signed]=await Promise.all([search(h.rest,h.hood.xy).catch(()=>null),word?search(h.hood.name.split('|')[0].replace(/[區鄉鎮市]$/u,'')+word,h.hood.xy).catch(()=>null):null]);

@@ -78,7 +78,22 @@ assert.equal(bare('Gangnam-gu'),'gangnam');assert.equal(bare('The Mission Distri
 for(const t of ['Xinyi Road','Shibuya Station','Starbucks','123 Main Street'])assert.equal(cuts(t).length,0,t);
 console.log('Waypoint and Airport MRT regression checks passed.');
 // A pin that borrows a landmark's name from somewhere else is dropped, and the real one and its neighbors stay.
-{const {wrongPin}=await import('./venues.mjs?v=142'),mark={names:['santa monica pier'],xy:[34.00892,-118.49789],fame:16},at=(label,xy,type='Place')=>wrongPin([mark],{label,xy,type});
+{const {wrongPin}=await import('./venues.mjs?v=143'),mark={names:['santa monica pier'],xy:[34.00892,-118.49789],fame:16},at=(label,xy,type='Place')=>wrongPin([mark],{label,xy,type});
  assert(at('Santa Monica Pier, CA',[33.9461,-118.3816],'Beach'));assert(at('Santa Monica Pier Los Angeles',[33.9802,-118.4587],'Amusement park'));assert(at('Santa Monica Pier and 3rd St Promenade',[34.1737,-118.5355],'Pier'));
  assert(!at('Santa Monica Pier',[34.0089,-118.4979]));assert(!at('Santa Monica Pier Surf Shop',[34.0153,-118.4942],'Beach'));assert(!at('Santa Monica Pier Dental',[34.1,-118.3],'Dentist'));}
+// The same everywhere in the world, from the list of world-famous places.
+{const {loadFar,borrowed,readings}=await import('./marks.mjs?v=143'),{apart}=await import('./venues.mjs?v=143'),far=await loadFar(),fake=(label,xy,type,address='')=>borrowed(far,{label,xy,type,address,kind:'venue'},apart);
+ assert(fake('Eiffel Tower',[48.8700,2.3500],'Monument'));assert(fake('Eiffel Tower, Paris, France',[48.8700,2.3500],'Place'));assert(fake('Louvre Museum in Paris France',[48.8640,2.3650],'Art museum','Rue De Malte'));assert(fake('Paris Louvre Museum',[48.8640,2.3650],'Museum'));
+ assert(fake('Taronga Zoo',[-33.86,151.05],'Zoo','Bradley Heads Road'));assert(fake('St. Peter\u2019s Basilica Vatican City',[41.9010,12.4830],'Church'));
+ // The real one, a restaurant of that name, a copy on another continent, a zoo gate, a branch, another parish and another fort all stay.
+ assert(!fake('Eiffel Tower',[48.8586,2.2950],'Monument'));assert(!fake('Eiffel Tower',[48.8700,2.3050],'Restaurant'));assert(!fake('Eiffel Tower',[36.1125,-115.1720],'Attraction'));assert(!fake('Bronx Zoo',[40.8420,-73.8770],'Zoo'));
+ assert(!fake('Museo Nazionale Romano',[41.9010,12.4728],'Art museum',"Piazza di Sant'Apollinare"));assert(!fake('St. Peters',[41.9200,12.5200],'Church'));assert(!fake('Fort Clinton',[40.7980,-73.9520],'Historic site'));
+ assert(readings('Trevi Fountain, Rome').includes('trevi fountain'));assert(readings('彩虹眷村 Rainbow Village').includes('rainbow village'));
+ // Places named after where they are keep their whole name.
+ assert(readings('London Eye').includes('london eye'));assert(!fake('London Eye',[51.5033,-0.1196],'Attraction'));
+ // The famous one leads and shows once. OpenStreetMap's Checkpoint Charlie makes the other "sight" of that name in town a wrong pin.
+ const at=[48.8566,2.3522],star={label:'Eiffel Tower',xy:[48.8583,2.29448],kind:'pin',match:0,known:true,star:true},shop={label:'Eiffel Tower',xy:[48.8700,2.3050],kind:'venue',type:'Restaurant',match:0},twin={label:'Eiffel Tower',xy:[48.8580,2.2950],kind:'pin'};
+ assert.deepEqual(rankWaypoints('eiffel tower',[shop,twin,star],at),[star,shop]);
+ const real={label:'Checkpoint Charlie',xy:[52.5075,13.3904],kind:'pin'},other={label:'Checkpoint Charlie, Berlin',xy:[52.5100,13.3700],kind:'venue',type:'Travel service'},cafe={...other,label:'Checkpoint Charlie',type:'Café'};
+ assert.deepEqual(rankWaypoints('checkpoint charlie',[other,real,cafe],[52.52,13.405]).map(p=>p.type),[undefined,'Café']);}
 console.log('Wrong-pin checks passed.');
