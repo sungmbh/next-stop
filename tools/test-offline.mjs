@@ -19,8 +19,9 @@ async function city(b,id){
  const [zone,xy,want]=CITY[id],s=await site(),x=await phone(b,s,zone,xy),{p}=x;await x.open();await p.waitForSelector('.near-line',{timeout:20000});ok(id+': this release is kept',await x.keep());await p.waitForTimeout(1500);
  s.asked.length=0;await x.open();await p.waitForSelector('.near-line',{timeout:15000});ok(id+': the second visit loads no code',!s.asked.some(u=>/\.(mjs|css)\?|app\.js/.test(u)));await p.waitForTimeout(2500);
  await x.c.setOffline(true);ok(id+': opens without a signal',await x.open());ok(id+': departures',await p.waitForSelector('.near-line',{timeout:15000}).then(()=>true,()=>false));
+ ok(id+': says there is no signal',await p.locator('.no-signal').isVisible());
  await p.click('.where');await p.fill('#search input',want);const row=await p.waitForSelector('.search-list .row:not(.quiet)',{timeout:15000}).then(()=>true,()=>false);ok(id+': search',row);await p.waitForTimeout(2500);
- if(row){await p.click('.search-list .row');ok(id+': trip',await p.waitForSelector('.option',{timeout:20000}).then(()=>true,()=>false));}ok(id+': no errors',!x.errs.length,x.errs.join(' | '));await x.c.close();s.close();
+ if(row){await p.click('.search-list .row');ok(id+': trip',await p.waitForSelector('.option',{timeout:20000}).then(()=>true,()=>false));}ok(id+': says so with the trips too',await p.locator('.no-signal').isVisible());await x.c.setOffline(false);await p.waitForTimeout(900);ok(id+': the note goes when the signal is back',!await p.locator('.no-signal').count());ok(id+': no errors',!x.errs.length,x.errs.join(' | '));await x.c.close();s.close();
 }
 const V=+/app\.js\?v=(\d+)/.exec(text('index.html'))[1],next=()=>{const page=text('index.html').replace('app.js?v='+V,'app.js?v='+(V+1)),app=text('app.js')+'\n// next\n',h=t=>createHash('sha256').update(t).digest('hex').slice(0,24),l=JSON.parse(text('offline.json'));delete l.files['/app.js?v='+V];l.files['/app.js?v='+(V+1)]=h(app);l.page=h(page);return {page,app,list:JSON.stringify(l)};};
 async function release(b){

@@ -394,7 +394,7 @@ function drawHome(){
  const back=me&&me.city!==city&&city!=='w'&&cities[me.city]?.engine?button('primary wide back-here',()=>{cityChosen=false;pauseFollow(true);setCity(me.city);loadNear();},icon('me'),'Show '+cities[me.city].name+' departures'):null;
  const every=inCitySF()?button('second wide all-lines',()=>go('near'),icon('bus'),'All bus and train lines'):null;
  // Rain is one line under the heading and service alerts one line after the first departures, so those stay on the screen.
- const top=list.querySelector('.head-row,h2'),rainy=rainLine(),alert=alertsBlock(),first=list.querySelector('.near-line');if(rainy)top?top.after(rainy):list.prepend(rainy);if(alert)first?first.after(alert):list.prepend(alert);
+ const top=list.querySelector('.head-row,h2'),rainy=noSignal()||rainLine(),alert=alertsBlock(),first=list.querySelector('.near-line');if(rainy)top?top.after(rainy):list.prepend(rainy);if(alert)first?first.after(alert):list.prepend(alert);
  fill(...[tabs(),back,homeButton(),plannerCard(),resumeCard(),eventCard(),cesNext(),guide].filter(Boolean),quick,list,...[every,myStopsBlock()].filter(Boolean));
 }
 // ---------- get me home ----------
@@ -451,6 +451,8 @@ function wet(now=Date.now()){
 const indoors=t=>t.walkOnly?0:t.legs.reduce((sum,l,i)=>{const m=t.between?.[i]??t.transferWalk;return sum+(i&&m<=10&&l.kind==='rail'&&t.legs[i-1].kind==='rail'?m||0:0);},0);
 const wetCost=(t,base)=>base/60000+2*t.walk-1.25*Math.min(t.walk,indoors(t));
 let rainPick=null;
+// The phone itself says it has no connection. Live times are gone then, and buses that only have live times with them.
+const noSignal=()=>navigator.onLine===false?el('div','rain-note no-signal',el('strong','','No signal'),el('span','','Showing the timetable')):null;
 function rainLine(){
  loadRain();const w=wet();if(!w)return null;
  return el('div','rain-note',el('strong','',w.from?'Rain from about '+clock(w.from):'Raining now'),el('span','',rainPick?'Less walking: '+rainPick.walk+' min instead of '+rainPick.instead:'Take an umbrella'));
@@ -1408,7 +1410,7 @@ function drawRoutes(){
  chips.append(el('span','gap'));if(by()&&to.event&&result&&planned===planKey()&&ranked()[0])out.push(el('p','leave','Leave by '+stamp(ranked()[0].leaveBy)+' to arrive on time'));if(to.event)out.push(el('div','event',icon('calendar'),el('span','clip',(to.event.title||'Calendar event')+(to.event.at?' at '+clock(to.event.at):''))));for(const [k,name] of [['bus','Bus'],['metro',cities[city].rail]]){const b=button('chip',()=>{if(modes.has(k)&&modes.size===1){toast('Keep at least one kind of transit on');return;}modes.has(k)?modes.delete(k):modes.add(k);result=null;drawRoutes();runPlan();},icon(k==='bus'?'bus':'rail'),name);b.setAttribute('aria-pressed',String(modes.has(k)));chips.append(b);}
  if(city==='tp'&&bikeCity()){const b=button('chip',()=>{store.put('bikes',!bikesOn());result=null;drawRoutes();runPlan();},icon('bike'),'YouBike');b.setAttribute('aria-pressed',String(bikesOn()));chips.append(b);}
  if(city==='lv'&&ces.showDay(when||Date.now())>=5){const b=button('chip',()=>{store.put('shuttles',!shuttlesOn());vegas.useShuttles(shuttlesOn());result=null;drawRoutes();runPlan();},icon('bus'),'CES shuttles');b.setAttribute('aria-pressed',String(shuttlesOn()));chips.append(b);}
- out.push(chips);const list=ranked();loadRain();{const flag=homeFlag();if(flag)out.push(flag);}
+ out.push(chips);const list=ranked(),gone=noSignal();if(gone)out.push(gone);loadRain();{const flag=homeFlag();if(flag)out.push(flag);}
  if(wet()&&pref!=='walk'&&list.length)out.push(button('rain-note act',()=>{pref='walk';const got=result;if(fromService(got)&&!got.walked)shortFor(got).then(()=>showShort(got));drawRoutes();preview(ranked()[0]);},el('strong','',wet().from?'Rain from about '+clock(wet().from):'Raining now'),el('span','','Show less walking')));
  if(!when&&list[0]&&!list[0].walkOnly&&planState!=='nowhere'&&result){const wait=minutesTo(list[0].leaveBy),a=from?.xy||here()?.xy,walk=a&&walkMinutes(a,to.xy);
   if(wait>=LONG_WAIT)out.push(el('div','ask rescue',el('p','','Long wait: the best way leaves in '+mins(wait)+'.'),walk&&walk<=Math.min(45,wait+duration(list[0])+5)?button('second wide',()=>openWay('walk'),icon('walk'),'Walk '+mins(walk)):null,a&&apps.services(local(a),a,to.xy).uber?button('second wide',()=>openWay('car'),icon('car'),'Taxi and ride apps'):null));}
@@ -2225,7 +2227,10 @@ function useNewer(){
  if(going)keepTrip();sessionStorage.setItem('nextstop.updated',newer);location.reload();
 }
 const lookForNewer=()=>{if(document.visibilityState!=='visible')return;checkVersion();useNewer();};
-setInterval(lookForNewer,60000);addEventListener('online',lookForNewer);addEventListener('pageshow',lookForNewer);
+setInterval(lookForNewer,60000);addEventListener('online',lookForNewer);
+// Losing or finding the signal shows at once, and live times come back by themselves.
+for(const e of ['offline','online'])addEventListener(e,()=>{const back=e==='online',draw=()=>{if(screen==='home'&&!launch)drawHome();else if(screen==='routes')drawRoutes();};touching?owe(draw):draw();if(back&&screen==='home'&&!launch)loadNear();else if(back&&screen==='routes'&&how==='transit')runPlan();});
+addEventListener('pageshow',lookForNewer);
 history.replaceState({s:'home',d:0},'');setCity(city);loadCalendar(true);if(!launch){checkVersion();bringBack();}
 if(signedBack&&signedBack!=='quiet')toast({ok:'Google Calendar connected',denied:'Calendar access wasn’t allowed, so nothing changed',expired:'That sign-in timed out. Please try again.',failed:'Google sign-in didn’t work. Please try again.'}[signedBack]);
 // A home-screen shortcut: one tap to routes home, or to 22nd Street Caltrain (the public station, not anyone's address).
