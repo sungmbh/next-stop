@@ -1,5 +1,6 @@
 // Search relevance is shared by local stops, named places and the worldwide geocoder.
 // Simplified and traditional spellings of a name are the same name.
+import {shared,readings} from './marks.mjs?v=143';
 const simple='园圆机场国际湾车厦东华楼馆医学体图书观乐动门龙桥岛县区广庙剧艺术历爱宝陆义关兴万丰兰罗荣应头铁运长汉阳阴农会乡镇复庆宁诚达进远连桦发莲圣维纪纳标准办处银总务剑显树红绿蓝黄鱼鸟马凤鹤鸡猪饭汤面锅烧烤丽凯济团购业产东乌龟谷边过还这双号码对点灵异丹麦韩泰荷兰卫视电影戏院码头湖滨叶宾仓库经贸劳赛馆贝钢纺织纸张伟杰强',full='園圓機場國際灣車廈東華樓館醫學體圖書觀樂動門龍橋島縣區廣廟劇藝術歷愛寶陸義關興萬豐蘭羅榮應頭鐵運長漢陽陰農會鄉鎮復慶寧誠達進遠連樺發蓮聖維紀納標準辦處銀總務劍顯樹紅綠藍黃魚鳥馬鳳鶴雞豬飯湯麵鍋燒烤麗凱濟團購業產東烏龜谷邊過還這雙號碼對點靈異丹麥韓泰荷蘭衛視電影戲院碼頭湖濱葉賓倉庫經貿勞賽館貝鋼紡織紙張偉傑強';
 const pairs=new Map([...simple].map((c,i)=>[c,[...full][i]]).filter(([a,b])=>a!==b)),anySimple=new RegExp('['+[...pairs.keys()].join('')+']','g');
 export const trad=s=>s.replace(anySimple,c=>pairs.get(c));
@@ -114,13 +115,18 @@ export function rankWaypoints(raw,rows,near=null){
  // after one that's confirmed by OpenStreetMap or by the list's own sources. A confirmed pin only does so when the
  // name has at most three spots here and OpenStreetMap has it at another, so chains keep their
  // closest branch first. Many unconfirmed pins and hardly any confirmed ones also means a landmark.
- const stray=new Set(),namesake=new Set(),sight=/^(.*\b(park|garden|zoo|museum|monument|beach)|stadium arena|.* stadium|landmark.*|plaza)$/i,here=near?rows.filter(p=>p.kind!=='airport'&&meters(p.xy,near)<30000).map(p=>({p,k:key(p.label)})):[];
+ const stray=new Set(),fake=new Set(),namesake=new Set(),sightseeing=/^(?:place|attraction|landmark.*|histor.*|monument|tower|bridge|viewpoint|travel service|travel and transportation|tour operator|sightseeing.*|arts and entertainment|public fountain|community and government)$/i,sight=/^(.*\b(park|garden|zoo|museum|monument|beach)|stadium arena|.* stadium|landmark.*|plaza)$/i,here=near?rows.filter(p=>p.kind!=='airport'&&meters(p.xy,near)<30000).map(p=>({p,k:key(p.label)})):[],star=rows.find(p=>p.star);
+ // A world-famous place shows once, first, whatever else carries its name.
+ if(star)for(const p of rows)if(p!==star&&p.waypoint!=='airport'&&meters(p.xy,star.xy)<700&&readings(p.label).includes(readings(star.label)[0]))fake.add(p);
  for(const {p:v,k} of here){if(v.kind!=='venue')continue;const same=here.filter(o=>o.k===k).map(o=>o.p),by=l=>l.length&&!l.some(p=>meters(p.xy,v.xy)<500),spots=[];
   for(const p of same)if(p.kind==='venue'&&!spots.some(o=>meters(o.xy,p.xy)<400))spots.push(p);const seen=same.filter(p=>p.kind!=='venue'),unsure=spots.filter(p=>p.loose).length;
   if(v.loose?by(same.filter(p=>p.kind!=='venue'||!p.loose)):(spots.length<=3||unsure>3&&unsure>=2*(spots.length-unsure))&&by(seen))stray.add(v);
+  // OpenStreetMap has the one Checkpoint Charlie. A "sight" of that name elsewhere in town is a wrong pin, not a second one.
+  if(sightseeing.test(v.type||'Place')&&!fake.has(v)){const names=readings(v.label).filter(n=>n.includes(' ')&&!shared(n)),real=names.length?here.filter(o=>o.p.kind!=='venue'&&names.includes(o.k)).map(o=>o.p):[];if(real.length&&real.every(p=>meters(p.xy,real[0].xy)<700)&&!real.some(p=>meters(p.xy,v.xy)<700))fake.add(v);}
   // The park itself goes before the bike rental next to it that has the same name.
   if(!sight.test(v.type)&&same.some(p=>p.kind==='venue'&&!p.loose&&sight.test(p.type)))namesake.add(v);}
  const ranked=rows.filter(p=>{
+  if(fake.has(p))return false;
   if(p.waypoint==='airport')return true;
   if(asking&&found)return exactAddress(p)||!airportIntent(raw)&&p.waypoint!=='station'&&!airportLike(p);
   // A small airfield without passenger flights isn't in the directory. Its own pin is all there is.
@@ -130,6 +136,7 @@ export function rankWaypoints(raw,rows,near=null){
  }).map((p,i)=>{
   const exact=p.known&&p.match===0?0:Math.min(nameMatch(p.label,q),nameMatch(p.english,q));
   const band=exactAddress(p)?-.5:p.waypoint==='airport'?(p.asked?0:p.local?2.5:3.5):p.waypoint==='station'?1:found&&airportLike(p)?6:askingStation&&station(p)&&exact<=1.3?(exact?1.9:1.8):exact===0?2:exact<=1.3?3:p.match<=.4?4:5;
+  if(p.star&&band>=0)return {p,i,exact,band:meters(p.xy,near)>100000?3.1:1.9,later:0};
   if(near&&!p.waypoint&&band>=0){
    const far=meters(p.xy,near)>100000,rail=p.kind==='rail'&&!askingStation;
    return {p,i,exact,band:(exact>1.3?(p.kind==='venue'&&p.match<=.6?2.8:5):far?(exact===0?3.2:4.2):exact===0?(p.kind==='venue'&&meters(p.xy,near)>25000?2.75:2):exact<=.9?2.7:3)+(p.minor?.4:0),later:far?0:(rail?3000:0)+(stray.has(p)?14000:0)+(p.loose?1000:0)+(namesake.has(p)?3000:0)+(exact===0?meters(p.xy,near):0)};

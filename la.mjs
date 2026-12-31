@@ -1,6 +1,6 @@
 // Los Angeles engine: the worldwide planner (live where the operator sends live data), plus the
 // operators it lacks from their published timetables.
-import * as globe from './globe.mjs?v=141';
+import * as globe from './globe.mjs?v=143';
 import * as local from './local.mjs?v=139';
 import {latest} from './arrive.mjs?v=1';
 import {withFerries} from './ferries.mjs?v=1';

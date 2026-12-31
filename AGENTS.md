@@ -37,6 +37,12 @@ give a change request to either one. These rules apply equally to both.
 - Never add fixed personal coordinates, including in tests, comments, commit
   messages or pull requests. Home and Office presets stay on-device only.
 - Leave the `.bin` data files alone unless the request is about them.
+- Wrong pins are left out while searching, never deleted from the data, so a new data build needs nothing extra.
+  `borrowed()` in `marks.mjs` drops a "sight" that carries a famous place's name but sits elsewhere in the same region.
+  It leaves out churches of a congregation, businesses of that name, copies in other countries, and addressed branches of
+  museums. `withoutFalseStations()` in `stations.mjs` does the same for stations, and `rankWaypoints()` for sights that
+  OpenStreetMap has once in town. Lower limits were tried and hid real libraries and hotels. In worldwide search a place
+  with `star` (fame 25 or more) leads and shows once. Run `node test-waypoints.mjs` after touching any of this.
 - After any build of place data, run `python3 tools/clean-places.py` on the city lists and
   `tools/places/15-clean.py` on the worldwide files, so broken text and closed places don't come back.
 - CES 2027 facts live in `ces.mjs` and hide themselves after January 9, 2027. Change
