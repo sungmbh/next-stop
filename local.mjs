@@ -3,7 +3,8 @@
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {optionsForSF} from './rank.mjs?v=127';
 import {sfRouteMode} from './entry.mjs?v=139';
-import {timetableFeed,serviceDays,runs} from './sf-schedule.mjs?v=6';
+import {serves} from './tt-where.mjs?v=146';
+import {timetableFeed,serviceDays,runs} from './sf-schedule.mjs?v=146';
 
 // id, shown before the line number, operator, area covered [south, north, west, east]
 const feeds=[
@@ -22,7 +23,7 @@ const feeds=[
 ].map(([id,prefix,name,box])=>({id,prefix,name,box}));
 const jobs=new Map();
 const load=f=>{if(!jobs.has(f.id))jobs.set(f.id,fetch('/tt-'+f.id+'.bin?v=1').then(r=>{if(!r.ok||!r.body)throw Error('Schedule unavailable');return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();}).then(index=>({...f,provider:f.id,index})).catch(e=>{jobs.delete(f.id);throw e;}));return jobs.get(f.id);};
-const covers=(f,xy)=>xy[0]>f.box[0]-.015&&xy[0]<f.box[1]+.015&&xy[1]>f.box[2]-.018&&xy[1]<f.box[3]+.018;
+const covers=(f,xy)=>xy[0]>f.box[0]-.015&&xy[0]<f.box[1]+.015&&xy[1]>f.box[2]-.018&&xy[1]<f.box[3]+.018&&serves(f.id,xy);
 async function around(...points){return (await Promise.allSettled(feeds.filter(f=>points.some(p=>covers(f,p))).map(load))).filter(x=>x.status==='fulfilled').map(x=>x.value);}
 const meters=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180));
 function look(feed,route){

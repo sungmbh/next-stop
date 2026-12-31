@@ -1,8 +1,8 @@
 // Train and metro stations and ferry terminals anywhere, by name: "高雄車站", "Nangang high speed rail station", "Alameda ferry".
 // The list comes from OpenStreetMap by way of Overture Maps (tools/places/14-stations.py). It's only read when the
 // text you typed has a word for a station in it.
-import {moreFiles} from './more.mjs?v=145';
-import {norm} from './venues.mjs?v=145';
+import {moreFiles} from './more.mjs?v=146';
+import {norm} from './venues.mjs?v=146';
 import {townAt} from './names.mjs?v=139';
 const latin=/\b(?:high[ -]speed(?: rail| train)?|hsr|thsr|tra|railway|railroad|rail|trains?|amtrak|bart|caltrain|metro|mrt|subway|station|hauptbahnhof|hbf|bahnhof|gare(?: (?:de|du|d))?|estaci[oó]n(?: de)?|estacio|stazione(?: di)?|ferry|ferries|terminal|ferry building|dock|landing|stop|the|to)\b/giu;
 const cjk=/高速鐵路|高鐵|台鐵|臺鐵|火車站|車站|火車|捷運站|捷運|地鐵站|地鐵|渡輪碼頭|渡輪|碼頭|駅|站$|역$/gu;

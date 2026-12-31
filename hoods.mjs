@@ -1,6 +1,7 @@
 // "Ichiran Shibuya", "鼎泰豐信義", "coffee in Kreuzberg": which part of town, and what's left to look for there.
 // Neighborhoods, districts, small towns and stations come in small files, one per area. What you type stays on the phone.
-import {key} from './waypoints.mjs?v=145';
+import {key} from './waypoints.mjs?v=146';
+import {bordersAt} from './borders.mjs?v=146';
 const unzip=async u=>{const r=await fetch(u);if(!r.ok||!r.body)throw Error('Neighborhoods '+r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();};
 const apart=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180));
 // "Xinyi District", "Gangnam-gu", "the Mission" and "渋谷駅" are Xinyi, Gangnam, Mission and 渋谷.
@@ -18,6 +19,18 @@ async function around(at,reach=30000,most=24){
 }
 // Transit stops are in the files too, for "coffee Church and 24th". Nobody lives in "MUNI F Line Market - Duboce", though.
 export const isStop=h=>/\b(?:station|stop|muni|elevator|bart|caltrain)\b|\/.*, ?SF$|plaza no|廣場|喫煙|[站駅역]$/iu.test(h.name)||h.km===.8&&h.rank<2;
+const village=h=>/[里村](?:\||$)| village$/iu.test(h.name);
+// A neighborhood with its real outline, where there is one: the one of that name it lies in, or right beside.
+// Bigger ones than towns aren't in the files, and a 里 has the name of its district without being it.
+export async function bordered(h){
+ if(isStop(h)||village(h))return h;const l=await bordersAt(h.xy).catch(()=>[]);let best=null;
+ for(const b of l){b.keys??=[...new Set(b.names.map(bare))];if(!b.keys.some(k=>h.keys.includes(k)))continue;const off=b.off(h.xy);if(off<2500&&(!best||off<best.off-200||off<=best.off+200&&b.area>best.b.area))best={b,off};}
+ if(!best)return h;// A town's own center is its downtown. A neighborhood's can be anywhere: Summerlin's is miles north of most of it.
+ const {b}=best,xy=b.rank===4&&b.has(h.xy)||!b.has(b.mid)?h.xy:b.mid;
+ return {...h,xy,km:Math.max(.4,b.reach(xy)/1000),border:b,of:h};
+}
+// Pins sit on the sidewalk or in the middle of the road, and the border often runs right there.
+export const EDGE=60;
 // Summerlin's center on file is miles north of most of it. Its own parts (Centre, North, South, West) say where it is.
 export async function middle(h){
  if(h.km<=4)return h;const parts=[];
@@ -26,10 +39,16 @@ export async function middle(h){
 }
 // Is there a neighborhood of this name around here? Then "SoMa" isn't the town in Turkey.
 export async function knownHere(name,at){const k=bare(name);if(k.length<3)return false;for(const f of await around(at).catch(()=>[]))for(const h of f.at.get(k)||[])if(h.rank>1&&!isStop(h)&&apart(h.xy,at)<45000)return true;return false;}
-// Borders aren't in the files, only centers and sizes. A place that sits deeper in a neighborhood of about the same
+// Outside the five cities there are only centers and sizes. A place that sits deeper in a neighborhood of about the same
 // size next door belongs there: the Pret at Westfield is in Shepherd's Bush, not in Notting Hill.
 const district=h=>/區(?:\||$)/u.test(h.name),small1=h=>/[里村](?:\||$)|廣場|plaza/iu.test(h.name);
 export async function nextDoor(h){
+ if(h.border){
+  // A neighborhood says more than the town it's in, and a town more than nothing. The one you asked about, or a part of it, is no neighbor.
+  const l=(await bordersAt(h.xy).catch(()=>[])).filter(b=>b!==h.border),order={2:0,3:1,1:2,4:3};
+  return xy=>{if(h.border.off(xy)<=EDGE)return null;const b=l.filter(b=>b.has(xy)&&!(b.rank===4&&b.has(h.xy))).sort((a,b)=>order[a.rank]-order[b.rank]||a.area-b.area)[0];
+   return b?{name:b.name,xy:b.mid,km:b.reach(b.mid)/1000,keys:b.keys??=[...new Set(b.names.map(bare))],border:b}:{name:'',xy:h.xy,km:h.km,keys:[]};};
+ }
  // Much smaller or bigger ones count when they're beside it, like the Castro and the Mission. When one lies in the other
  // they don't. In the big districts of Taipei or Berlin, everything small does.
  const beside=o=>h.km<=2.5&&o.rank>1&&o.km>=h.km*.4&&o.km<=h.km*2.5&&!small1(o)&&apart(o.xy,h.xy)>=650*Math.max(o.km,h.km),fits=o=>district(h)?district(o)||o.rank>1&&!small1(o)&&o.km>=h.km*.6&&o.km<=h.km*1.7:o.km>=h.km*.6&&o.km<=h.km*1.7&&o.rank>1||beside(o);
@@ -41,7 +60,7 @@ const plain=new Set('road rd street st avenue ave boulevard blvd lane drive way 
 const small=/ (?:in|at|near|around|by|en|im|in der|bei|am)$|^(?:in(?! (?:n|and) out\b)|at|near|around|by) /,solid=/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]+$/u;
 // Every way to cut the text into a neighborhood and the rest.
 export function cuts(text){
- const w=text.replace(/[,，、@]+/g,' ').trim().split(/\s+/),out=[],add=(area,rest,words,last)=>{const r=rest.replace(small,'').trim(),k=bare(area);if(k.length>1&&!plain.has(k)&&r.length>1&&!key(r).split(' ').every(x=>plain.has(x)))out.push({k,rest:r,words,last});};
+ const w=text.replace(/[,，、@]+/g,' ').trim().split(/\s+/),out=[],add=(area,rest,words,last)=>{const r=rest.replace(small,'').trim(),k=bare(area),full=key(area);if(k.length>1&&!plain.has(k)&&r.length>1&&!key(r).split(' ').every(x=>plain.has(x)))out.push({k,rest:r,words,last,full});};
  if(!w[0]||w.length>12||/^\d+\p{L}?$/u.test(w[0]))return out;
  for(let n=Math.min(4,w.length-1);n;n--){add(w.slice(-n).join(' '),w.slice(0,-n).join(' '),n,true);add(w.slice(0,n).join(' '),w.slice(n).join(' '),n-.5);}
  // Chinese, Japanese and Korean are often typed without a space: 一蘭渋谷店.
@@ -50,7 +69,13 @@ export function cuts(text){
 }
 // The best few neighborhoods for this text around a spot, then the famous ones anywhere.
 export async function findHoods(text,at,far=true){
- const c=cuts(text);if(!c.length)return [];const out=[],put=(h,x,part,d)=>{const o=out.find(o=>o.hood===h||o.rest===x.rest&&apart(o.hood.xy,h.xy)<800),made={hood:h,rest:x.rest,area:x.k,last:!!x.last,part,score:h.rank+x.words*3-(part?5:0)-d/6000};if(!o)out.push(made);
+ const c=cuts(text);if(!c.length)return [];const out=[],own=h=>h.name.split('|')[0],
+ // "Safeway Richmond District" isn't in the city of Richmond.
+ called=(h,x)=>x.full!==x.k&&/ (?:district|heights|village|town)$/.test(x.full)&&h.name.split('|').some(n=>key(n)===x.full),put=(h,x,part,d)=>{
+  // A district can be on file twice: its busy middle, 400 m wide, and all of it. It's one place, as big as the big one.
+  const two=out.find(o=>o.hood!==h&&o.rest===x.rest&&!o.part===!part&&own(o.hood)===own(h)&&!isStop(h)&&apart(o.hood.xy,h.xy)<Math.max(o.hood.km,h.km)*1000&&Math.max(o.hood.km,h.km)>Math.min(o.hood.km,h.km)*1.5);
+  if(two){const [big,mid]=two.hood.km>h.km?[two.hood,h]:[h,two.hood],m=apart(big.xy,mid.xy)/1000;two.hood={...mid,rank:Math.max(big.rank,mid.rank),keys:[...new Set([...mid.keys,...big.keys])],km:Math.max(mid.km,Math.min(big.km,big.km*.8+m*.3)),of:mid};two.score=Math.max(two.score,two.hood.rank+x.words*3-(part?5:0)-d/6000);return;}
+  const o=out.find(o=>o.hood===h||o.rest===x.rest&&apart(o.hood.xy,h.xy)<800),made={hood:h,rest:x.rest,area:x.k,last:!!x.last,part,score:h.rank+x.words*3-(part?5:0)-d/6000+(called(h,x)?4:0)};if(!o)out.push(made);
   // Mission Bay the neighborhood, rather than the stop named after it.
   else if(!part&&isStop(o.hood)&&!isStop(h))Object.assign(o,made,{score:Math.max(o.score,made.score)});};
  for(const f of at?await around(at).catch(()=>[]):[])for(const x of c){

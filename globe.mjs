@@ -1,12 +1,12 @@
 // Trips anywhere in the world, from Transitous (https://transitous.org), a free community service.
 // It gets the start and destination of a trip, and nothing else. Inside Taipei the app's own planner does the first or last part.
-import {askWalks,footSeconds} from './foot.mjs?v=145';
+import {askWalks,footSeconds} from './foot.mjs?v=146';
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {latestPlan} from './arrive.mjs?v=1';
-import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=145';
+import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=146';
 import {predictions,fix} from './live.mjs?v=4';
 import {usAddresses} from './usaddr.mjs?v=2';
-import * as tp from './tp.mjs?v=140';
+import * as tp from './tp.mjs?v=146';
 import {wayFrom,metersApart as apart} from './walk.mjs?v=140';
 const API='https://api.transitous.org/api/',taipei=xy=>xy[0]>24.94&&xy[0]<25.21&&xy[1]>121.36&&xy[1]<121.68;
 export const taiwan=xy=>xy[0]>21.8&&xy[0]<25.4&&xy[1]>119.9&&xy[1]<122.1;
@@ -252,8 +252,10 @@ export async function linesAt(xy,rail){
  const d=await ask('v6/stoptimes',{center:point(xy),radius:rail?220:50,n:200,exactRadius:true});
  return nearRows(xy,d.stopTimes||[]).flatMap(r=>[r,...(r.alts||[]).map(a=>({...r,...a}))]).filter(r=>(r.kind==='rail')===rail).map(({name,color,dark,kind,ferry,toward,stop,xy,stopId})=>({name,color,dark,kind,ferry,toward,stop,xy,stopId}));
 }
-export async function nearbyLines(xy,ask_){
+// `early` gets the first answer, before the slower question about each line's way back.
+export async function nearbyLines(xy,ask_,early){
  const d=await ask('v6/stoptimes',{center:point(xy),radius:500,n:60,...ask_}),rows=nearRows(xy,d.stopTimes).sort(nearOrder);
+ if(!ask_)early?.({rows:rows.map(r=>({...r})),tz:d.stopTimes?.[0]?.place.tz||null,note:''});
  return {rows:ask_?rows:await returns(xy,rows),tz:d.stopTimes?.[0]?.place.tz||null,note:''};
 }
 // Where a line near you goes: the next one's stops and times, from the stop you'd get on at.

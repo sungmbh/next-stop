@@ -151,8 +151,9 @@ Checked in December 2026 on the same data and the same searches. Don't repeat it
 - "coffee near Union Square", "台北101附近的咖啡廳": `askedNear` in `area.mjs` splits it, `nearSpot` in `app.js` finds the place
   (`nearWorld` outside the five cities) and lists what's closest to it. "near me" is dropped, because results are around you already.
 - "Trader Joe's Castro": `inHoods` lists the ones in that part of town, or the closest ones with their distance from it.
-  The files only have centers and sizes, so `nextDoor` in `hoods.mjs` decides which neighborhood a store is really in, and
-  `middle` corrects a big one from its parts (Summerlin). Transit stops are in the files too: `isStop` keeps their names off
+  In the five cities `borders.mjs` has the real outlines (`poi-borders-*.bin`, made by `tools/borders/`), so "in Nantun" means
+  inside its border and distances count from the border. Elsewhere the files only have centers and sizes, so `nextDoor` in
+  `hoods.mjs` decides which neighborhood a store is really in, and `middle` corrects a big one from its parts. Transit stops are in the files too: `isStop` keeps their names off
   the rows. A nearby town counts as well ("Costco Henderson"). Warehouses, offices, pharmacies and gas pumps come after the store.
 - "Din Tai Fung" and "鼎泰豐": `brands.mjs` pairs the names of Taiwan's chains, because many branches are on file in one language only.
 - "USPS Rincon Center": `besideSpot` tries the last words as a building or landmark. It only runs when nothing carries the whole text.
@@ -218,6 +219,29 @@ week. Put newly downloaded dates in `exact`, at most seven days, and replace
 `poi-paths-tp.bin` holds the road or track between each pair of stops. It is
 lined up with the order of the lists in `taipei.bin`, so if the paths or stops in
 `taipei.bin` change, rebuild it or routes will be drawn wrongly.
+
+## Opening the app
+
+People open this app at a bus stop on a weak signal. On a slow 4G connection the first departures should show within 4 seconds.
+
+- `index.html` lists every startup module, so they load at once. After raising any `?v=`, run `node tools/preload.mjs`
+  (`--check` tells you if you forgot). It also stops you if a module would load under two versions.
+- A new visitor starts in their own city (`firstCity()` in `app.js`), never in Taipei by default.
+- `nearbyLines(xy,null,early)` calls `early` with the first answer. It goes on screen right away, and the ways back and the
+  walking times follow. Don't make the first departures wait for anything else.
+- Big files wait until the first departures are in (`firstRows`): stops for the map, parks and water, and in Taipei the
+  street map. New large downloads at startup belong behind it too.
+- `tt-where.mjs` says where each `tt-*.bin` timetable has stops, so only those that serve you are loaded. After building one,
+  run `node tools/timetable-cells.mjs`.
+
+## Timetables that run out
+
+Agencies publish a few weeks at a time. After a file's last day, `usual()` in `sf-schedule.mjs` goes on with that agency's most
+recent normal week and the trip list says so (`past()` in `sf.mjs`). That's a safety net: still load the new timetable when it's out,
+and raise the `?v=` where the file is fetched. Taiwan's public holidays, when buses and the MRT run like on a Sunday, are in
+`twdays.mjs`. Add each new year from the government's office calendar, which usually comes out around May.
+
+`node tools/test-basics.mjs` checks all of this, and `node test-waypoints.mjs` checks search. Run both before publishing.
 
 ## Favorites
 

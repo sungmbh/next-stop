@@ -1,11 +1,11 @@
 // Named places all over the world, searched on the phone. They come in thousands of small files, one per area,
 // so only the ones around you, or around the city you name, are loaded. What you type stays on the phone.
-import {openPlaces,searchPlaces,apart} from './venues.mjs?v=145';
+import {openPlaces,searchPlaces,apart} from './venues.mjs?v=146';
 import {findCities} from './world.mjs?v=20';
-import {rankWaypoints,nameMatch,key} from './waypoints.mjs?v=145';
-import {findHoods,nextDoor,middle,isStop,knownHere} from './hoods.mjs?v=145';
-import {loadFar} from './marks.mjs?v=143';
-import {otherBrand} from './brands.mjs?v=145';
+import {rankWaypoints,nameMatch,key} from './waypoints.mjs?v=146';
+import {findHoods,nextDoor,middle,isStop,knownHere,bordered,EDGE} from './hoods.mjs?v=146';
+import {loadFar} from './marks.mjs?v=146';
+import {otherBrand} from './brands.mjs?v=146';
 const unzip=async u=>{const r=await fetch(u);if(!r.ok||!r.body)throw Error('Places '+r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();};
 let index=null;
 // Where each file is. "first" has places people travel to. "more" has shops, services and offices.
@@ -55,7 +55,7 @@ export function askedNear(text){
 }
 export const nearMe=text=>text.replace(/[\s,]+(?:near(?:by| me| here)|around (?:me|here)|close (?:by|to me)|in der nähe|in meiner nähe)$/i,'').replace(/^(?:附近|我附近)的?\s*(?=.{2})/u,'').replace(/^(?:내 )?근처\s+(?=.{2})/u,'');
 // What the results of a search are worth when the question was "near this spot": the name first, then how close.
-export const closestTo=(list,xy,most=8000)=>list.filter(p=>p.type!=='address'&&p.type!=='intersection'&&p.match<=1.6).map(p=>({...p,gap:apart(p.xy,xy)})).filter(p=>p.gap<=most).map(p=>({p,at:p.gap+(p.match>.6?1500:0)+(p.loose?700:0)})).sort((a,b)=>a.at-b.at).slice(0,8).map(x=>x.p);
+export const closestTo=(list,xy,most=8000,gap=p=>apart(p.xy,xy))=>list.filter(p=>p.type!=='address'&&p.type!=='intersection'&&p.match<=1.6).map(p=>({...p,gap:gap(p)})).filter(p=>p.gap<=most).map(p=>({p,at:p.gap+(p.match>.6?1500:0)+(p.loose?700:0)})).sort((a,b)=>a.at-b.at).slice(0,8).map(x=>x.p);
 // Places in Taiwan often have only a Chinese name in the lists. "Tamsui Old Street" is on the sign as 淡水老街.
 const signs={'old street':'老街','night market':'夜市',hospital:'醫院',library:'圖書館','sports center':'運動中心','district office':'區公所','elementary school':'國小','junior high school':'國中','high school':'高中','senior high school':'高中','post office':'郵局',market:'市場',park:'公園','fishing harbor':'漁港',waterfall:'瀑布'};
 // "Ichiran Shibuya": look for Ichiran inside Shibuya. "named" is a city in the same text: "Balthazar Soho New York".
@@ -71,14 +71,17 @@ export async function inHoods(text,at,{far=false,named=null,look=null,allow=()=>
  let whole=all.filter(h=>!h.part);const tried=(whole.length?whole:all.slice(0,1)).slice(0,far?2:3);
  const latin=/[A-Za-z]/.test(text),title=s=>/^[a-z]/.test(s)?s.replace(/(^| )[a-z]/g,c=>c.toUpperCase()):s,called=h=>latin?h.name.split('|').pop():h.name.split('|')[0],search=look||(async(rest,xy)=>{const s=around(xy,700);await s.all.catch(()=>{});return searchPlaces(s.list.map(f=>f.places).filter(Boolean),rest,xy,s.stars);});
  // The storage and office side of a chain. Nobody takes a bus to its distribution center by asking for the store.
+ const strays=/^.{2,8}(基隆|桃園|新竹|苗栗|台中|臺中|彰化|南投|雲林|嘉義|台南|臺南|高雄|屏東|宜蘭|花蓮|台東|臺東).{0,8}(?:店|門市)$/u,HOMES={基隆:[25.13,121.74],桃園:[24.97,121.25],台中:[24.18,120.68],臺中:[24.18,120.68],彰化:[24.03,120.5]};
+ // "全聯基隆東明店" in the middle of Taipei: the pin went to the Xinyi District of the wrong city.
+ const stray=p=>{const m=strays.exec(p.label);return !!m&&apart(p.xy,HOMES[m[1]]||[0,0])>(m[1]==='基隆'?12000:26000);};
  const backroom=p=>/distribution|warehouse|corporate|(?:support|regional) office|head ?quarters|\bhq\b|money transfer/i.test(p.label+' '+(/club/i.test(p.type||'')?'':p.type||''));
  const got=await Promise.all(tried.map(async h=>{
-  h={...h,hood:await middle(h.hood).catch(()=>h.hood)};const place=isStop(h.hood)&&h.area&&!h.part?title(h.area):called(h.hood),from=h.city&&latin?'central '+place:place;
-  const reach=Math.max(h.hood.km*1000,400)+300,word=look&&latin&&/^\p{Script=Han}{2,}/u.test(h.hood.name)?signs[key(h.rest)]:null,far6=p=>apart(p.xy,h.hood.xy)<=6000,
+  h={...h,hood:await bordered(h.hood).then(x=>x.border?x:middle(x)).catch(()=>h.hood)};const edge=h.hood.border;const place=isStop(h.hood)&&h.area&&!h.part?title(h.area):called(h.hood),from=h.city&&latin&&!edge?'central '+place:place;
+  const reach=Math.max(h.hood.km*1000,400)+300,word=look&&latin&&/^\p{Script=Han}{2,}/u.test(h.hood.name)?signs[key(h.rest)]:null,gapOf=p=>edge?edge.off(p.xy):apart(p.xy,h.hood.xy),far6=p=>gapOf(p)<=(edge?300:6000),
    [plainOnes,signed]=await Promise.all([search(h.rest,h.hood.xy).catch(()=>null),word?search(h.hood.name.match(/^\p{Script=Han}+/u)[0].replace(/[區鄉鎮市]$/u,'')+word,h.hood.xy).catch(()=>null):null]);
-  let all=[...(signed||[]).map(p=>({...p,signed:true,cost:p.cost-4})),...(plainOnes||[])].filter(p=>p.match<=1.6&&p.type!=='address');
+  let all=[...(signed||[]).map(p=>({...p,signed:true,cost:p.cost-4})),...(plainOnes||[])].filter(p=>p.match<=1.6&&p.type!=='address'&&!stray(p));
   // "Target Mission" is the store, not "Targetright Marketing" in the Mission.
-  if(all.some(p=>p.match<=.6&&!p.loose&&far6(p)))all=all.filter(p=>p.match<=.6||p.known);const within=m=>all.filter(p=>apart(p.xy,h.hood.xy)<=m);
+  if(all.some(p=>p.match<=.6&&!p.loose&&far6(p)))all=all.filter(p=>p.match<=.6||p.known);const doorTo=edge?await nextDoor(h.hood):()=>null,within=m=>all.filter(p=>gapOf(p)<=(!edge?m:m<=reach?EDGE:Math.max(250,Math.min(900,h.hood.km*150))));
   // "Whole Foods Market" is the chain, "Whole Foods MRT Distribution Center" isn't a store you'd ask for.
   const often=new Map();for(const p of all)often.set(key(p.label),(often.get(key(p.label))||0)+1);const chain=[...often].sort((a,b)=>b[1]-a[1])[0],wantsBack=backroom({label:h.rest}),name=chain?.[1]>2&&chain[0].replace(/^the /,'').startsWith(key(h.rest))?chain[0]:null,twin=key(otherBrand(h.rest)?.name||'')||null,
    // "全聯 PX mart" and "全聯 永福店" are branches as much as plain "全聯". "Costco Pharmacy" is only the counter inside one.
@@ -88,21 +91,21 @@ export async function inHoods(text,at,{far=false,named=null,look=null,allow=()=>
   // Sizes aren't exact, so just outside is fine when there's none inside.
   let list=within(reach),out=0;if(!list.length){
    // None there at all: the closest ones, with how far from there they are. "Trader Joe's Castro" has one a mile off.
-   const next=look&&h.last&&!h.part&&!h.far?closestTo(all.some(main)?all.filter(p=>main(p)&&!p.loose):all.filter(p=>p.match<=.4&&!p.loose&&(wantsBack||!backroom(p))),h.hood.xy,h.city?15000:8000).slice(0,4):[];
-   if(next.length)return {hood:h.hood,score:h.score-(next[0].gap<reach*1.6?3:12),rest:h.rest,last:true,near:!h.town,closest:true,list:next.map(p=>({...p,from}))};
+   const next=look&&h.last&&!h.part&&!h.far?closestTo(all.some(main)?all.filter(p=>main(p)&&!p.loose):all.filter(p=>p.match<=.4&&!p.loose&&(wantsBack||!backroom(p))),h.hood.xy,h.city?15000:8000,gapOf).slice(0,4):[];
+   if(next.length)return {hood:h.hood,score:h.score-(next[0].gap<(edge?900:reach*1.6)?3:12),rest:h.rest,last:true,near:!h.town,closest:true,list:next.map(p=>{const o=edge&&doorTo(p.xy);return {...p,from,...(o?{area:called(o)}:{})};})};
    list=within(reach*1.6);out=3;}
   if(!list.length)return null;
   if(name)list=list.map(p=>main(p)?p:{...p,cost:p.cost+1.5});if(!wantsBack)list=list.map(p=>backroom(p)?{...p,cost:p.cost+3}:p);
   // Only "Target Optical" inside, and a Target just past the edge: that's the one that was meant.
   if(!out&&all.some(main)&&!list.some(main))list.push(...within(reach*1.6).filter(main).map(p=>({...p,cost:p.cost-3})));
   // One branch may be on file as "Pret", the rest as "Pret A Manger". They're the same chain, so only the spot counts.
-  const exact=new Set(list.filter(p=>p.match===0).map(p=>key(p.label))),door=h.city?()=>null:await nextDoor(h.hood),best=Math.min(...list.map(p=>p.match+(p.loose?.8:0)));
-  list=list.map(p=>{const other=door(p.xy),deep=o=>apart(p.xy,o.xy)/o.km/1000;return {p,other,cost:p.cost-(main(p)||exact.has(key(p.label))?p.match*2.2:0)+(other?.7+reach*.00035*(.5+Math.min(2,Math.max(0,deep(h.hood)-deep(other)))):0),far:apart(p.xy,h.hood.xy)+(other?150*Math.max(0,deep(h.hood)-deep(other)):0)};}).sort((a,b)=>a.cost-b.cost);
+  const exact=new Set(list.filter(p=>p.match===0).map(p=>key(p.label))),door=edge?doorTo:h.city?()=>null:await nextDoor(h.hood),best=Math.min(...list.map(p=>p.match+(p.loose?.8:0)));
+  list=list.map(p=>{const other=door(p.xy),deep=o=>apart(p.xy,o.xy)/o.km/1000;return {p,other,cost:p.cost-(main(p)||exact.has(key(p.label))?p.match*2.2:0)+(edge&&edge.off(p.xy)>0?.45:0)+(other?.7+reach*.00035*(.5+Math.min(2,Math.max(0,deep(h.hood)-deep(other)))):0),far:apart(p.xy,h.hood.xy)+(other?150*Math.max(0,deep(h.hood)-deep(other)):0)};}).sort((a,b)=>a.cost-b.cost);
   // Every one of them is next door: say so, with how far that is. "Philz Mission" has none in the Mission itself.
-  if(look&&h.last&&!h.part&&!h.far&&!word&&(list.some(x=>main(x.p))?list.filter(x=>main(x.p)||sister(x.p)):list).every(x=>x.other||apart(x.p.xy,h.hood.xy)>reach)){const l=list.filter(x=>x.p.match<=.6&&!x.p.loose&&(main(x.p)||!list.some(y=>main(y.p))&&(wantsBack||!backroom(x.p))));if(l.length)return {hood:h.hood,score:h.score-best*3-out-1,rest:h.rest,last:true,near:!h.town,closest:true,list:l.sort((a,b)=>a.far-b.far).slice(0,5).map(({p,other})=>({...p,gap:apart(p.xy,h.hood.xy),from,area:other?called(other):''}))};}
+  if(look&&h.last&&!h.part&&!h.far&&!word&&(list.some(x=>main(x.p))?list.filter(x=>main(x.p)||sister(x.p)):list).every(x=>x.other||(edge?gapOf(x.p)>EDGE:gapOf(x.p)>reach))){const l=list.filter(x=>x.p.match<=.6&&!x.p.loose&&(main(x.p)||!list.some(y=>main(y.p))&&(wantsBack||!backroom(x.p))));if(l.length)return {hood:h.hood,score:h.score-best*3-out-1,rest:h.rest,last:true,near:!h.town,closest:true,list:l.sort((a,b)=>a.far-b.far).slice(0,5).map(({p,other})=>({...p,gap:gapOf(p),from,area:other?called(other):''}))};}
   if(list.some(x=>!x.other)||word)list=list.filter(x=>!x.other||x.p.match<=.9||x.p.signed);if(!list.length)return null;
   // Sizes are guesses, and a town's more than most. No name is better than the wrong town.
-  return {hood:h.hood,score:h.score-best*3-out,rest:h.rest,last:h.last,near:!h.far&&!h.town,list:list.slice(0,6).map(({p,other})=>{const o=other||h.hood,name=apart(p.xy,o.xy)/o.km/1000>(o.km>4?.7:1.3)?'':other?called(other):place;return {...p,sub:[p.sub,p.sub?.includes(name)?'':name].filter(Boolean).join(' · ')};})};
+  return {hood:h.hood,score:h.score-best*3-out,rest:h.rest,last:h.last,near:!h.far&&!h.town,list:list.slice(0,6).map(({p,other})=>{const o=other||h.hood,name=(o.border?o.border.off(p.xy)>EDGE:apart(p.xy,o.xy)/o.km/1000>(o.km>4?.7:1.3))?'':other?called(other):place;return {...p,sub:[p.sub,p.sub?.includes(name)?'':name].filter(Boolean).join(' · ')};})};
  }));
  let good=got.filter(Boolean).sort((a,b)=>b.score-a.score);if(!good.length)return null;const twins=(a,b)=>a.hood.keys.some(k=>b.hood.keys.includes(k));
  // The neighborhood by that name in your city has none inside, and one 40 km away does: still yours, with the closest ones.

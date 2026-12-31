@@ -1,6 +1,6 @@
 // Search relevance is shared by local stops, named places and the worldwide geocoder.
 // Simplified and traditional spellings of a name are the same name.
-import {shared,readings} from './marks.mjs?v=143';
+import {shared,readings} from './marks.mjs?v=146';
 const simple='园圆机场国际湾车厦东华楼馆医学体图书观乐动门龙桥岛县区广庙剧艺术历爱宝陆义关兴万丰兰罗荣应头铁运长汉阳阴农会乡镇复庆宁诚达进远连桦发莲圣维纪纳标准办处银总务剑显树红绿蓝黄鱼鸟马凤鹤鸡猪饭汤面锅烧烤丽凯济团购业产东乌龟谷边过还这双号码对点灵异丹麦韩泰荷兰卫视电影戏院码头湖滨叶宾仓库经贸劳赛馆贝钢纺织纸张伟杰强',full='園圓機場國際灣車廈東華樓館醫學體圖書觀樂動門龍橋島縣區廣廟劇藝術歷愛寶陸義關興萬豐蘭羅榮應頭鐵運長漢陽陰農會鄉鎮復慶寧誠達進遠連樺發蓮聖維紀納標準辦處銀總務劍顯樹紅綠藍黃魚鳥馬鳳鶴雞豬飯湯麵鍋燒烤麗凱濟團購業產東烏龜谷邊過還這雙號碼對點靈異丹麥韓泰荷蘭衛視電影戲院碼頭湖濱葉賓倉庫經貿勞賽館貝鋼紡織紙張偉傑強';
 const pairs=new Map([...simple].map((c,i)=>[c,[...full][i]]).filter(([a,b])=>a!==b)),anySimple=new RegExp('['+[...pairs.keys()].join('')+']','g');
 export const trad=s=>s.replace(anySimple,c=>pairs.get(c));

@@ -1,10 +1,10 @@
 // Restaurants, cafés, shops and other named venues, searched on the device.
 import {places,crossStreet,hanName as onSign} from './entry.mjs?v=139';
-import {trad,otherSpelling} from './waypoints.mjs?v=145';
-import {loadMarks,loadFar,matchMarks,judge,borrowed,fold as plain} from './marks.mjs?v=143';
+import {trad,otherSpelling} from './waypoints.mjs?v=146';
+import {loadMarks,loadFar,matchMarks,judge,borrowed,fold as plain} from './marks.mjs?v=146';
 import {townAt} from './names.mjs?v=139';
-import {moreFiles} from './more.mjs?v=145';
-import {otherBrand} from './brands.mjs?v=145';
+import {moreFiles} from './more.mjs?v=146';
+import {otherBrand} from './brands.mjs?v=146';
 const cache=new Map();
 const fold=s=>trad(s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/臺/g,'台')).replace(/['’.]/g,'');
 export const norm=s=>fold(String(s)).replace(/[^\p{L}\p{N}]+/gu,' ').trim();

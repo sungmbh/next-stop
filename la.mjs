@@ -1,13 +1,13 @@
 // Los Angeles engine: the worldwide planner (live where the operator sends live data), plus the
 // operators it lacks from their published timetables.
-import * as globe from './globe.mjs?v=145';
-import * as local from './local.mjs?v=139';
+import * as globe from './globe.mjs?v=146';
+import * as local from './local.mjs?v=146';
 import {latest} from './arrive.mjs?v=1';
 import {withFerries} from './ferries.mjs?v=1';
 export const mapData=()=>withFerries(globe.mapData());
 export const findStops=globe.findStops,board=globe.board;
-export async function nearbyLines(xy){
- const [far,near]=await Promise.all([globe.nearbyLines(xy).catch(e=>e),local.nearbyLines(xy).catch(()=>({rows:[],operators:[]}))]);
+export async function nearbyLines(xy,_,early){
+ const [far,near]=await Promise.all([globe.nearbyLines(xy,null,early).catch(e=>e),local.nearbyLines(xy).catch(()=>({rows:[],operators:[]}))]);
  if(far instanceof Error&&!near.rows.length)throw far;
  const rows=[...(far.rows||[]),...near.rows].sort((a,b)=>Math.round(a.distance/150)-Math.round(b.distance/150)||a.times[0]-b.times[0]);
  return {rows,tz:'America/Los_Angeles',note:[far instanceof Error?'Live departures couldn’t load.':'',near.operators.length?'Published timetable, not live: '+near.operators.join(', ')+'.':''].filter(Boolean).join(' ')};
