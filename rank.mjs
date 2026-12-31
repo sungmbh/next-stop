@@ -1,4 +1,4 @@
-import {runningTrip} from './join.mjs';
+import {runningTrip} from './join.mjs?v=147';
 const radians=x=>x*Math.PI/180;
 const distance=(a,b)=>{const y=radians(b[0]-a[0]),x=radians(b[1]-a[1]);return 12742000*Math.asin(Math.sqrt(Math.sin(y/2)**2+Math.cos(radians(a[0]))*Math.cos(radians(b[0]))*Math.sin(x/2)**2));};
 const walk=m=>Math.ceil(m*1.22/1.28);

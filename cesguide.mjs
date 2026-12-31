@@ -1,8 +1,8 @@
-import {far} from './units.mjs?v=146';
+import {far} from './units.mjs?v=147';
 // The CES 2027 guide: one search for companies, booths, events and hotels, a day planner, hotel shuttles, badge pickup and getting around.
 import * as data from './cesdata.mjs?v=91';
 import {said} from './cessync.mjs?v=128';
-import {quick,boarding} from './vegas.mjs?v=146';
+import {quick,boarding} from './vegas.mjs?v=147';
 let typed='';
 // The two authoritative campus PDFs, linked from the CES LVCC and Venetian campus pages.
 const MAPS=[

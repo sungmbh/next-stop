@@ -1,6 +1,6 @@
 // Chains in Taiwan whose branches are on file under the English name, the Chinese one, or both. Made from the pairs in
 // the app's own Taiwan lists. "Din Tai Fung" finds the branch that's only listed as 鼎泰豐, and the other way round.
-import {key,trad} from './waypoints.mjs?v=146';
+import {key,trad} from './waypoints.mjs?v=147';
 const list=`全家便利商店|FamilyMart
 全家|FamilyMart
 統一超商|7-Eleven

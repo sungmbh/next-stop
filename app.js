@@ -1,48 +1,48 @@
-import {loadMarks,loadFar,fold,judge,called,borrowed} from './marks.mjs?v=146';
-import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets,holdWalks} from './foot.mjs?v=146';
+import {loadMarks,loadFar,fold,judge,called,borrowed} from './marks.mjs?v=147';
+import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets,holdWalks} from './foot.mjs?v=147';
 import * as wake from './wake.mjs?v=81';
 import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
-import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=146';
+import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=147';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=146';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=147';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=110';
 import * as gcal from './calendar.mjs?v=128';
-import {findPlaces,readLocation,loadVenues,sameAddress,onLate,apart as meters} from './venues.mjs?v=146';
+import {findPlaces,readLocation,loadVenues,sameAddress,onLate,apart as meters} from './venues.mjs?v=147';
 import {findNames,townAt,baseName} from './names.mjs?v=139';
 import {corners,trails,cornersNear,cornerParts} from './corners.mjs?v=139';
-import {findStations,poses,withoutFalseStations} from './stations.mjs?v=146';
-import {stationKind,nearestStations,stationRow} from './nearest.mjs?v=146';
-import {far,setWhere} from './units.mjs?v=146';
-import * as area from './area.mjs?v=146';
+import {findStations,poses,withoutFalseStations} from './stations.mjs?v=147';
+import {stationKind,nearestStations,stationRow} from './nearest.mjs?v=147';
+import {far,setWhere} from './units.mjs?v=147';
+import * as area from './area.mjs?v=147';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=140';
 import {bindMic,stopDictation} from './entry.mjs?v=139';
-import {createMap} from './map.mjs?v=146';
-import * as tp from './tp.mjs?v=146';
-import * as globe from './globe.mjs?v=146';
+import {createMap} from './map.mjs?v=147';
+import * as tp from './tp.mjs?v=147';
+import * as globe from './globe.mjs?v=147';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
 import {officialAddresses} from './officialaddr.mjs?v=110';
-import * as tc from './tc.mjs?v=146';
+import * as tc from './tc.mjs?v=147';
 import {usAddresses,startsWithNumber} from './usaddr.mjs?v=2';
-import {street} from './street.mjs?v=146';
+import {street} from './street.mjs?v=147';
 import * as bikes from './bikes.mjs?v=140';
-import {mixed,worthIt} from './mix.mjs?v=146';
+import {mixed,worthIt} from './mix.mjs?v=147';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible,catchable,withDirect} from './trips.mjs?v=137';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=146';
-import * as sf from './sf.mjs?v=146';
-import * as bay from './bay.mjs?v=146';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=147';
+import * as sf from './sf.mjs?v=147';
+import * as bay from './bay.mjs?v=147';
 import {feedAt,feedStop} from './live.mjs?v=4';
-import * as la from './la.mjs?v=146';
-import * as vegas from './vegas.mjs?v=146';
+import * as la from './la.mjs?v=147';
+import * as vegas from './vegas.mjs?v=147';
 import * as ces from './ces.mjs?v=31';
 import * as apps from './ride-apps.mjs?v=3';
 import * as cesData from './cesdata.mjs?v=91';
 import {syncCes,fixed} from './cessync.mjs?v=128';
 import {dayPlanner,redrawPlanner} from './cesmap.mjs?v=128';
-import {cesGuide,mark} from './cesguide.mjs?v=146';
+import {cesGuide,mark} from './cesguide.mjs?v=147';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -1832,7 +1832,7 @@ async function turnNotify(){
  if(mini.turning)return;mini.turning=true;
  try{
   if(await Notification.requestPermission()!=='granted'){store.put('notify',false);toast('Notifications are blocked for this app.');return;}
-  await navigator.serviceWorker.register('/sw.js');mini.reg=await navigator.serviceWorker.ready;mini.notify=true;store.put('notify',true);keepWatch();redrawWatch();
+  await navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'});mini.reg=await navigator.serviceWorker.ready;mini.notify=true;store.put('notify',true);keepWatch();redrawWatch();
  }catch{toast('Notifications aren’t available here.');}finally{mini.turning=false;}
 }
 function watchButtons(){
@@ -2215,6 +2215,9 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 // A fix has to reach a session that's already open, even mid-trip: look every minute and on return, and load it as soon as
 // nothing would be lost. A trip under way is kept and picked up again after the reload.
 let newer=false,checked=0;
+// Once the first departures are in, this release and the maps and stops you're looking at are kept on the phone, so the app
+// opens without a signal too (sw.js).
+firstRows.then(()=>setTimeout(async()=>{try{if(navigator.connection?.saveData)return;await navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'});(await navigator.serviceWorker.ready).active.postMessage({keep:performance.getEntriesByType('resource').map(r=>r.name).filter(u=>u.startsWith(location.origin)&&/\.(bin|json|webmanifest|png|jpg)(\?|$)/.test(u))});}catch{}},6000));
 async function checkVersion(){if(Date.now()-checked<50000)return;checked=Date.now();try{const mine=new URL(import.meta.url).searchParams.get('v'),v=(await (await fetch('/',{cache:'no-store'})).text()).match(/app\.js\?v=(\d+)/)?.[1];if(!v||!mine||+v<=+mine||sessionStorage.getItem('nextstop.updated')===v)return;newer=v;useNewer();}catch{}}
 function useNewer(){
  if(!newer||bringing||mini.pip||document.querySelector('dialog[open]')||document.activeElement?.matches?.('input,textarea'))return;
