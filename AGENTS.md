@@ -243,7 +243,10 @@ People open this app at a bus stop on a weak signal. On a slow 4G connection the
   only when every file is there, so what opens offline is always one complete release.
 - Never change a code file without raising its `?v=`. Phones that kept the old one would show it for up to an hour of use.
 - The page itself comes from the network whenever that answers within 2.5 seconds, so a new release shows at once.
-- `/api/` and other sites are never kept. Live times stay live, and without a signal the app says Timetable.
+- A city's place lists are kept after the first search there, and on Wi-Fi without one. Worldwide has no timetables, so only the
+  map, search and saved places work there.
+- `/api/` and other sites are never kept. A minute after the signal is gone, `liveTag()` says "Not live" on every screen, and the
+  five cities switch to the timetable.
 - Every `import` needs a `?v=`. A file without one isn't kept, and then nothing opens offline. `tools/preload.mjs` stops you.
 - To switch all this off on every phone, publish `{"off":true}` as `offline.json`.
 - `node tools/test-offline.mjs` opens, searches and plans without a signal, and tries a half-finished release and the switch.

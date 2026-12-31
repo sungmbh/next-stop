@@ -3,7 +3,7 @@ import {places,crossStreet,hanName as onSign} from './entry.mjs?v=139';
 import {trad,otherSpelling} from './waypoints.mjs?v=147';
 import {loadMarks,loadFar,matchMarks,judge,borrowed,fold as plain} from './marks.mjs?v=147';
 import {townAt} from './names.mjs?v=139';
-import {moreFiles} from './more.mjs?v=147';
+import {moreFiles} from './more.mjs?v=148';
 import {otherBrand} from './brands.mjs?v=147';
 const cache=new Map();
 const fold=s=>trad(s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/臺/g,'台')).replace(/['’.]/g,'');
@@ -37,6 +37,8 @@ export function openPlaces(d){
 // Restaurants, hotels and sights are in the first file; shops and services follow in the second.
 function files(city){if(!cache.has(city)){const x={done:[],first:null,all:null};const get=n=>part(city,n).then(p=>{x.done.push(p);return p;});x.first=get(1);x.all=Promise.all([x.first,get(2)]);x.all.catch(()=>cache.delete(city));cache.set(city,x);}return cache.get(city);}
 export const loadVenues=city=>files(city).all;
+// Brings the lists to the phone without opening them, for searching without a signal (sw.js keeps them).
+export const fetchVenues=async city=>{for(const n of [1,2])await fetch(`/poi-places-${city}-${n}.bin?v=5`).then(r=>r.arrayBuffer());};
 const words={coffee:['Café','Coffee roastery'],cafe:['Café'],cafes:['Café'],restaurants:['Restaurant'],food:['Restaurant','Fast food','Food court'],drinks:['Bar','Pub'],bars:['Bar','Pub'],drugstore:['Drugstore','Pharmacy'],pharmacy:['Pharmacy','Drugstore'],grocery:['Supermarket'],groceries:['Supermarket'],gym:['Gym'],hotels:['Hotel'],church:['Church'],doctor:['Doctor','Clinic'],bakery:['Bakery'],movies:['Cinema'],'餐廳':['Restaurant'],'咖啡':['Café'],'咖啡廳':['Café'],'藥局':['Pharmacy'],'便利商店':['Convenience store'],'超市':['Supermarket'],'飯店':['Hotel']};
 const solid=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const tier=(name,q,parts)=>rung(name.startsWith('the ')&&!q.startsWith('the ')?name.slice(4):name,q,parts);

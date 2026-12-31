@@ -45,7 +45,7 @@ async function keep(c,url,u,got){
 }
 async function trim(c,most){const all=await c.keys();for(const k of all.slice(0,Math.max(0,all.length-most)))await c.delete(k);}
 
-// After the app has opened: bring the kept release up to date, in the background and one file at a time.
+// After the app has opened: bring the kept release up to date, in the background.
 let busy=null;
 self.addEventListener('message',e=>{if(!Array.isArray(e.data?.keep))return;e.waitUntil(busy||=release().catch(()=>false).then(ok=>ok&&already(e.data.keep)).catch(()=>{}).finally(()=>{busy=null;}));});
 // Data files the page loaded before this file was in charge. They come from the browser's own cache, not the network.
@@ -61,7 +61,9 @@ async function release(){
   const ext=path===PAGE?'html':path.split('?')[0].split('.').pop(),h=new Headers(x.headers);h.delete('content-encoding');h.delete('content-length');h.set('content-type',(type[ext]||'text/html')+'; charset=utf-8');h.set('x-hash',want);await c.put(path,new Response(bytes,{status:200,headers:h}));return true;};
  // Every hour of use, each file is compared with the site. One that changed under the same number means the list can't be trusted.
  const at=+(await c.match('/kept-at').then(x=>x?.text()).catch(()=>0)||0),compare=!!at&&Date.now()-at>36e5;
- for(const [path,want] of Object.entries(list.files)){const good=await right(path,want);if(good&&!compare)continue;if(await load(path,want))continue;if(good)await caches.delete(CODE);return false;}
+ const todo=Object.entries(list.files);let whole=true,broken=false;
+ await Promise.all(Array.from({length:6},async()=>{while(whole&&todo.length){const [path,want]=todo.shift(),good=await right(path,want);if(good&&!compare)continue;if(await load(path,want).catch(()=>null)===false)broken||=good;else if(await right(path,want))continue;whole=false;}}));
+ if(!whole){if(broken)await caches.delete(CODE);return false;}
  if(!await load(PAGE,list.page)){if(await right(PAGE,list.page))await caches.delete(CODE);return false;}
  if(!at||compare)await c.put('/kept-at',new Response(String(Date.now())));
  for(const [path,k] of had)if(path!==PAGE&&path!=='/kept-at'&&!list.files[path])await c.delete(k);
