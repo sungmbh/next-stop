@@ -1,5 +1,6 @@
 // Checks of the parts everything else stands on: timetables after their last day, Taiwan's holidays, real district
 // borders, and which timetables a place needs. Run: node tools/test-basics.mjs
+import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {gunzipSync} from 'node:zlib';
@@ -38,4 +39,6 @@ const at=(f,v='')=>import(new URL(f,root).href+v),file=f=>JSON.parse(gunzipSync(
 // A timetable is only loaded where it has stops.
 {const {serves}=await at('tt-where.mjs');assert(serves('lbt',[33.7701,-118.1937])&&!serves('lbt',[34.0483,-118.2590]));assert(serves('sbmtd',[34.4208,-119.6982]));assert(serves('unknown',[0,0]));
  for(const f of readdirSync(root).filter(f=>/^tt-.*\.bin$/.test(f)))for(const s of Object.values(file(f).stops))assert(serves(f.slice(3,-4),[s[1],s[2]]),f+' '+s[0]);}
+// The offline list has to match this release, or phones keep nothing (AGENTS.md, "Without a signal").
+execFileSync(process.execPath,[new URL('offline.mjs',import.meta.url).pathname,'--check'],{stdio:['ignore','ignore','inherit']});
 console.log('Timetable, holiday, border and loading checks passed.');

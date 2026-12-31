@@ -1,48 +1,48 @@
-import {loadMarks,loadFar,fold,judge,called,borrowed} from './marks.mjs?v=146';
-import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets,holdWalks} from './foot.mjs?v=146';
+import {loadMarks,loadFar,fold,judge,called,borrowed} from './marks.mjs?v=147';
+import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets,holdWalks} from './foot.mjs?v=147';
 import * as wake from './wake.mjs?v=81';
 import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
-import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=146';
+import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=147';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
-import {languages,lang,setLanguage,tr} from './i18n.mjs?v=146';
+import {languages,lang,setLanguage,tr} from './i18n.mjs?v=147';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=110';
 import * as gcal from './calendar.mjs?v=128';
-import {findPlaces,readLocation,loadVenues,sameAddress,onLate,apart as meters} from './venues.mjs?v=146';
+import {findPlaces,readLocation,loadVenues,sameAddress,onLate,apart as meters} from './venues.mjs?v=147';
 import {findNames,townAt,baseName} from './names.mjs?v=139';
 import {corners,trails,cornersNear,cornerParts} from './corners.mjs?v=139';
-import {findStations,poses,withoutFalseStations} from './stations.mjs?v=146';
-import {stationKind,nearestStations,stationRow} from './nearest.mjs?v=146';
-import {far,setWhere} from './units.mjs?v=146';
-import * as area from './area.mjs?v=146';
+import {findStations,poses,withoutFalseStations} from './stations.mjs?v=147';
+import {stationKind,nearestStations,stationRow} from './nearest.mjs?v=147';
+import {far,setWhere} from './units.mjs?v=147';
+import * as area from './area.mjs?v=147';
 import {findCities,loadWorld} from './world.mjs?v=20';
 import {walkPath,exitsOf,signAt,progress} from './walk.mjs?v=140';
 import {bindMic,stopDictation} from './entry.mjs?v=139';
-import {createMap} from './map.mjs?v=146';
-import * as tp from './tp.mjs?v=146';
-import * as globe from './globe.mjs?v=146';
+import {createMap} from './map.mjs?v=147';
+import * as tp from './tp.mjs?v=147';
+import * as globe from './globe.mjs?v=147';
 import {taichung,taichungDoors} from './tcaddr.mjs?v=1';
 import {officialAddresses} from './officialaddr.mjs?v=110';
-import * as tc from './tc.mjs?v=146';
+import * as tc from './tc.mjs?v=147';
 import {usAddresses,startsWithNumber} from './usaddr.mjs?v=2';
-import {street} from './street.mjs?v=146';
+import {street} from './street.mjs?v=147';
 import * as bikes from './bikes.mjs?v=140';
-import {mixed,worthIt} from './mix.mjs?v=146';
+import {mixed,worthIt} from './mix.mjs?v=147';
 import * as rides from './ride.mjs?v=33';
 import {lastGood} from './lasthome.mjs?v=79';
 import {sensible,catchable,withDirect} from './trips.mjs?v=137';
-import {canSpeak,say,hush,cue} from './voice.mjs?v=146';
-import * as sf from './sf.mjs?v=146';
-import * as bay from './bay.mjs?v=146';
+import {canSpeak,say,hush,cue} from './voice.mjs?v=147';
+import * as sf from './sf.mjs?v=147';
+import * as bay from './bay.mjs?v=147';
 import {feedAt,feedStop} from './live.mjs?v=4';
-import * as la from './la.mjs?v=146';
-import * as vegas from './vegas.mjs?v=146';
+import * as la from './la.mjs?v=147';
+import * as vegas from './vegas.mjs?v=147';
 import * as ces from './ces.mjs?v=31';
 import * as apps from './ride-apps.mjs?v=3';
 import * as cesData from './cesdata.mjs?v=91';
 import {syncCes,fixed} from './cessync.mjs?v=128';
 import {dayPlanner,redrawPlanner} from './cesmap.mjs?v=128';
-import {cesGuide,mark} from './cesguide.mjs?v=146';
+import {cesGuide,mark} from './cesguide.mjs?v=147';
 
 const $=id=>document.getElementById(id);
 const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!==null&&k!==undefined&&k!==false));return n;};
@@ -394,7 +394,7 @@ function drawHome(){
  const back=me&&me.city!==city&&city!=='w'&&cities[me.city]?.engine?button('primary wide back-here',()=>{cityChosen=false;pauseFollow(true);setCity(me.city);loadNear();},icon('me'),'Show '+cities[me.city].name+' departures'):null;
  const every=inCitySF()?button('second wide all-lines',()=>go('near'),icon('bus'),'All bus and train lines'):null;
  // Rain is one line under the heading and service alerts one line after the first departures, so those stay on the screen.
- const top=list.querySelector('.head-row,h2'),rainy=rainLine(),alert=alertsBlock(),first=list.querySelector('.near-line');if(rainy)top?top.after(rainy):list.prepend(rainy);if(alert)first?first.after(alert):list.prepend(alert);
+ const top=list.querySelector('.head-row,h2'),rainy=noSignal()||rainLine(),alert=alertsBlock(),first=list.querySelector('.near-line');if(rainy)top?top.after(rainy):list.prepend(rainy);if(alert)first?first.after(alert):list.prepend(alert);
  fill(...[tabs(),back,homeButton(),plannerCard(),resumeCard(),eventCard(),cesNext(),guide].filter(Boolean),quick,list,...[every,myStopsBlock()].filter(Boolean));
 }
 // ---------- get me home ----------
@@ -451,6 +451,8 @@ function wet(now=Date.now()){
 const indoors=t=>t.walkOnly?0:t.legs.reduce((sum,l,i)=>{const m=t.between?.[i]??t.transferWalk;return sum+(i&&m<=10&&l.kind==='rail'&&t.legs[i-1].kind==='rail'?m||0:0);},0);
 const wetCost=(t,base)=>base/60000+2*t.walk-1.25*Math.min(t.walk,indoors(t));
 let rainPick=null;
+// The phone itself says it has no connection. Live times are gone then, and buses that only have live times with them.
+const noSignal=()=>navigator.onLine===false?el('div','rain-note no-signal',el('strong','','No signal'),el('span','','Showing the timetable')):null;
 function rainLine(){
  loadRain();const w=wet();if(!w)return null;
  return el('div','rain-note',el('strong','',w.from?'Rain from about '+clock(w.from):'Raining now'),el('span','',rainPick?'Less walking: '+rainPick.walk+' min instead of '+rainPick.instead:'Take an umbrella'));
@@ -1408,7 +1410,7 @@ function drawRoutes(){
  chips.append(el('span','gap'));if(by()&&to.event&&result&&planned===planKey()&&ranked()[0])out.push(el('p','leave','Leave by '+stamp(ranked()[0].leaveBy)+' to arrive on time'));if(to.event)out.push(el('div','event',icon('calendar'),el('span','clip',(to.event.title||'Calendar event')+(to.event.at?' at '+clock(to.event.at):''))));for(const [k,name] of [['bus','Bus'],['metro',cities[city].rail]]){const b=button('chip',()=>{if(modes.has(k)&&modes.size===1){toast('Keep at least one kind of transit on');return;}modes.has(k)?modes.delete(k):modes.add(k);result=null;drawRoutes();runPlan();},icon(k==='bus'?'bus':'rail'),name);b.setAttribute('aria-pressed',String(modes.has(k)));chips.append(b);}
  if(city==='tp'&&bikeCity()){const b=button('chip',()=>{store.put('bikes',!bikesOn());result=null;drawRoutes();runPlan();},icon('bike'),'YouBike');b.setAttribute('aria-pressed',String(bikesOn()));chips.append(b);}
  if(city==='lv'&&ces.showDay(when||Date.now())>=5){const b=button('chip',()=>{store.put('shuttles',!shuttlesOn());vegas.useShuttles(shuttlesOn());result=null;drawRoutes();runPlan();},icon('bus'),'CES shuttles');b.setAttribute('aria-pressed',String(shuttlesOn()));chips.append(b);}
- out.push(chips);const list=ranked();loadRain();{const flag=homeFlag();if(flag)out.push(flag);}
+ out.push(chips);const list=ranked(),gone=noSignal();if(gone)out.push(gone);loadRain();{const flag=homeFlag();if(flag)out.push(flag);}
  if(wet()&&pref!=='walk'&&list.length)out.push(button('rain-note act',()=>{pref='walk';const got=result;if(fromService(got)&&!got.walked)shortFor(got).then(()=>showShort(got));drawRoutes();preview(ranked()[0]);},el('strong','',wet().from?'Rain from about '+clock(wet().from):'Raining now'),el('span','','Show less walking')));
  if(!when&&list[0]&&!list[0].walkOnly&&planState!=='nowhere'&&result){const wait=minutesTo(list[0].leaveBy),a=from?.xy||here()?.xy,walk=a&&walkMinutes(a,to.xy);
   if(wait>=LONG_WAIT)out.push(el('div','ask rescue',el('p','','Long wait: the best way leaves in '+mins(wait)+'.'),walk&&walk<=Math.min(45,wait+duration(list[0])+5)?button('second wide',()=>openWay('walk'),icon('walk'),'Walk '+mins(walk)):null,a&&apps.services(local(a),a,to.xy).uber?button('second wide',()=>openWay('car'),icon('car'),'Taxi and ride apps'):null));}
@@ -1832,7 +1834,7 @@ async function turnNotify(){
  if(mini.turning)return;mini.turning=true;
  try{
   if(await Notification.requestPermission()!=='granted'){store.put('notify',false);toast('Notifications are blocked for this app.');return;}
-  await navigator.serviceWorker.register('/sw.js');mini.reg=await navigator.serviceWorker.ready;mini.notify=true;store.put('notify',true);keepWatch();redrawWatch();
+  await navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'});mini.reg=await navigator.serviceWorker.ready;mini.notify=true;store.put('notify',true);keepWatch();redrawWatch();
  }catch{toast('Notifications aren’t available here.');}finally{mini.turning=false;}
 }
 function watchButtons(){
@@ -2215,6 +2217,9 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 // A fix has to reach a session that's already open, even mid-trip: look every minute and on return, and load it as soon as
 // nothing would be lost. A trip under way is kept and picked up again after the reload.
 let newer=false,checked=0;
+// Once the first departures are in, this release and the maps and stops you're looking at are kept on the phone, so the app
+// opens without a signal too (sw.js).
+firstRows.then(()=>setTimeout(async()=>{try{if(navigator.connection?.saveData)return;await navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'});(await navigator.serviceWorker.ready).active.postMessage({keep:performance.getEntriesByType('resource').map(r=>r.name).filter(u=>u.startsWith(location.origin)&&/\.(bin|json|webmanifest|png|jpg)(\?|$)/.test(u))});}catch{}},6000));
 async function checkVersion(){if(Date.now()-checked<50000)return;checked=Date.now();try{const mine=new URL(import.meta.url).searchParams.get('v'),v=(await (await fetch('/',{cache:'no-store'})).text()).match(/app\.js\?v=(\d+)/)?.[1];if(!v||!mine||+v<=+mine||sessionStorage.getItem('nextstop.updated')===v)return;newer=v;useNewer();}catch{}}
 function useNewer(){
  if(!newer||bringing||mini.pip||document.querySelector('dialog[open]')||document.activeElement?.matches?.('input,textarea'))return;
@@ -2222,7 +2227,10 @@ function useNewer(){
  if(going)keepTrip();sessionStorage.setItem('nextstop.updated',newer);location.reload();
 }
 const lookForNewer=()=>{if(document.visibilityState!=='visible')return;checkVersion();useNewer();};
-setInterval(lookForNewer,60000);addEventListener('online',lookForNewer);addEventListener('pageshow',lookForNewer);
+setInterval(lookForNewer,60000);addEventListener('online',lookForNewer);
+// Losing or finding the signal shows at once, and live times come back by themselves.
+for(const e of ['offline','online'])addEventListener(e,()=>{const back=e==='online',draw=()=>{if(screen==='home'&&!launch)drawHome();else if(screen==='routes')drawRoutes();};touching?owe(draw):draw();if(back&&screen==='home'&&!launch)loadNear();else if(back&&screen==='routes'&&how==='transit')runPlan();});
+addEventListener('pageshow',lookForNewer);
 history.replaceState({s:'home',d:0},'');setCity(city);loadCalendar(true);if(!launch){checkVersion();bringBack();}
 if(signedBack&&signedBack!=='quiet')toast({ok:'Google Calendar connected',denied:'Calendar access wasn’t allowed, so nothing changed',expired:'That sign-in timed out. Please try again.',failed:'Google sign-in didn’t work. Please try again.'}[signedBack]);
 // A home-screen shortcut: one tap to routes home, or to 22nd Street Caltrain (the public station, not anyone's address).

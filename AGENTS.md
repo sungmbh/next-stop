@@ -234,6 +234,20 @@ People open this app at a bus stop on a weak signal. On a slow 4G connection the
 - `tt-where.mjs` says where each `tt-*.bin` timetable has stops, so only those that serve you are loaded. After building one,
   run `node tools/timetable-cells.mjs`.
 
+## Without a signal
+
+`sw.js` keeps the app on the phone, so it opens underground too, with timetables, saved stops, search and trips from what's stored.
+
+- After raising any `?v=` or changing any code file or `index.html`, run `node tools/preload.mjs`, then `node tools/offline.mjs`.
+  The second one lists every code file with its fingerprint in `offline.json`. `sw.js` keeps a file only if it matches, and the page
+  only when every file is there, so what opens offline is always one complete release.
+- Never change a code file without raising its `?v=`. Phones that kept the old one would show it for up to an hour of use.
+- The page itself comes from the network whenever that answers within 2.5 seconds, so a new release shows at once.
+- `/api/` and other sites are never kept. Live times stay live, and without a signal the app says Timetable.
+- Every `import` needs a `?v=`. A file without one isn't kept, and then nothing opens offline. `tools/preload.mjs` stops you.
+- To switch all this off on every phone, publish `{"off":true}` as `offline.json`.
+- `node tools/test-offline.mjs` opens, searches and plans without a signal, and tries a half-finished release and the switch.
+
 ## Timetables that run out
 
 Agencies publish a few weeks at a time. After a file's last day, `usual()` in `sf-schedule.mjs` goes on with that agency's most

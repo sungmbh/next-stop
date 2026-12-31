@@ -1,6 +1,6 @@
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {addAirportRail} from './airport-mrt.mjs?v=1';
-import {dayOff} from './twdays.mjs?v=146';
+import {dayOff} from './twdays.mjs?v=147';
 import {lastTrain} from './tplast.mjs?v=82';
 // Taipei transit engine: data loading, stop search, routing and departures. No screen code here.
 let dataset=null,load=null,lastTimes=null;

@@ -8,6 +8,7 @@ while(queue.length){const at=queue.shift(),code=text(at.split('?')[0]);
  for(const [,to] of code.matchAll(/^\s*(?:import|export)\s*(?:[\w*{][^;'"]*?\bfrom\s*)?['"]\.\/([\w-]+\.mjs\?v=\d+)['"]/gm))if(!seen.has(to)){seen.add(to);queue.push(to);}}
 const tags='<!--modules-->'+[...seen].map(f=>`<link rel="modulepreload" href="/${f}">`).join('')+'<!--/modules-->';
 const next=/<!--modules-->.*<!--\/modules-->/s.test(page)?page.replace(/<!--modules-->.*<!--\/modules-->/s,tags):page.replace(/(?=<script type="module")/,tags);
+for(const f of ['app.js',...[...seen].map(f=>f.split('?')[0])]){const bare=/['"]\.\/[\w-]+\.mjs['"]/.exec(text(f));if(bare){console.error(f+' loads '+bare[0]+' without a ?v= number');process.exit(1);}}
 const names=[...seen].map(f=>f.split('?')[0]),twice=names.filter((n,i)=>names.indexOf(n)!==i);
 if(twice.length){console.error('Loaded under two versions:',twice.join(', '));process.exit(1);}
 if(process.argv.includes('--check')){if(next!==page){console.error('index.html is out of date. Run: node tools/preload.mjs');process.exit(1);}console.log(seen.size+' modules, up to date');}
