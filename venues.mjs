@@ -3,7 +3,7 @@ import {places,crossStreet,hanName as onSign} from './entry.mjs?v=139';
 import {trad,otherSpelling} from './waypoints.mjs?v=143';
 import {loadMarks,loadFar,matchMarks,judge,borrowed,fold as plain} from './marks.mjs?v=143';
 import {townAt} from './names.mjs?v=139';
-import {moreFiles} from './more.mjs?v=143';
+import {moreFiles} from './more.mjs?v=144';
 const cache=new Map();
 const fold=s=>trad(s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/臺/g,'台')).replace(/['’.]/g,'');
 export const norm=s=>fold(String(s)).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -39,7 +39,9 @@ export const loadVenues=city=>files(city).all;
 const words={coffee:['Café','Coffee roastery'],cafe:['Café'],cafes:['Café'],restaurants:['Restaurant'],food:['Restaurant','Fast food','Food court'],drinks:['Bar','Pub'],bars:['Bar','Pub'],drugstore:['Drugstore','Pharmacy'],pharmacy:['Pharmacy','Drugstore'],grocery:['Supermarket'],groceries:['Supermarket'],gym:['Gym'],hotels:['Hotel'],church:['Church'],doctor:['Doctor','Clinic'],bakery:['Bakery'],movies:['Cinema'],'餐廳':['Restaurant'],'咖啡':['Café'],'咖啡廳':['Café'],'藥局':['Pharmacy'],'便利商店':['Convenience store'],'超市':['Supermarket'],'飯店':['Hotel']};
 const solid=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const tier=(key,q,parts)=>key===q?0:key.startsWith(q)?(key[q.length]===' '?.4:1):(' '+key).includes(' '+q)?1.4:solid.test(q)&&key.includes(q)?1.6:parts.every(w=>(' '+key).includes(' '+w))?2:q.length>3&&key.includes(q)?3:Infinity;
-export const apart=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180));
+// Flat is close enough nearby. Far away it isn't: Taipei to San Francisco goes over the Pacific, not around the other side.
+const round=(a,b)=>{const r=Math.PI/180,x=Math.sin((b[0]-a[0])*r/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin((b[1]-a[1])*r/2)**2;return 12742000*Math.asin(Math.sqrt(Math.min(1,x)));};
+export const apart=(a,b)=>Math.abs(a[1]-b[1])<3&&Math.abs(a[0]-b[0])<3?Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180)):round(a,b);
 // One wrong, missing, extra or swapped letter, for a word that may still be half typed.
 function near1(a,b){
  if(b.startsWith(a))return true;let i=0;while(i<a.length&&a[i]===b[i])i++;const x=a.slice(i),y=b.slice(i);

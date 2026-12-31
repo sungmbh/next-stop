@@ -78,11 +78,11 @@ assert.equal(bare('Gangnam-gu'),'gangnam');assert.equal(bare('The Mission Distri
 for(const t of ['Xinyi Road','Shibuya Station','Starbucks','123 Main Street'])assert.equal(cuts(t).length,0,t);
 console.log('Waypoint and Airport MRT regression checks passed.');
 // A pin that borrows a landmark's name from somewhere else is dropped, and the real one and its neighbors stay.
-{const {wrongPin}=await import('./venues.mjs?v=143'),mark={names:['santa monica pier'],xy:[34.00892,-118.49789],fame:16},at=(label,xy,type='Place')=>wrongPin([mark],{label,xy,type});
+{const {wrongPin}=await import('./venues.mjs?v=144'),mark={names:['santa monica pier'],xy:[34.00892,-118.49789],fame:16},at=(label,xy,type='Place')=>wrongPin([mark],{label,xy,type});
  assert(at('Santa Monica Pier, CA',[33.9461,-118.3816],'Beach'));assert(at('Santa Monica Pier Los Angeles',[33.9802,-118.4587],'Amusement park'));assert(at('Santa Monica Pier and 3rd St Promenade',[34.1737,-118.5355],'Pier'));
  assert(!at('Santa Monica Pier',[34.0089,-118.4979]));assert(!at('Santa Monica Pier Surf Shop',[34.0153,-118.4942],'Beach'));assert(!at('Santa Monica Pier Dental',[34.1,-118.3],'Dentist'));}
 // The same everywhere in the world, from the list of world-famous places.
-{const {loadFar,borrowed,readings}=await import('./marks.mjs?v=143'),{apart}=await import('./venues.mjs?v=143'),far=await loadFar(),fake=(label,xy,type,address='')=>borrowed(far,{label,xy,type,address,kind:'venue'},apart);
+{const {loadFar,borrowed,readings}=await import('./marks.mjs?v=143'),{apart}=await import('./venues.mjs?v=144'),far=await loadFar(),fake=(label,xy,type,address='')=>borrowed(far,{label,xy,type,address,kind:'venue'},apart);
  assert(fake('Eiffel Tower',[48.8700,2.3500],'Monument'));assert(fake('Eiffel Tower, Paris, France',[48.8700,2.3500],'Place'));assert(fake('Louvre Museum in Paris France',[48.8640,2.3650],'Art museum','Rue De Malte'));assert(fake('Paris Louvre Museum',[48.8640,2.3650],'Museum'));
  assert(fake('Taronga Zoo',[-33.86,151.05],'Zoo','Bradley Heads Road'));assert(fake('St. Peter\u2019s Basilica Vatican City',[41.9010,12.4830],'Church'));
  // The real one, a restaurant of that name, a copy on another continent, a zoo gate, a branch, another parish and another fort all stay.
@@ -97,3 +97,18 @@ console.log('Waypoint and Airport MRT regression checks passed.');
  const real={label:'Checkpoint Charlie',xy:[52.5075,13.3904],kind:'pin'},other={label:'Checkpoint Charlie, Berlin',xy:[52.5100,13.3700],kind:'venue',type:'Travel service'},cafe={...other,label:'Checkpoint Charlie',type:'Café'};
  assert.deepEqual(rankWaypoints('checkpoint charlie',[other,real,cafe],[52.52,13.405]).map(p=>p.type),[undefined,'Café']);}
 console.log('Wrong-pin checks passed.');
+// Only a kind of station was typed: the closest ones come first, whatever else has those words in its name.
+{const {stationKind,nearestStations,stationRow}=await import('./nearest.mjs?v=144'),id=q=>stationKind(q)?.id;
+ for(const [q,k] of Object.entries({'caltrain station':'caltrain','Caltrain sta':'caltrain','the nearest BART station':'bart','mrt station':'metro','捷運站':'metro','地铁站':'metro','subway station':'metro','U-Bahnhof':'metro','지하철역':'metro','hsr station':'hsr','高铁站':'hsr','train station':'train','火車站':'train','nächster Bahnhof':'train','estación de tren':'train','기차역':'train','S-Bahn':'sbahn','monorail':'monorail','amtrak station':'amtrak'}))assert.equal(id(q),k,q);
+ // A name in it, or a word that's mostly something else.
+ for(const q of ['union station','caltrain station palo alto','gare du nord','Bahnhofstraße','Bartlett','subway','metro','station','trader joes','king street station'])assert.equal(stationKind(q),null,q);
+ assert.equal(stationKind('bart').asked,false);assert.equal(stationKind('bart station').asked,true);
+ const at=[37.7936,-122.3958],stops={a:['San Jose Diridon Caltrain',37.3297,-121.9030],b:['San Francisco Caltrain',37.7764,-122.3950],c:['San Francisco Caltrain',37.7763,-122.3949],d:['22nd Street Caltrain',37.7576,-122.3919]},engine={indexes:async()=>[{provider:'CT',index:{stops}},{provider:'SF',index:{stops:{x:['22nd St Caltrain Station/Iowa',37.7575,-122.3920]}}}]};
+ const got=await nearestStations('sf',stationKind('caltrain station'),at,engine);assert.deepEqual(got.map(p=>p.label),['San Francisco Caltrain (4th & King)','22nd Street Caltrain','San Jose Diridon Caltrain']);
+ assert(stationRow({label:'22nd St Caltrain Station/Iowa',kind:'bus'}));assert(stationRow({label:'Bart Station',kind:'venue',type:'Train station'}));assert(!stationRow({label:'Bart Information Booth',kind:'venue',type:'Travel service'}));
+ // Elsewhere the trip service says what stops where. Buses don't count, and a station's platforms are one row.
+ const real=globalThis.fetch,stop=(name,lat,lon,modes,importance=0,stopId='de-VBB_1')=>({name,lat,lon,modes,importance,stopId});
+ globalThis.fetch=async()=>new Response(JSON.stringify([stop('Alexanderplatz/Bus',52.5201,13.4051,['BUS']),stop('U Alexanderplatz (Berlin)',52.5215,13.4111,['SUBWAY'],2),stop('U Alexanderplatz (Berlin)',52.5217,13.4113,['SUBWAY'],1),stop('U Rotes Rathaus (Berlin)',52.5188,13.4080,['SUBWAY'],1),stop('Spandauer Str.',52.5200,13.4060,['TRAM'],1)]));
+ const u=await nearestStations('w',stationKind('U-Bahnhof'),[52.52,13.405],{});globalThis.fetch=real;assert.deepEqual(u.map(p=>p.label),['U Rotes Rathaus','U Alexanderplatz']);}
+{const {apart}=await import('./venues.mjs'),sf=[37.7749,-122.4194];assert(Math.abs(apart([25.033,121.5654],sf)-10370000)<60000);assert(Math.abs(apart(sf,[25.033,121.5654])-10370000)<60000);assert(Math.abs(apart(sf,[37.7936,-122.3958])-2940)<60);}
+console.log('Closest-station checks passed.');

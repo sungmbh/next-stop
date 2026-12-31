@@ -1,6 +1,6 @@
 // Trips anywhere in the world, from Transitous (https://transitous.org), a free community service.
 // It gets the start and destination of a trip, and nothing else. Inside Taipei the app's own planner does the first or last part.
-import {askWalks,footSeconds} from './foot.mjs?v=143';
+import {askWalks,footSeconds} from './foot.mjs?v=144';
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {latestPlan} from './arrive.mjs?v=1';
 import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=143';
@@ -188,6 +188,9 @@ export async function lookup(text,near){
  const exact=await us,ranked=rankWaypoints(text,exact.length?out.filter(p=>p.exact||p.kind!=='pin'):out,near);
  return [...exact,...ranked].slice(0,10);
 }
+// Every stop in an area, with the kinds of vehicle that stop there.
+export const stopsWithin=([a,b],half)=>{const w=half/Math.max(.2,Math.cos(a*Math.PI/180));return ask('v1/map/stops',{min:point([a-half,b-w]),max:point([a+half,b+w])});};
+export const hsrStations=async()=>(await loadHsr()).stations;
 // The airport directory points at the airfield, often a runway. Trips have to end where trains and buses stop, so this finds that place.
 const atAirport=/airport|a[eé]roport|flughafen|luchthaven|lufthavn|flygplats|lentoasema|letišt|lotnisko|repülőtér|havaliman|空港|공항|机场|機場|t[eé]rminal|ターミナル|터미널|航站|航廈|สนามบิน|ท่าอากาศยาน/i;
 const notDoor=/park(ing|platz| & |\+)|p\+r|cargo|fracht|hotel|rental|employee|long.term|economy|hangar|car hire|maintenance|post|school|police|fire|industr|business|logist|office|bldg|building|service rd|貨|화물|주차|駐車|停車|staff|personal|depot|garage|former|blvd|street|avenue|\bave\b|\bst\b|\brd\b|road/i;

@@ -1,8 +1,8 @@
 // Train and metro stations and ferry terminals anywhere, by name: "高雄車站", "Nangang high speed rail station", "Alameda ferry".
 // The list comes from OpenStreetMap by way of Overture Maps (tools/places/14-stations.py). It's only read when the
 // text you typed has a word for a station in it.
-import {moreFiles} from './more.mjs?v=143';
-import {norm} from './venues.mjs?v=143';
+import {moreFiles} from './more.mjs?v=144';
+import {norm} from './venues.mjs?v=144';
 import {townAt} from './names.mjs?v=139';
 const latin=/\b(?:high[ -]speed(?: rail| train)?|hsr|thsr|tra|railway|railroad|rail|trains?|amtrak|bart|caltrain|metro|mrt|subway|station|hauptbahnhof|hbf|bahnhof|gare(?: (?:de|du|d))?|estaci[oó]n(?: de)?|estacio|stazione(?: di)?|ferry|ferries|terminal|ferry building|dock|landing|stop|the|to)\b/giu;
 const cjk=/高速鐵路|高鐵|台鐵|臺鐵|火車站|車站|火車|捷運站|捷運|地鐵站|地鐵|渡輪碼頭|渡輪|碼頭|駅|站$|역$/gu;
@@ -44,6 +44,10 @@ async function find(q,at,town=''){
   const town=await townAt(p.xy).catch(()=>''),other=show===p.name?p.en:p.name;
   return {label,english:other||undefined,sub:[other&&core(other)!==core(show)?other:'',p.type,town&&'near '+town].filter(Boolean).join(' · '),xy:p.xy,kind:'pin',type:p.type,match:sure(p,i)?0:1,whole:p.score<.5,sure:sure(p,i)&&known,cost:-1,world:true,station:true,base:core(show)};
  }));
+}
+// The other name of a station at this spot: Wanhua for 萬華.
+export async function otherName(name,xy){
+ const k=core(name);let best='',far=1500;for(const f of await moreFiles('st',k))for(let i=0;i<f.size;i++)if(f.english[i]&&f.kinds[f.kind[i]]!=='High-speed rail station'&&core(f.names[i])===k){const m=apart([f.lat[i],f.lon[i]],xy);if(m<far){far=m;best=f.english[i];}}return best;
 }
 // A shop or a stray pin that only borrows the station's name isn't the station.
 export const poses=(p,stations)=>p.kind==='venue'&&/^(?:Train|Metro|Subway|Light rail|High-speed rail) station$|^Travel and transportation$/.test(p.type)&&stations.some(s=>!s.match)||!p.station&&p.kind!=='rail'&&/station$/i.test(p.type||'')&&stations.some(s=>!s.match&&![p.label,p.english].some(n=>n&&core(n).includes(s.base)))||!p.station&&p.kind!=='rail'&&!p.waypoint&&stations.some(s=>!s.match&&[p.label,p.english].some(n=>n&&(norm(n)===norm(s.label)||core(n)===s.base&&asks.test(n))));
