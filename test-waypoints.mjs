@@ -72,17 +72,17 @@ const branch=pin('Paul',[48.8606,2.3522]),others=[[48.87,2.30],[48.84,2.38],[48.
 assert.equal(rankWaypoints('Paul',[...others,pin('Paul',[48.87,2.30],{kind:'pin'}),branch],paris)[0],branch);
 assert.equal(rankWaypoints('Eiffel Tower',[stray],paris)[0],stray);
 // "Ichiran Shibuya": the neighborhood and the rest, with or without a space or a small word in between.
-const {cuts,bare}=await import('./hoods.mjs?v=135'),cut=(t,k,rest)=>assert(cuts(t).some(c=>c.k===k&&c.rest===rest),t);
+const {cuts,bare}=await import('./hoods.mjs?v=145'),cut=(t,k,rest)=>assert(cuts(t).some(c=>c.k===k&&c.rest===rest),t);
 cut('Ichiran Shibuya','shibuya','Ichiran');cut('coffee in Kreuzberg','kreuzberg','coffee');cut('一蘭渋谷店','渋谷','一蘭');cut('鼎泰豐 信義區','信義','鼎泰豐');cut('Starbucks Shibuya Station','shibuya','Starbucks');cut('tim ho wan mong kok','mong kok','tim ho wan');
 assert.equal(bare('Gangnam-gu'),'gangnam');assert.equal(bare('The Mission District'),'mission');assert.equal(bare("Da'an District"),'daan');
 for(const t of ['Xinyi Road','Shibuya Station','Starbucks','123 Main Street'])assert.equal(cuts(t).length,0,t);
 console.log('Waypoint and Airport MRT regression checks passed.');
 // A pin that borrows a landmark's name from somewhere else is dropped, and the real one and its neighbors stay.
-{const {wrongPin}=await import('./venues.mjs?v=144'),mark={names:['santa monica pier'],xy:[34.00892,-118.49789],fame:16},at=(label,xy,type='Place')=>wrongPin([mark],{label,xy,type});
+{const {wrongPin}=await import('./venues.mjs?v=145'),mark={names:['santa monica pier'],xy:[34.00892,-118.49789],fame:16},at=(label,xy,type='Place')=>wrongPin([mark],{label,xy,type});
  assert(at('Santa Monica Pier, CA',[33.9461,-118.3816],'Beach'));assert(at('Santa Monica Pier Los Angeles',[33.9802,-118.4587],'Amusement park'));assert(at('Santa Monica Pier and 3rd St Promenade',[34.1737,-118.5355],'Pier'));
  assert(!at('Santa Monica Pier',[34.0089,-118.4979]));assert(!at('Santa Monica Pier Surf Shop',[34.0153,-118.4942],'Beach'));assert(!at('Santa Monica Pier Dental',[34.1,-118.3],'Dentist'));}
 // The same everywhere in the world, from the list of world-famous places.
-{const {loadFar,borrowed,readings}=await import('./marks.mjs?v=143'),{apart}=await import('./venues.mjs?v=144'),far=await loadFar(),fake=(label,xy,type,address='')=>borrowed(far,{label,xy,type,address,kind:'venue'},apart);
+{const {loadFar,borrowed,readings}=await import('./marks.mjs?v=143'),{apart}=await import('./venues.mjs?v=145'),far=await loadFar(),fake=(label,xy,type,address='')=>borrowed(far,{label,xy,type,address,kind:'venue'},apart);
  assert(fake('Eiffel Tower',[48.8700,2.3500],'Monument'));assert(fake('Eiffel Tower, Paris, France',[48.8700,2.3500],'Place'));assert(fake('Louvre Museum in Paris France',[48.8640,2.3650],'Art museum','Rue De Malte'));assert(fake('Paris Louvre Museum',[48.8640,2.3650],'Museum'));
  assert(fake('Taronga Zoo',[-33.86,151.05],'Zoo','Bradley Heads Road'));assert(fake('St. Peter\u2019s Basilica Vatican City',[41.9010,12.4830],'Church'));
  // The real one, a restaurant of that name, a copy on another continent, a zoo gate, a branch, another parish and another fort all stay.
@@ -98,7 +98,7 @@ console.log('Waypoint and Airport MRT regression checks passed.');
  assert.deepEqual(rankWaypoints('checkpoint charlie',[other,real,cafe],[52.52,13.405]).map(p=>p.type),[undefined,'Café']);}
 console.log('Wrong-pin checks passed.');
 // Only a kind of station was typed: the closest ones come first, whatever else has those words in its name.
-{const {stationKind,nearestStations,stationRow}=await import('./nearest.mjs?v=144'),id=q=>stationKind(q)?.id;
+{const {stationKind,nearestStations,stationRow}=await import('./nearest.mjs?v=145'),id=q=>stationKind(q)?.id;
  for(const [q,k] of Object.entries({'caltrain station':'caltrain','Caltrain sta':'caltrain','the nearest BART station':'bart','mrt station':'metro','捷運站':'metro','地铁站':'metro','subway station':'metro','U-Bahnhof':'metro','지하철역':'metro','hsr station':'hsr','高铁站':'hsr','train station':'train','火車站':'train','nächster Bahnhof':'train','estación de tren':'train','기차역':'train','S-Bahn':'sbahn','monorail':'monorail','amtrak station':'amtrak'}))assert.equal(id(q),k,q);
  // A name in it, or a word that's mostly something else.
  for(const q of ['union station','caltrain station palo alto','gare du nord','Bahnhofstraße','Bartlett','subway','metro','station','trader joes','king street station'])assert.equal(stationKind(q),null,q);
@@ -112,3 +112,16 @@ console.log('Wrong-pin checks passed.');
  const u=await nearestStations('w',stationKind('U-Bahnhof'),[52.52,13.405],{});globalThis.fetch=real;assert.deepEqual(u.map(p=>p.label),['U Rotes Rathaus','U Alexanderplatz']);}
 {const {apart}=await import('./venues.mjs'),sf=[37.7749,-122.4194];assert(Math.abs(apart([25.033,121.5654],sf)-10370000)<60000);assert(Math.abs(apart(sf,[25.033,121.5654])-10370000)<60000);assert(Math.abs(apart(sf,[37.7936,-122.3958])-2940)<60);}
 console.log('Closest-station checks passed.');
+// A store and a part of town.
+{const {cuts,isStop,nextDoor}=await import('./hoods.mjs?v=145'),{otherBrand}=await import('./brands.mjs?v=145'),{nameMatch}=await import('./waypoints.mjs?v=145');
+ // "in n out" keeps its "in". A small word in front of anything else goes.
+ assert(cuts('in n out spring valley').some(c=>c.k==='spring valley'&&c.rest==='in n out'));assert(cuts('coffee in noe valley').some(c=>c.k==='noe valley'&&c.rest==='coffee'));
+ // Transit stops share the files with the neighborhoods.
+ const h=(name,km=1,rank=3)=>({name,km,rank,xy:[0,0],keys:[]});
+ for(const n of ['UCSF/Mission Bay station','MUNI Metro Stop - Church & Market','士林3號廣場|Shilin Plaza No. 3','渋谷駅'])assert(isStop(h(n)),n);
+ for(const n of ['Mission Bay','Castro District','信義區|Xinyi','Friedrichshain-Kreuzberg','Prenzlauer Berg'])assert(!isStop(h(n)),n);
+ assert(isStop(h('Muni Market & Dolores',.8,1)));
+ // Chains in Taiwan are on file in either language.
+ assert.equal(otherBrand('din tai fung').name,'鼎泰豐');assert.equal(otherBrand('鼎泰丰').name,'Din Tai Fung');assert.equal(otherBrand("mcdonald's").name,'麥當勞');assert.equal(otherBrand('starbu').name,'星巴克');assert.equal(otherBrand('noodles'),null);assert.equal(otherBrand('台北'),null);
+ assert.equal(nameMatch('The UPS Store','ups store'),0);}
+console.log('Store and neighborhood checks passed.');

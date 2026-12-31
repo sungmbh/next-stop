@@ -1,6 +1,6 @@
 // "Ichiran Shibuya", "鼎泰豐信義", "coffee in Kreuzberg": which part of town, and what's left to look for there.
 // Neighborhoods, districts, small towns and stations come in small files, one per area. What you type stays on the phone.
-import {key} from './waypoints.mjs?v=143';
+import {key} from './waypoints.mjs?v=145';
 const unzip=async u=>{const r=await fetch(u);if(!r.ok||!r.body)throw Error('Neighborhoods '+r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();};
 const apart=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180));
 // "Xinyi District", "Gangnam-gu", "the Mission" and "渋谷駅" are Xinyi, Gangnam, Mission and 渋谷.
@@ -16,15 +16,29 @@ async function around(at,reach=30000,most=24){
  for(let i=0;i<d.s.length;i++){const s=d.s[i]/1e3,w=d.w[i]/1e3,y=Math.max(s-at[0],0,at[0]-s-d.t[i]/1e3),x=Math.min(...[-360,0,360].map(o=>Math.max(w-at[1]-o,0,at[1]+o-w-d.l[i]/1e3))),m=Math.hypot(y*111195,x*111195*Math.cos(at[0]*Math.PI/180));if(m<reach)near.push([m,i]);}
  const got=await Promise.allSettled(near.sort((a,b)=>a[0]-b[0]).slice(0,most).map(([,i])=>file(i,d.v)));if(near.length&&!got.some(g=>g.value))throw Error('Neighborhoods');return got.map(g=>g.value).filter(Boolean);
 }
+// Transit stops are in the files too, for "coffee Church and 24th". Nobody lives in "MUNI F Line Market - Duboce", though.
+export const isStop=h=>/\b(?:station|stop|muni|elevator|bart|caltrain)\b|\/.*, ?SF$|plaza no|廣場|喫煙|[站駅역]$/iu.test(h.name)||h.km===.8&&h.rank<2;
+// Summerlin's center on file is miles north of most of it. Its own parts (Centre, North, South, West) say where it is.
+export async function middle(h){
+ if(h.km<=4)return h;const parts=[];
+ for(const f of await around(h.xy,h.km*1000,12).catch(()=>[]))for(const o of f.list)if(o!==h&&o.km<h.km&&apart(o.xy,h.xy)<h.km*1300&&o.keys.some(k=>h.keys.some(x=>k.startsWith(x+' ')&&/^(?:north|south|east|west|centre|center|central)$/.test(k.slice(x.length+1))))&&!parts.some(p=>p.keys[0]===o.keys[0]))parts.push(o);
+ if(parts.length<3)return h;const xy=[0,1].map(i=>parts.reduce((s,p)=>s+p.xy[i],0)/parts.length);return {...h,xy,km:Math.min(h.km,Math.max(...parts.map(p=>apart(p.xy,xy)))/1000+1),of:h};
+}
+// Is there a neighborhood of this name around here? Then "SoMa" isn't the town in Turkey.
+export async function knownHere(name,at){const k=bare(name);if(k.length<3)return false;for(const f of await around(at).catch(()=>[]))for(const h of f.at.get(k)||[])if(h.rank>1&&!isStop(h)&&apart(h.xy,at)<45000)return true;return false;}
 // Borders aren't in the files, only centers and sizes. A place that sits deeper in a neighborhood of about the same
 // size next door belongs there: the Pret at Westfield is in Shepherd's Bush, not in Notting Hill.
+const district=h=>/區(?:\||$)/u.test(h.name),small1=h=>/[里村](?:\||$)|廣場|plaza/iu.test(h.name);
 export async function nextDoor(h){
- const peers=[];for(const f of await around(h.xy,h.km*2000+1500,8).catch(()=>[]))for(const o of f.list)if(o!==h&&o.km>=h.km*.6&&o.km<=h.km*1.7&&!o.keys.some(k=>h.keys.some(x=>k===x||k.startsWith(x+' ')||x.startsWith(k+' ')))&&apart(o.xy,h.xy)<h.km*2000+3000&&apart(o.xy,h.xy)>400)peers.push(o);
+ // Much smaller or bigger ones count when they're beside it, like the Castro and the Mission. When one lies in the other
+ // they don't. In the big districts of Taipei or Berlin, everything small does.
+ const beside=o=>h.km<=2.5&&o.rank>1&&o.km>=h.km*.4&&o.km<=h.km*2.5&&!small1(o)&&apart(o.xy,h.xy)>=650*Math.max(o.km,h.km),fits=o=>district(h)?district(o)||o.rank>1&&!small1(o)&&o.km>=h.km*.6&&o.km<=h.km*1.7:o.km>=h.km*.6&&o.km<=h.km*1.7&&o.rank>1||beside(o);
+ const peers=[];for(const f of await around(h.xy,h.km*2000+1500,8).catch(()=>[]))for(const o of f.list)if(o!==h&&o!==h.of&&!isStop(o)&&fits(o)&&!o.keys.some(k=>h.keys.some(x=>k===x||k.startsWith(x+' ')||x.startsWith(k+' ')))&&apart(o.xy,h.xy)<h.km*2000+3000&&apart(o.xy,h.xy)>400)peers.push(o);
  return xy=>{let best=null,least=apart(xy,h.xy)/h.km*.9;for(const o of peers){const d=apart(xy,o.xy)/o.km;if(d<least){least=d;best=o;}}return best;};
 }
 // Words that say what kind of thing it is. "Xinyi Road" isn't a place called Road in Xinyi.
 const plain=new Set('road rd street st avenue ave boulevard blvd lane drive way highway square station mrt metro subway bus stop airport river bridge city town county north south east west central center centre district village park the of de la 路 街 大道 站 車站 區 里 市 店'.split(' '));
-const small=/ (?:in|at|near|around|by|en|im|in der|bei|am)$|^(?:in|at|near|around|by) /,solid=/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]+$/u;
+const small=/ (?:in|at|near|around|by|en|im|in der|bei|am)$|^(?:in(?! (?:n|and) out\b)|at|near|around|by) /,solid=/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]+$/u;
 // Every way to cut the text into a neighborhood and the rest.
 export function cuts(text){
  const w=text.replace(/[,，、@]+/g,' ').trim().split(/\s+/),out=[],add=(area,rest,words,last)=>{const r=rest.replace(small,'').trim(),k=bare(area);if(k.length>1&&!plain.has(k)&&r.length>1&&!key(r).split(' ').every(x=>plain.has(x)))out.push({k,rest:r,words,last});};
@@ -36,7 +50,9 @@ export function cuts(text){
 }
 // The best few neighborhoods for this text around a spot, then the famous ones anywhere.
 export async function findHoods(text,at,far=true){
- const c=cuts(text);if(!c.length)return [];const out=[],put=(h,x,part,d)=>{const o=out.find(o=>o.hood===h||o.rest===x.rest&&apart(o.hood.xy,h.xy)<800);if(!o)out.push({hood:h,rest:x.rest,last:!!x.last,part,score:h.rank+x.words*3-(part?5:0)-d/6000});};
+ const c=cuts(text);if(!c.length)return [];const out=[],put=(h,x,part,d)=>{const o=out.find(o=>o.hood===h||o.rest===x.rest&&apart(o.hood.xy,h.xy)<800),made={hood:h,rest:x.rest,area:x.k,last:!!x.last,part,score:h.rank+x.words*3-(part?5:0)-d/6000};if(!o)out.push(made);
+  // Mission Bay the neighborhood, rather than the stop named after it.
+  else if(!part&&isStop(o.hood)&&!isStop(h))Object.assign(o,made,{score:Math.max(o.score,made.score)});};
  for(const f of at?await around(at).catch(()=>[]):[])for(const x of c){
   for(const h of f.at.get(x.k)||[]){const d=apart(h.xy,at);if(d<45000)put(h,x,false,d);}
   // Still typing ("ichiran shibu"), or a name with more to it: Gion is Gion-Shijo on the map.

@@ -1,9 +1,10 @@
 // Restaurants, cafés, shops and other named venues, searched on the device.
 import {places,crossStreet,hanName as onSign} from './entry.mjs?v=139';
-import {trad,otherSpelling} from './waypoints.mjs?v=143';
+import {trad,otherSpelling} from './waypoints.mjs?v=145';
 import {loadMarks,loadFar,matchMarks,judge,borrowed,fold as plain} from './marks.mjs?v=143';
 import {townAt} from './names.mjs?v=139';
-import {moreFiles} from './more.mjs?v=144';
+import {moreFiles} from './more.mjs?v=145';
+import {otherBrand} from './brands.mjs?v=145';
 const cache=new Map();
 const fold=s=>trad(s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/臺/g,'台')).replace(/['’.]/g,'');
 export const norm=s=>fold(String(s)).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -38,7 +39,8 @@ function files(city){if(!cache.has(city)){const x={done:[],first:null,all:null};
 export const loadVenues=city=>files(city).all;
 const words={coffee:['Café','Coffee roastery'],cafe:['Café'],cafes:['Café'],restaurants:['Restaurant'],food:['Restaurant','Fast food','Food court'],drinks:['Bar','Pub'],bars:['Bar','Pub'],drugstore:['Drugstore','Pharmacy'],pharmacy:['Pharmacy','Drugstore'],grocery:['Supermarket'],groceries:['Supermarket'],gym:['Gym'],hotels:['Hotel'],church:['Church'],doctor:['Doctor','Clinic'],bakery:['Bakery'],movies:['Cinema'],'餐廳':['Restaurant'],'咖啡':['Café'],'咖啡廳':['Café'],'藥局':['Pharmacy'],'便利商店':['Convenience store'],'超市':['Supermarket'],'飯店':['Hotel']};
 const solid=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
-const tier=(key,q,parts)=>key===q?0:key.startsWith(q)?(key[q.length]===' '?.4:1):(' '+key).includes(' '+q)?1.4:solid.test(q)&&key.includes(q)?1.6:parts.every(w=>(' '+key).includes(' '+w))?2:q.length>3&&key.includes(q)?3:Infinity;
+const tier=(name,q,parts)=>rung(name.startsWith('the ')&&!q.startsWith('the ')?name.slice(4):name,q,parts);
+const rung=(key,q,parts)=>key===q?0:key.startsWith(q)?(key[q.length]===' '?.4:1):(' '+key).includes(' '+q)?1.4:solid.test(q)&&key.includes(q)?1.6:parts.every(w=>(' '+key).includes(' '+w))?2:q.length>3&&key.includes(q)?3:Infinity;
 // Flat is close enough nearby. Far away it isn't: Taipei to San Francisco goes over the Pacific, not around the other side.
 const round=(a,b)=>{const r=Math.PI/180,x=Math.sin((b[0]-a[0])*r/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin((b[1]-a[1])*r/2)**2;return 12742000*Math.asin(Math.sqrt(Math.min(1,x)));};
 export const apart=(a,b)=>Math.abs(a[1]-b[1])<3&&Math.abs(a[0]-b[0])<3?Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*111195*Math.cos(a[0]*Math.PI/180)):round(a,b);
@@ -108,6 +110,10 @@ export async function findPlaces(city,raw,near,addressSearch){
  const other=otherSpelling(q);if(other!==q)for(const p of all||[])look(p,other,other.split(' '),[],false);
  // Signs in Taiwan: 迪化街商圈 is what people mean by 迪化街, and a road's night market goes by its Chinese name.
  if(city==='tp'||city==='tc'){const sign=onSign(raw);if(sign)for(const p of all||[])look(p,sign,[sign],[],false);for(const p of out)if(norm(p.label)===q+'商圈')Object.assign(p,{match:0,known:true,cost:-.8});}
+ // A chain's branches here can be on file in the other language.
+ const twin=city==='tp'||city==='tc'?otherBrand(raw):null;
+ if(twin){const k=norm(trad(twin.name)),had=new Set(out.map(p=>p.xy.join())),from=out.length;for(const p of all||[])look(p,k,k.split(' '),[],false);
+  for(const p of out.splice(from))if(!had.has(p.xy.join())){if(norm(p.label)===k)Object.assign(p,{label:twin.typed,english:p.label});else if(!p.english)p.english=twin.typed;out.push(p);}}
  // Nothing here has the name: now the wait is worth it.
  if(rest&&!extra.length&&!out.some(p=>p.match<=1.4))for(const p of await add())look(p,q,parts,[],false);
  // "powells books" is Powell's City of Books: no name has it in one piece, so look up its rarest word.

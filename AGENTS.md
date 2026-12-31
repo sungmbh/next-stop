@@ -151,6 +151,10 @@ Checked in December 2026 on the same data and the same searches. Don't repeat it
 - "coffee near Union Square", "台北101附近的咖啡廳": `askedNear` in `area.mjs` splits it, `nearSpot` in `app.js` finds the place
   (`nearWorld` outside the five cities) and lists what's closest to it. "near me" is dropped, because results are around you already.
 - "Trader Joe's Castro": `inHoods` lists the ones in that part of town, or the closest ones with their distance from it.
+  The files only have centers and sizes, so `nextDoor` in `hoods.mjs` decides which neighborhood a store is really in, and
+  `middle` corrects a big one from its parts (Summerlin). Transit stops are in the files too: `isStop` keeps their names off
+  the rows. A nearby town counts as well ("Costco Henderson"). Warehouses, offices, pharmacies and gas pumps come after the store.
+- "Din Tai Fung" and "鼎泰豐": `brands.mjs` pairs the names of Taiwan's chains, because many branches are on file in one language only.
 - "USPS Rincon Center": `besideSpot` tries the last words as a building or landmark. It only runs when nothing carries the whole text.
 - Two streets that pass each other without a mapped crossing get a corner marked "approximate position" (`passing` in `corners.mjs`).
 - Short names for hospitals and schools in Taiwan are in `shortNames` in `venues.mjs`. Each full name must be in the landmark list.

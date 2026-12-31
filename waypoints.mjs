@@ -15,6 +15,8 @@ export function nameMatch(label,query){
 }
 function match(a,q){
  if(!q||!a)return Infinity;if(a===q)return 0;
+ // "UPS Store" is The UPS Store.
+ if(a.startsWith('the ')&&!q.startsWith('the '))a=a.slice(4);if(a===q)return 0;
  if(a.startsWith(q)&&(q.length>3||a[q.length]===' '||/[^a-z0-9 ]/.test(q)))return .45;
  if(q.length>4&&(' '+a).includes(' '+q))return .9;
  const need=words(q),have=words(a);
