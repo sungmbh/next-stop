@@ -1,11 +1,11 @@
 // Named places all over the world, searched on the phone. They come in thousands of small files, one per area,
 // so only the ones around you, or around the city you name, are loaded. What you type stays on the phone.
-import {openPlaces,searchPlaces,apart} from './venues.mjs?v=145';
+import {openPlaces,searchPlaces,apart} from './venues.mjs?v=146';
 import {findCities} from './world.mjs?v=20';
-import {rankWaypoints,nameMatch,key} from './waypoints.mjs?v=145';
+import {rankWaypoints,nameMatch,key} from './waypoints.mjs?v=146';
 import {findHoods,nextDoor,middle,isStop,knownHere,bordered,EDGE} from './hoods.mjs?v=146';
-import {loadFar} from './marks.mjs?v=143';
-import {otherBrand} from './brands.mjs?v=145';
+import {loadFar} from './marks.mjs?v=146';
+import {otherBrand} from './brands.mjs?v=146';
 const unzip=async u=>{const r=await fetch(u);if(!r.ok||!r.body)throw Error('Places '+r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();};
 let index=null;
 // Where each file is. "first" has places people travel to. "more" has shops, services and offices.

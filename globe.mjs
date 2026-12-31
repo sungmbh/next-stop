@@ -3,7 +3,7 @@
 import {askWalks,footSeconds} from './foot.mjs?v=146';
 import {oneWay,addReturns} from './both.mjs?v=1';
 import {latestPlan} from './arrive.mjs?v=1';
-import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=145';
+import {geocodedAirport,rankWaypoints} from './waypoints.mjs?v=146';
 import {predictions,fix} from './live.mjs?v=4';
 import {usAddresses} from './usaddr.mjs?v=2';
 import * as tp from './tp.mjs?v=146';

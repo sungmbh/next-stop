@@ -1,7 +1,7 @@
 // "Caltrain station", "捷運站", "U-Bahnhof": a kind of station and no name. What's wanted is the closest one, so these
 // come sorted by distance: from the timetables the app already has, and otherwise from the trip service's list of stops.
-import {norm,apart} from './venues.mjs?v=145';
-import {otherName} from './stations.mjs?v=145';
+import {norm,apart} from './venues.mjs?v=146';
+import {otherName} from './stations.mjs?v=146';
 import * as globe from './globe.mjs?v=146';
 // "sta", "stati": the word is still being typed.
 const typed='(?: (?:train |metro |rail |subway )?sta(?:t(?:i(?:o(?:ns?)?)?)?)?| stops?)',half='(?: s(?:t(?:op?)?)?)';

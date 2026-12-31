@@ -1,17 +1,17 @@
-import {loadMarks,loadFar,fold,judge,called,borrowed} from './marks.mjs?v=143';
+import {loadMarks,loadFar,fold,judge,called,borrowed} from './marks.mjs?v=146';
 import {askWalks,timeRows,footSeconds,walkSoon,walkUnknown,onWalks,useStreets,holdWalks} from './foot.mjs?v=146';
 import * as wake from './wake.mjs?v=81';
 import {lastSlack,smallHours} from './tplast.mjs?v=82';
 import {latestPlan} from './arrive.mjs?v=1';
-import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=145';
+import {findAirports,landmarks,rankWaypoints,arrange,wantsAirport,misplaced,laxStation,nameMatch,trad,key as nameKey} from './waypoints.mjs?v=146';
 import {airportArea,airportTimetable} from './airport-mrt.mjs?v=1';
 import {languages,lang,setLanguage,tr} from './i18n.mjs?v=146';
 import {addresses,sfLocations,taipeiLocations} from './places.mjs?v=110';
 import * as gcal from './calendar.mjs?v=128';
-import {findPlaces,readLocation,loadVenues,sameAddress,onLate,apart as meters} from './venues.mjs?v=145';
+import {findPlaces,readLocation,loadVenues,sameAddress,onLate,apart as meters} from './venues.mjs?v=146';
 import {findNames,townAt,baseName} from './names.mjs?v=139';
 import {corners,trails,cornersNear,cornerParts} from './corners.mjs?v=139';
-import {findStations,poses,withoutFalseStations} from './stations.mjs?v=145';
+import {findStations,poses,withoutFalseStations} from './stations.mjs?v=146';
 import {stationKind,nearestStations,stationRow} from './nearest.mjs?v=146';
 import {far,setWhere} from './units.mjs?v=146';
 import * as area from './area.mjs?v=146';
@@ -393,7 +393,9 @@ function drawHome(){
  // Looking at another city (picked, or opened from a link): the way back to your own departures is the first thing here.
  const back=me&&me.city!==city&&city!=='w'&&cities[me.city]?.engine?button('primary wide back-here',()=>{cityChosen=false;pauseFollow(true);setCity(me.city);loadNear();},icon('me'),'Show '+cities[me.city].name+' departures'):null;
  const every=inCitySF()?button('second wide all-lines',()=>go('near'),icon('bus'),'All bus and train lines'):null;
- fill(...[tabs(),back,homeButton(),every,plannerCard(),rainLine(),alertsBlock(),resumeCard(),eventCard(),cesNext(),guide].filter(Boolean),quick,list,...[myStopsBlock()].filter(Boolean));
+ // Rain is one line under the heading and service alerts one line after the first departures, so those stay on the screen.
+ const top=list.querySelector('.head-row,h2'),rainy=rainLine(),alert=alertsBlock(),first=list.querySelector('.near-line');if(rainy)top?top.after(rainy):list.prepend(rainy);if(alert)first?first.after(alert):list.prepend(alert);
+ fill(...[tabs(),back,homeButton(),plannerCard(),resumeCard(),eventCard(),cesNext(),guide].filter(Boolean),quick,list,...[every,myStopsBlock()].filter(Boolean));
 }
 // ---------- get me home ----------
 // One tap home, with the last good connection of the night worked out from the Bay Area timetable.
@@ -782,7 +784,8 @@ async function loadNear(){
  const early=got=>{if(mine()&&!near&&got.rows.length){holdWalks(!walkable(at.xy));put(got);draw();rowsIn();}};
  try{const got=await source.nearbyLines(at.xy,null,early);if(!mine())return;early({...got});got.rows=await timeRows(at.xy,got.rows);if(!mine())return;put(got);if(myStops().some(s=>s.line))loadWide();}
  catch{if(job!==nearJob)return;if(!near)nearError=true;}
- holdWalks(false);draw();rowsIn();
+ // A list under your finger doesn't change its order.
+ holdWalks(false);touching?owe(draw):draw();rowsIn();
 }
 
 let endsSoon='';
