@@ -1,7 +1,7 @@
 // The rest of a region's places: all of Taiwan, the whole Bay Area, greater Los Angeles and Las Vegas. The city lists are
 // loaded in full and hold the best-known places. These come in small files sorted by every word a name can be searched
 // from, so a search only downloads the one or two that can hold it. Built by tools/places/12 and 13.
-import {openPlaces,norm} from './venues.mjs?v=144';
+import {openPlaces,norm} from './venues.mjs?v=145';
 const region={tp:'tw',tc:'tw',sf:'sf',la:'la',lv:'lv'};
 const han=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 // Every spot in a name where a search can start, written without spaces. The build uses this too.
