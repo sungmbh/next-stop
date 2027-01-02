@@ -49,21 +49,25 @@ function join(t,ride,start,price,hub,paid,from,to){
  return out;
 }
 const span=(t,now)=>t.arrive-now;
+// The free map service sometimes turns a request away when several arrive together. Ask again after a pause.
+const again=async(get,waits=[1500,4000])=>{try{return await get();}catch(e){if(!waits.length)throw e;await new Promise(r=>setTimeout(r,waits[0]));return again(get,waits.slice(1));}};
 // drive(a,b) gives {minutes,meters,points}. plan(a,b,at) gives transit trips leaving a at the time `at`.
 export async function options({a,b,now,stations,drive,plan,names}){
- const [d,direct]=await Promise.all([loadFares(),drive(a,b)]);if(!direct)return null;
- const asks=[...hubs(stations,a,3).map(s=>[s,true]),...hubs(stations,b,2).map(s=>[s,false])];
- const rides=[],ask=([s,start])=>{const get=()=>start?drive(a,s.xy):drive(s.xy,b);return get().catch(()=>new Promise(r=>setTimeout(r,1200)).then(get)).catch(()=>null);};
+ const [d,direct]=await Promise.all([loadFares(),again(()=>drive(a,b))]);if(!direct)return null;
+ const asks=[...hubs(stations,a,2).map(s=>[s,true]),...hubs(stations,b,1).map(s=>[s,false])];
+ const rides=[],ask=([s,start])=>again(()=>start?drive(a,s.xy):drive(s.xy,b)).catch(()=>null);
  for(let n=0;n<asks.length;n+=2)rides.push(...await Promise.all(asks.slice(n,n+2).map(ask)));
- const all=(await Promise.all(asks.map(async([s,start],n)=>{
+ const one=async([s,start],n)=>{
   const ride=rides[n];
   // A ride that covers most of the way is just an Uber trip.
   if(!ride||ride.meters>direct.meters*.75)return [];
-  const at=start?now+(ride.minutes+WAIT+1)*60000:now,got=await plan(start?s.xy:a,start?b:s.xy,at).catch(()=>new Promise(r=>setTimeout(r,1500)).then(()=>plan(start?s.xy:a,start?b:s.xy,at))).catch(()=>[]);
+  const at=start?now+(ride.minutes+WAIT+1)*60000:now,got=await again(()=>plan(start?s.xy:a,start?b:s.xy,at)).catch(()=>[]);
   const hub=station(s),price=uberPrice(start?a:s.xy,start?s.xy:b,ride.meters,ride.minutes);
   return got.filter(t=>t.legs?.length&&!t.walkOnly&&!t.taxiIn&&!t.taxiOut&&(start?t.walkIn<=7&&t.legs[0].depart>=at-60000:t.walkOut<=7&&t.legs[0].depart-t.walkIn*60000>=now-60000))
    .map(t=>join(t,ride,start,price,hub,fare(t.legs,d),start?names[0]:hub,start?hub:names[1]));
- }))).flat();
+ };
+ // Two trips are looked up at a time, to go easy on the free trip service.
+ const all=[];for(let n=0;n<asks.length;n+=2)all.push(...(await Promise.all(asks.slice(n,n+2).map((x,i)=>one(x,n+i)))).flat());
  const mid=t=>(t.hail.low+t.hail.high)/2,priced=all.filter(t=>t.hail.paid);
  const cheapest=priced.sort((x,y)=>mid(x)-mid(y)||span(x,now)-span(y,now)||x.legs.length-y.legs.length)[0]||null;
  const fastest=[...all].sort((x,y)=>span(x,now)-span(y,now)||x.legs.length-y.legs.length||mid(x)-mid(y))[0]||null;
