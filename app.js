@@ -39,7 +39,8 @@ import * as la from './la.mjs?v=147';
 import * as vegas from './vegas.mjs?v=147';
 import * as ces from './ces.mjs?v=31';
 import * as apps from './ride-apps.mjs?v=3';
-import * as hail from './hail.mjs?v=151';
+import * as hail from './hail.mjs?v=152';
+import {latest} from './arrive.mjs?v=1';
 import * as cesData from './cesdata.mjs?v=91';
 import {syncCes,fixed} from './cessync.mjs?v=128';
 import {dayPlanner,redrawPlanner} from './cesmap.mjs?v=128';
@@ -1416,14 +1417,16 @@ const money=n=>'$'+(Number.isInteger(n)?n:n.toFixed(2));
 const hailCost=h=>'Uber about $'+h.price.low+'–'+h.price.high+(h.paid?' + '+h.paid.parts.map(p=>p.who+' '+money(p.cost)).join(' + ')+' = about $'+Math.round(h.low)+'–'+Math.round(h.high)+'.':'. The transit fare for this one isn’t known here.');
 let uberMix=null;
 const hailKey=()=>JSON.stringify([from?.xy||'me',to?.xy,when,arriveBy]);
-const hailFits=()=>city==='sf'&&!!to&&!!result?.a&&!by()&&meters(result.a,to.xy)>4000&&apps.services('sf',result.a,to.xy).uber&&local(to.xy)==='sf';
+const hailFits=()=>city==='sf'&&!!to&&!!result?.a&&meters(result.a,to.xy)>4000&&apps.services('sf',result.a,to.xy).uber&&local(to.xy)==='sf';
 // This site's own driving-time relay first, so the free trip service isn't asked for every ride.
-const hailDrive=async(a,b)=>{const live=!when||Math.abs(when-Date.now())<600000?await liveDrive(a,b):null;if(live)return {minutes:live.minutes,meters:live.meters,points:[a,b]};
+const hailDrive=async(a,b)=>{// For a later time, today's traffic is the estimate: asking the trip service for a dozen rides gets turned away.
+ const live=await liveDrive(a,b);if(live)return {minutes:live.minutes,meters:live.meters,points:[a,b]};
  const r=await street('CAR',a,b);return r&&{minutes:driveTime(r.minutes,r.meters)?.[1]||r.minutes,meters:r.meters,points:r.points};};
 function askHail(){
  const key=hailKey();if(uberMix?.key===key&&Date.now()-uberMix.at<300000&&!(uberMix.done&&[uberMix.data?.cheapest,uberMix.data?.fastest].some(t=>t&&!catchable(t))))return;
- const job=uberMix={key,at:Date.now(),data:uberMix?.key===key?uberMix.data:null,done:false},a=result.a,b=to.xy,now=Math.max(when||0,Date.now());
- sf.railStations().then(stations=>hail.options({a,b,now,stations,drive:hailDrive,plan:async(x,y,at,wide)=>{const m=new Set(['bus','metro']),own=await sf.plan(x,y,m,at).catch(()=>null);return own?.trips.length?own.trips:wide?(await bay.plan(x,y,m,at)).trips:[];},names:[from?.label||'Your location',to.label]})).catch(()=>null)
+ const job=uberMix={key,at:Date.now(),data:uberMix?.key===key?uberMix.data:null,done:false},a=result.a,b=to.xy,target=by()?when:null,now=target?Date.now():Math.max(when||0,Date.now());
+ sf.railStations().then(stations=>hail.options({a,b,now,target,stations,drive:hailDrive,plan:async(x,y,at,wide,due)=>{const m=new Set(['bus','metro']),ask=t=>sf.plan(x,y,m,t).then(r=>r.trips).catch(()=>[]);
+  const own=due?await latest(ask,due,at):await ask(at);return own.length||!wide?own:(await(due?bay.planBy(x,y,m,due):bay.plan(x,y,m,at))).trips.filter(t=>!due||t.arrive<=due);},names:[from?.label||'Your location',to.label]})).catch(()=>null)
   .then(data=>{if(uberMix!==job)return;job.data=data;job.done=true;if(screen==='routes'&&how==='transit')drawRoutes();});
 }
 function hailSection(){
@@ -1433,10 +1436,10 @@ function hailSection(){
  if(!d){box.append(note(uberMix.done?'Uber and transit routes couldn’t be worked out just now.':'Comparing Uber and transit… this can take half a minute.'));if(uberMix.done)box.append(button('second wide',()=>{uberMix=null;drawRoutes();},'Try again'));return [box];}
  const card=(t,title)=>{const h=t.hail;return button('option',()=>{trip=t;go('trip');},el('span','option-head',strip(t),el('strong','big',mins(duration(t)))),el('span','option-sub',el('span','',title+(h.paid?' · about $'+Math.round(h.low)+'–'+Math.round(h.high):'')),el('span','',clock(Math.max(t.leaveBy,Date.now()))+' – '+clock(t.arrive))),el('span','also',(h.start?'Uber to '+h.hub+', then ride. ':'Ride, then Uber from '+h.hub+'. ')+hailCost(h)));};
  const same=d.cheapest&&d.fastest&&signature(d.cheapest)===signature(d.fastest)&&d.cheapest.hail.hub===d.fastest.hail.hub;
- if(same)box.append(card(d.fastest,'Cheapest and fastest'));else{if(d.cheapest)box.append(card(d.cheapest,'Cheapest'));if(d.fastest)box.append(card(d.fastest,'Fastest, arrives first'));}
- if(!d.cheapest&&!d.fastest)box.append(note('No station makes sense to take an Uber to for this trip.'));
- const own=ranked().filter(t=>!t.walkOnly&&t.legs?.length).sort((x,y)=>x.arrive-y.arrive)[0],paid=own&&hail.fare(own.legs,d.fares);
- box.append(note('To compare: Uber all the way is about $'+d.uber.price.low+'–'+d.uber.price.high+' and '+mins(d.uber.minutes)+'.'+(own?' Transit alone'+(paid?' is '+money(paid.total)+' and':' takes')+' '+mins(duration(own))+'.':'')),note(UBER_NOTE));
+ if(same)box.append(card(d.fastest,'Cheapest and fastest'));else{if(d.cheapest)box.append(card(d.cheapest,'Cheapest'));if(d.fastest)box.append(card(d.fastest,by()?'Fastest, leave latest':'Fastest, arrives first'));}
+ if(!d.cheapest&&!d.fastest)box.append(by()?el('p','note','No train gets you there by '+stamp(when)+' (or only hours early). Take an Uber all the way.'):d.first?el('p','note','No train soon after '+(when?stamp(when):'now')+'. The first Uber + train trip starts '+stamp(d.first.leaveBy)+' and arrives '+stamp(d.first.arrive)+'. To get there sooner, take an Uber all the way.'):el('p','note','No Uber + train trip starts soon after '+(when?stamp(when):'now')+'. Take an Uber all the way.'));
+ const own=ranked().filter(t=>!t.walkOnly&&t.legs?.length).sort((x,y)=>by()?y.leaveBy-x.leaveBy:x.arrive-y.arrive)[0],paid=own&&hail.fare(own.legs,d.fares);
+ box.append(note('To compare: Uber all the way is about $'+d.uber.price.low+'–'+d.uber.price.high+' and '+mins(d.uber.minutes)+(by()?' (leave by '+stamp(when-d.uber.minutes*60000)+')':'')+'.'+(own?' Transit alone'+(paid?' is '+money(paid.total)+' and':' takes')+' '+mins(duration(own))+'.':'')),note(UBER_NOTE));
  return [box];
 }
 function drawRoutes(){

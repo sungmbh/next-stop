@@ -53,9 +53,12 @@ function join(t,ride,start,price,hub,paid,from,to){
 const span=(t,now)=>t.arrive-now;
 // The free map service sometimes turns a request away when several arrive together. Ask again after a pause.
 const again=async(get,waits=[1500,4000])=>{try{return await get();}catch(e){if(!waits.length)throw e;await new Promise(r=>setTimeout(r,waits[0]));return again(get,waits.slice(1));}};
-// drive(a,b) gives {minutes,meters,points}. plan(a,b,at,wide) gives transit trips leaving a at the time `at`; only with
-// `wide` may it ask the online trip service, when the app's own timetables have no answer.
-export async function options({a,b,now,stations,drive,plan,names}){
+// drive(a,b) gives {minutes,meters,points}. plan(a,b,at,wide,by) gives transit trips leaving a from the time `at`, and with
+// `by` the latest ones that get there by then. Only with `wide` may it ask the online trip service, when the app's own
+// timetables have no answer. `target` is the time to arrive by, or null.
+// A start later than SOON after the time asked, or an arrival more than EARLY before the time due, isn't offered.
+const SOON=45*60000,EARLY=90*60000;
+export async function options({a,b,now,target=null,stations,drive,plan,names}){
  const [d,direct]=await Promise.all([loadFares(),again(()=>drive(a,b))]);if(!direct)return null;
  const asks=[...hubs(stations,a,b,6,2).map(s=>[s,true]),...hubs(stations,b,a,3,1).map(s=>[s,false])];
  const rides=[],ask=([s,start])=>again(()=>start?drive(a,s.xy):drive(s.xy,b)).catch(()=>null);
@@ -65,18 +68,24 @@ export async function options({a,b,now,stations,drive,plan,names}){
   // A ride that covers most of the way is just an Uber trip.
   if(!ride||ride.meters>direct.meters*.75)return [];
   // A train you can't still make is no use: leave a few minutes to book the ride and get to the door.
-  const at=now+(start?ride.minutes+WAIT+3:2)*60000,got=await again(()=>plan(start?s.xy:a,start?b:s.xy,at,s.wide)).catch(()=>[]);
+  const min=ride.minutes+WAIT,at=now+(start?min+3:2)*60000,by=target&&(start?target:target-min*60000);
+  const got=await again(()=>plan(start?s.xy:a,start?b:s.xy,at,s.wide,by)).catch(()=>[]);
   const hub=station(s),price=uberPrice(start?a:s.xy,start?s.xy:b,ride.meters,ride.minutes);
-  return got.filter(t=>t.legs?.length&&!t.walkOnly&&!t.taxiIn&&!t.taxiOut&&(start?t.walkIn<=7&&t.legs[0].depart-(ride.minutes+WAIT+2)*60000>=now+60000:t.walkOut<=7&&t.leaveBy>=now+60000))
-   .map(t=>join(t,ride,start,price,hub,fare(t.legs,d),start?names[0]:hub,start?hub:names[1]));
+  // Only trips with a train: before the first one of the day, a night bus and an Uber is no help to anyone.
+  return got.filter(t=>t.legs?.some(l=>/^(BART|Caltrain)\b/.test(l.name))&&!t.walkOnly&&!t.taxiIn&&!t.taxiOut&&(start?t.walkIn<=7&&t.walkOut<=25&&t.legs[0].depart-(min+2)*60000>=now+60000:t.walkOut<=7&&t.leaveBy>=now+60000))
+   .map(t=>join(t,ride,start,price,hub,fare(t.legs,d),start?names[0]:hub,start?hub:names[1])).filter(t=>(!target||t.arrive<=target&&t.arrive>=target-EARLY));
  };
  // Two trips are looked up at a time, to go easy on the free trip service.
  const all=[];for(let n=0;n<asks.length;n+=2)all.push(...(await Promise.all(asks.slice(n,n+2).map((x,i)=>one(x,n+i)))).flat());
- // Cheapest: lowest Uber estimate plus fares. Fastest: gets there first. Several stations often meet the same train, so
- // ties go to the cheaper one, then the one that lets you leave latest.
- const mid=t=>(t.hail.low+t.hail.high)/2,late=(x,y)=>y.leaveBy-x.leaveBy,priced=all.filter(t=>t.hail.paid);
- const cheapest=priced.sort((x,y)=>mid(x)-mid(y)||span(x,now)-span(y,now)||late(x,y))[0]||null;
- const fastest=[...all].sort((x,y)=>Math.round(span(x,now)/60000)-Math.round(span(y,now)/60000)||mid(x)-mid(y)||late(x,y))[0]||null;
+ // Cheapest: lowest Uber estimate plus fares. Fastest: gets there first, or with a time to arrive by, leaves latest.
+ // Several stations often meet the same train, so ties go to the cheaper one, then the one that lets you leave latest.
+ // Leaving at a set time, a trip that only starts long after it (no trains running yet) is not a choice at all.
+ const soon=target?all:all.filter(t=>t.leaveBy<=now+SOON),first=soon.length?null:[...all].sort((x,y)=>x.arrive-y.arrive)[0]||null;
+ const mid=t=>(t.hail.low+t.hail.high)/2,late=(x,y)=>y.leaveBy-x.leaveBy,priced=soon.filter(t=>t.hail.paid);
+ const cheapest=priced.sort((x,y)=>mid(x)-mid(y)||(target?late(x,y):span(x,now)-span(y,now)||late(x,y)))[0]||null;
+ const rank=t=>Math.round((target?target-t.leaveBy:span(t,now))/60000);
+ // An unknown fare never counts as the cheaper one.
+ const known=t=>t.hail.paid?mid(t):Infinity,fastest=[...soon].sort((x,y)=>rank(x)-rank(y)||(known(x)===known(y)?0:known(x)<known(y)?-1:1)||late(x,y))[0]||null;
  const uber={minutes:direct.minutes+WAIT,meters:direct.meters,price:uberPrice(a,b,direct.meters,direct.minutes)};
- return {cheapest,fastest,uber,fares:d};
+ return {cheapest,fastest,first,uber,fares:d};
 }
