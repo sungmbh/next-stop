@@ -1,9 +1,9 @@
 {
- "page": "6f067c08b32bd85d4e1b19c4",
+ "page": "e25eb59a1401205f9f40b955",
  "files": {
   "/airport-mrt.mjs?v=1": "3f5ddf73b5cc46279193df03",
   "/app.css?v=147": "f691df910768d8803747a811",
-  "/app.js?v=149": "1989003aaa528e14f1679774",
+  "/app.js?v=150": "655f9bf46839cd88a7fe75ce",
   "/area.mjs?v=148": "fde9a2f3604b2184638f8d2f",
   "/arrive.mjs?v=1": "2529b13e9df47f7d553de991",
   "/bay.mjs?v=147": "23beedbc7e55419d598cfec8",
@@ -22,7 +22,7 @@
   "/ferries.mjs?v=1": "4b269c083084de4eb2fd5569",
   "/foot.mjs?v=147": "ac739b91c3d52231ca5a8a2d",
   "/globe.mjs?v=147": "dfb57f40310e7fa0a562e6d6",
-  "/hail.mjs?v=149": "33ca7c30b2b80c5258b472eb",
+  "/hail.mjs?v=150": "6296c83edd7320d8a38f095c",
   "/hoods.mjs?v=147": "200173069780ae10c90cd4a8",
   "/i18n.mjs?v=148": "b4bb893fa82070fc5cea7f19",
   "/join.mjs?v=147": "c42daf8baaa467902071d016",
