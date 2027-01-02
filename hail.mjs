@@ -31,11 +31,13 @@ export function fare(legs,d){
   if(cost===null)return null;parts.push({who,cost});i=j;}
  return {parts,total:parts.reduce((s,p)=>s+p.cost,0)};
 }
-// The stations worth an Uber ride from here: the closest few, with at least one of each railway.
-export function hubs(stations,xy,n){
- const near=stations.map(s=>({...s,m:apart(s.xy,xy)})).filter(s=>s.m>700&&s.m<16000).sort((a,b)=>a.m-b.m),list=near.slice(0,n);
- for(const p of ['BA','CT']){const s=near.find(s=>s.provider===p);if(s&&!list.some(o=>o.provider===p))list.push(s);}
- return list;
+// The stations worth an Uber ride from xy on the way to `other`: every nearby BART station that gets you closer (up to
+// `bart` of them), and the nearest Caltrain ones (`train`). `wide` marks the closest of each, see options().
+export function hubs(stations,xy,other,bart,train){
+ // The timetables list a station once for each platform, so each name counts once.
+ const seen=new Set(),near=stations.map(s=>({...s,m:apart(s.xy,xy)})).filter(s=>s.m>700&&s.m<16000&&apart(s.xy,other)<apart(xy,other)+2500).sort((a,b)=>a.m-b.m).filter(s=>{const k=s.provider+s.name;return !seen.has(k)&&!!seen.add(k);});
+ const pick=(p,n)=>near.filter(s=>s.provider===p).slice(0,n).map((s,i)=>({...s,wide:i<(p==='BA'?2:1)}));
+ return [...pick('BA',bart),...pick('CT',train)];
 }
 const station=s=>/BART|Caltrain/i.test(s.name)?s.name:s.name+(s.provider==='BA'?' BART':' Caltrain');
 // One transit trip with an Uber ride before it (start) or after it. Times in ms, ride minutes include the wait.
@@ -51,26 +53,30 @@ function join(t,ride,start,price,hub,paid,from,to){
 const span=(t,now)=>t.arrive-now;
 // The free map service sometimes turns a request away when several arrive together. Ask again after a pause.
 const again=async(get,waits=[1500,4000])=>{try{return await get();}catch(e){if(!waits.length)throw e;await new Promise(r=>setTimeout(r,waits[0]));return again(get,waits.slice(1));}};
-// drive(a,b) gives {minutes,meters,points}. plan(a,b,at) gives transit trips leaving a at the time `at`.
+// drive(a,b) gives {minutes,meters,points}. plan(a,b,at,wide) gives transit trips leaving a at the time `at`; only with
+// `wide` may it ask the online trip service, when the app's own timetables have no answer.
 export async function options({a,b,now,stations,drive,plan,names}){
  const [d,direct]=await Promise.all([loadFares(),again(()=>drive(a,b))]);if(!direct)return null;
- const asks=[...hubs(stations,a,2).map(s=>[s,true]),...hubs(stations,b,1).map(s=>[s,false])];
+ const asks=[...hubs(stations,a,b,6,2).map(s=>[s,true]),...hubs(stations,b,a,3,1).map(s=>[s,false])];
  const rides=[],ask=([s,start])=>again(()=>start?drive(a,s.xy):drive(s.xy,b)).catch(()=>null);
  for(let n=0;n<asks.length;n+=2)rides.push(...await Promise.all(asks.slice(n,n+2).map(ask)));
  const one=async([s,start],n)=>{
   const ride=rides[n];
   // A ride that covers most of the way is just an Uber trip.
   if(!ride||ride.meters>direct.meters*.75)return [];
-  const at=start?now+(ride.minutes+WAIT+1)*60000:now,got=await again(()=>plan(start?s.xy:a,start?b:s.xy,at)).catch(()=>[]);
+  // A train you can't still make is no use: leave a few minutes to book the ride and get to the door.
+  const at=now+(start?ride.minutes+WAIT+3:2)*60000,got=await again(()=>plan(start?s.xy:a,start?b:s.xy,at,s.wide)).catch(()=>[]);
   const hub=station(s),price=uberPrice(start?a:s.xy,start?s.xy:b,ride.meters,ride.minutes);
-  return got.filter(t=>t.legs?.length&&!t.walkOnly&&!t.taxiIn&&!t.taxiOut&&(start?t.walkIn<=7&&t.legs[0].depart>=at-60000:t.walkOut<=7&&t.legs[0].depart-t.walkIn*60000>=now-60000))
+  return got.filter(t=>t.legs?.length&&!t.walkOnly&&!t.taxiIn&&!t.taxiOut&&(start?t.walkIn<=7&&t.legs[0].depart-(ride.minutes+WAIT+2)*60000>=now+60000:t.walkOut<=7&&t.leaveBy>=now+60000))
    .map(t=>join(t,ride,start,price,hub,fare(t.legs,d),start?names[0]:hub,start?hub:names[1]));
  };
  // Two trips are looked up at a time, to go easy on the free trip service.
  const all=[];for(let n=0;n<asks.length;n+=2)all.push(...(await Promise.all(asks.slice(n,n+2).map((x,i)=>one(x,n+i)))).flat());
- const mid=t=>(t.hail.low+t.hail.high)/2,priced=all.filter(t=>t.hail.paid);
- const cheapest=priced.sort((x,y)=>mid(x)-mid(y)||span(x,now)-span(y,now)||x.legs.length-y.legs.length)[0]||null;
- const fastest=[...all].sort((x,y)=>span(x,now)-span(y,now)||x.legs.length-y.legs.length||mid(x)-mid(y))[0]||null;
+ // Cheapest: lowest Uber estimate plus fares. Fastest: gets there first. Several stations often meet the same train, so
+ // ties go to the cheaper one, then the one that lets you leave latest.
+ const mid=t=>(t.hail.low+t.hail.high)/2,late=(x,y)=>y.leaveBy-x.leaveBy,priced=all.filter(t=>t.hail.paid);
+ const cheapest=priced.sort((x,y)=>mid(x)-mid(y)||span(x,now)-span(y,now)||late(x,y))[0]||null;
+ const fastest=[...all].sort((x,y)=>Math.round(span(x,now)/60000)-Math.round(span(y,now)/60000)||mid(x)-mid(y)||late(x,y))[0]||null;
  const uber={minutes:direct.minutes+WAIT,meters:direct.meters,price:uberPrice(a,b,direct.meters,direct.minutes)};
  return {cheapest,fastest,uber,fares:d};
 }
